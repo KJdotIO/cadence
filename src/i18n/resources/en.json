@@ -836,12 +836,13 @@
       "name": "SponsorBlock"
     },
     "studio": {
-      "description": "A calm, full-window Now Playing view with large artwork, queue, details, and a proper transport deck.",
+      "description": "A calm, player-first Mac experience with a persistent transport bar, full-window Now Playing, synced lyrics, and an editable queue.",
       "menu": {
         "open": "Open Now Playing",
+        "persistent-transport": "Use Cadence transport bar",
         "show-launcher": "Show Now Playing button in the navigation bar"
       },
-      "name": "Pear Studio"
+      "name": "Cadence"
     },
     "synced-lyrics": {
       "description": "Provides synced lyrics to songs, using providers like LRClib.",

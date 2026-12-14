@@ -1,48 +1,80 @@
+import {
+  getUpNextEntries,
+  normalizeMediaType,
+  parseDurationText,
+  parseQueueItems,
+  reconcileTrack,
+  trackToSearchSongInfo,
+  type PlayerQueueEntry,
+  type PlayerTrack,
+  type RepeatMode,
+} from '@/providers/player-view-model-model';
+
+import {
+  ProviderNames,
+  type ProviderName,
+  type ProviderState,
+} from '../synced-lyrics/providers';
+
+import type { LineLyrics } from '../synced-lyrics/types';
 import type { SongInfo } from '@/providers/song-info';
-import type { QueueItem } from '@/types/datahost-get-state';
 import type { MusicPlayer } from '@/types/music-player';
 
-export type StudioRepeatMode = 'NONE' | 'ALL' | 'ONE';
+export type StudioRepeatMode = RepeatMode;
+export type StudioTrack = PlayerTrack;
+export type StudioQueueEntry = PlayerQueueEntry;
+export type StudioTab = 'queue' | 'lyrics' | 'details';
 
-export interface StudioTrack {
-  videoId: string;
-  title: string;
-  artist: string;
-  album: string | null;
-  year: number | null;
-  artwork: string | null;
-  durationSeconds: number;
-  views: number | null;
-  uploadDate: string | null;
-  sourceUrl: string | null;
-  mediaType: string | null;
-  tags: string[];
+export {
+  getUpNextEntries,
+  normalizeMediaType,
+  parseDurationText,
+  parseQueueItems,
+  reconcileTrack,
+  trackToSearchSongInfo,
+};
+
+export interface StudioLyricLine {
+  timeInMs: number;
+  duration: number;
+  text: string;
 }
 
-export interface StudioQueueEntry {
-  index: number;
-  videoId: string;
-  title: string;
-  artist: string;
-  duration: string;
-  thumbnail: string | null;
-  selected: boolean;
-}
+export type StudioLyricsResolution =
+  | {
+      kind: 'loading';
+      provider: ProviderName | null;
+      availableProviders: ProviderName[];
+    }
+  | {
+      kind: 'synced';
+      provider: ProviderName;
+      lines: StudioLyricLine[];
+      availableProviders: ProviderName[];
+    }
+  | {
+      kind: 'plain';
+      provider: ProviderName;
+      lines: string[];
+      availableProviders: ProviderName[];
+    }
+  | {
+      kind: 'error';
+      provider: ProviderName | null;
+      message: string;
+      availableProviders: ProviderName[];
+    }
+  | {
+      kind: 'empty';
+      provider: ProviderName | null;
+      availableProviders: ProviderName[];
+    };
 
-type TextRuns = { runs?: Array<{ text?: string }>; simpleText?: string };
+const pluralRules = new Intl.PluralRules('en');
 
-function readText(value: TextRuns | undefined): string {
-  if (!value) return '';
-  if (value.runs?.length) {
-    return value.runs.map((run) => run.text ?? '').join('');
-  }
-  return value.simpleText ?? '';
-}
-
-function getYear(uploadDate: string | null | undefined): number | null {
-  if (!uploadDate) return null;
-  const date = new Date(uploadDate);
-  return Number.isNaN(date.getTime()) ? null : date.getUTCFullYear();
+export function formatSongCount(count: number): string {
+  const safe = Math.max(0, Math.floor(count));
+  return `${safe} ${pluralRules.select(safe) === 'one' ? 'song' : 'songs'}`;
 }
 
 export function formatTime(seconds: number | null | undefined): string {
@@ -83,7 +115,7 @@ export function formatDate(value: string | null | undefined): string | null {
 export function mediaTypeLabel(
   value: string | null | undefined,
 ): string | null {
-  switch (value) {
+  switch (normalizeMediaType(value)) {
     case 'AUDIO':
       return 'Audio';
     case 'ORIGINAL_MUSIC_VIDEO':
@@ -99,88 +131,213 @@ export function mediaTypeLabel(
   }
 }
 
-export function parseQueueItems(
-  items: QueueItem[] | undefined,
-): StudioQueueEntry[] {
-  if (!Array.isArray(items)) return [];
-
-  const entries: StudioQueueEntry[] = [];
-
-  for (const [index, item] of items.entries()) {
-    const renderer =
-      item.playlistPanelVideoRenderer ??
-      item.playlistPanelVideoWrapperRenderer?.primaryRenderer
-        ?.playlistPanelVideoRenderer;
-
-    if (!renderer?.videoId) continue;
-
-    const thumbnail = renderer.thumbnail?.thumbnails?.at(-1)?.url ?? null;
-
-    entries.push({
-      index,
-      videoId: renderer.videoId,
-      title: readText(renderer.title) || 'Untitled',
-      artist: readText(renderer.shortBylineText) || 'Unknown artist',
-      duration: readText(renderer.lengthText) || '0:00',
-      thumbnail,
-      selected: renderer.selected === true,
-    });
-  }
-
-  return entries;
-}
-
 export function trackFromSongInfo(info: SongInfo): StudioTrack {
-  const uploadDate = info.uploadDate || null;
-
-  return {
-    videoId: info.videoId,
-    title: info.title || 'Untitled',
-    artist: info.artist || 'Unknown artist',
-    album: info.album || null,
-    year: getYear(uploadDate),
-    artwork: info.imageSrc || null,
-    durationSeconds: Number(info.songDuration) || 0,
-    views:
-      typeof info.views === 'number' && Number.isFinite(info.views)
-        ? info.views
-        : null,
-    uploadDate,
-    sourceUrl: info.url || null,
-    mediaType: info.mediaType || null,
-    tags: Array.isArray(info.tags) ? info.tags : [],
-  };
+  return reconcileTrack({ songInfo: info })!;
 }
 
 export function trackFromPlayerApi(api: MusicPlayer): StudioTrack | null {
-  const videoData = api.getVideoData();
-  const playerResponse = api.getPlayerResponse();
-  const details = playerResponse?.videoDetails;
-  const videoId = videoData?.video_id || details?.videoId;
+  return reconcileTrack({
+    videoData: api.getVideoData?.() ?? null,
+    playerResponse: api.getPlayerResponse?.() ?? null,
+    apiDuration: api.getDuration?.() ?? null,
+  });
+}
 
-  if (!videoId) return null;
+export function normalizeSyncedLines(
+  lines: LineLyrics[] | undefined,
+): StudioLyricLine[] {
+  if (!Array.isArray(lines)) return [];
 
-  const microformat = playerResponse?.microformat?.microformatDataRenderer;
-  const uploadDate = microformat?.uploadDate || null;
-  const thumbnails = details?.thumbnail?.thumbnails ?? [];
-  const artwork =
-    thumbnails.at(-1)?.url ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  return lines
+    .map((line) => ({
+      timeInMs: Number.isFinite(line.timeInMs) ? Math.max(0, line.timeInMs) : 0,
+      duration: Number.isFinite(line.duration) ? Math.max(0, line.duration) : 0,
+      text: (line.text ?? '').trim(),
+    }))
+    .filter((line) => line.text.length > 0);
+}
+
+export function normalizePlainLyrics(lyrics: string | undefined): string[] {
+  if (!lyrics) return [];
+  return lyrics
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+export function findActiveLyricIndex(
+  lines: StudioLyricLine[],
+  currentTimeMs: number,
+): number {
+  if (lines.length === 0 || !Number.isFinite(currentTimeMs)) return -1;
+
+  let active = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].timeInMs <= currentTimeMs) {
+      active = i;
+    } else {
+      break;
+    }
+  }
+  return active;
+}
+
+export function providerDisplayName(provider: ProviderName): string {
+  switch (provider) {
+    case ProviderNames.YTMusic:
+      return 'YouTube Music';
+    case ProviderNames.LRCLib:
+      return 'LRCLIB';
+    case ProviderNames.LyricsGenius:
+      return 'Genius';
+    default:
+      return provider;
+  }
+}
+
+export function resolveLyricsView(
+  states: Record<ProviderName, ProviderState>,
+  providerOrder: readonly ProviderName[],
+  selectedProvider: ProviderName | null,
+): StudioLyricsResolution {
+  const availableProviders = providerOrder.filter((name) => {
+    const entry = states[name];
+    if (!entry || entry.state !== 'done' || !entry.data) return false;
+    return (
+      normalizeSyncedLines(entry.data.lines).length > 0 ||
+      normalizePlainLyrics(entry.data.lyrics).length > 0
+    );
+  });
+
+  const inspectProvider = (
+    name: ProviderName,
+  ): StudioLyricsResolution | null => {
+    const entry = states[name];
+    if (!entry) return null;
+    if (entry.state === 'fetching') {
+      return { kind: 'loading', provider: name, availableProviders };
+    }
+    if (entry.state === 'error') {
+      return {
+        kind: 'error',
+        provider: name,
+        message: entry.error?.message || 'Could not load lyrics.',
+        availableProviders,
+      };
+    }
+    const synced = normalizeSyncedLines(entry.data?.lines);
+    if (synced.length > 0) {
+      return {
+        kind: 'synced',
+        provider: name,
+        lines: synced,
+        availableProviders,
+      };
+    }
+    const plain = normalizePlainLyrics(entry.data?.lyrics);
+    if (plain.length > 0) {
+      return {
+        kind: 'plain',
+        provider: name,
+        lines: plain,
+        availableProviders,
+      };
+    }
+    return null;
+  };
+
+  if (selectedProvider && providerOrder.includes(selectedProvider)) {
+    const picked = inspectProvider(selectedProvider);
+    if (picked) return picked;
+    return { kind: 'empty', provider: selectedProvider, availableProviders };
+  }
+
+  // Auto mode: prefer any ready synced provider first.
+  for (const name of providerOrder) {
+    const entry = states[name];
+    if (entry?.state === 'done') {
+      const synced = normalizeSyncedLines(entry.data?.lines);
+      if (synced.length > 0) {
+        return {
+          kind: 'synced',
+          provider: name,
+          lines: synced,
+          availableProviders,
+        };
+      }
+    }
+  }
+
+  // If any provider is still fetching and we haven't found synced lyrics yet,
+  // wait for synced providers before settling on plain lyrics or empty.
+  const stillFetching = providerOrder.some(
+    (name) => states[name]?.state === 'fetching',
+  );
+  if (stillFetching) {
+    // If a plain provider is already ready while synced ones are still loading,
+    // wait only if a synced-capable provider (YTMusic/LRCLib) is still fetching.
+    const syncedCapableFetching = providerOrder.some(
+      (name) =>
+        (name === ProviderNames.YTMusic || name === ProviderNames.LRCLib) &&
+        states[name]?.state === 'fetching',
+    );
+    if (syncedCapableFetching) {
+      return { kind: 'loading', provider: null, availableProviders };
+    }
+  }
+
+  // Fallback to plain lyrics once synced-capable providers have settled.
+  for (const name of providerOrder) {
+    const entry = states[name];
+    if (entry?.state === 'done') {
+      const plain = normalizePlainLyrics(entry.data?.lyrics);
+      if (plain.length > 0) {
+        return {
+          kind: 'plain',
+          provider: name,
+          lines: plain,
+          availableProviders,
+        };
+      }
+    }
+  }
+
+  if (stillFetching) {
+    return { kind: 'loading', provider: null, availableProviders };
+  }
+
+  const errored = providerOrder.find((name) => states[name]?.state === 'error');
+  const allErrored = providerOrder.every(
+    (name) => states[name]?.state === 'error',
+  );
+  if (errored && allErrored) {
+    return {
+      kind: 'error',
+      provider: errored,
+      message:
+        states[errored]?.error?.message || 'Could not reach lyrics providers.',
+      availableProviders,
+    };
+  }
+
+  return { kind: 'empty', provider: null, availableProviders };
+}
+
+export function computeQueueMove(
+  upNext: StudioQueueEntry[],
+  fromOriginalIndex: number,
+  direction: 'up' | 'down',
+): { fromIndex: number; toIndex: number } | null {
+  const position = upNext.findIndex(
+    (entry) => entry.index === fromOriginalIndex,
+  );
+  if (position < 0) return null;
+
+  const targetPosition = direction === 'up' ? position - 1 : position + 1;
+  if (targetPosition < 0 || targetPosition >= upNext.length) return null;
 
   return {
-    videoId,
-    title: videoData?.title || details?.title || 'Untitled',
-    artist: videoData?.author || details?.author || 'Unknown artist',
-    album: details?.album || null,
-    year: getYear(uploadDate),
-    artwork,
-    durationSeconds: Number(details?.lengthSeconds) || 0,
-    views:
-      details?.viewCount && Number.isFinite(Number(details.viewCount))
-        ? Number(details.viewCount)
-        : null,
-    uploadDate,
-    sourceUrl: microformat?.urlCanonical?.split('&')[0] ?? null,
-    mediaType: details?.musicVideoType || null,
-    tags: Array.isArray(microformat?.tags) ? microformat.tags : [],
+    fromIndex: upNext[position].index,
+    toIndex: upNext[targetPosition].index,
   };
 }

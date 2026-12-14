@@ -1,48 +1,50 @@
-import Color from 'color';
-import { FastAverageColor } from 'fast-average-color';
-import { createSignal } from 'solid-js';
+import { createEffect, createMemo, createRoot, createSignal } from 'solid-js';
+
+import { getPlayerViewModel } from '@/providers/player-view-model';
 
 import { mountStudioLauncher } from './launcher';
 import launcherCss from './launcher.css?inline';
 import {
-  parseQueueItems,
-  trackFromPlayerApi,
-  trackFromSongInfo,
-  type StudioQueueEntry,
-  type StudioRepeatMode,
-  type StudioTrack,
+  resolveLyricsView,
+  trackToSearchSongInfo,
+  type StudioTab,
 } from './model';
 import { mountStudio } from './studio';
 import studioCss from './studio.css?inline';
+import { mountTransportBar } from './transport-bar';
+import transportBarCss from './transport-bar.css?inline';
+
+import { providerNames, type ProviderName } from '../synced-lyrics/providers';
+import {
+  fetchLyrics,
+  lyricsStore,
+  retrySearch,
+} from '../synced-lyrics/renderer/store';
 
 import type { StudioConfig, StudioView } from './types';
-import type { SongInfo } from '@/providers/song-info';
 import type { MusicPlayer } from '@/types/music-player';
-import type { QueueElement } from '@/types/queue';
-
-type PlayerBarElement = HTMLElement & {
-  queue?: { shuffle?: () => void };
-  onRepeatButtonClick?: () => void;
-  getState?: () => { queue?: { repeatMode?: StudioRepeatMode } };
-};
-
-type StudioController = {
-  view: StudioView;
-  open(animated?: boolean): void;
-  setApi(api: MusicPlayer): void;
-  setShowLauncher(show: boolean): void;
-  dispose(): void;
-};
 
 type StudioModule = {
   view: StudioView;
-  open(animated?: boolean): void;
+  open(animated?: boolean, tab?: StudioTab): void;
   setApi(api: MusicPlayer): void;
-  setShowLauncher(show: boolean): void;
+  updateConfig(config: Partial<StudioConfig>): void;
   dispose(): void;
 };
 
-const DEFAULT_ACCENT = '255 59 92';
+const PAGE_TRANSPORT_STYLE_ID = 'cadence-transport-page-style';
+const PAGE_TRANSPORT_CLASS = 'cadence-transport-active';
+const PAGE_TRANSPORT_CSS = `
+html.${PAGE_TRANSPORT_CLASS} {
+  --ytmusic-player-bar-height: 80px !important;
+}
+html.${PAGE_TRANSPORT_CLASS} ytmusic-player-bar,
+html.${PAGE_TRANSPORT_CLASS} #player-bar-background {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+`;
 
 let moduleState: StudioModule | null = null;
 
@@ -64,253 +66,103 @@ function getDeepActiveElement(): HTMLElement | null {
   return active instanceof HTMLElement ? active : null;
 }
 
-function createStudioController(
-  host: HTMLElement,
-  config: StudioConfig,
-  mountLauncher: (mount: HTMLElement, onOpen: () => void) => () => void,
-): StudioController {
+function ensurePageTransportStyle(): HTMLStyleElement {
+  let style = document.getElementById(
+    PAGE_TRANSPORT_STYLE_ID,
+  ) as HTMLStyleElement | null;
+  if (!style) {
+    style = document.createElement('style');
+    style.id = PAGE_TRANSPORT_STYLE_ID;
+    style.textContent = PAGE_TRANSPORT_CSS;
+    document.head.append(style);
+  }
+  return style;
+}
+
+function createStudioModule(config: StudioConfig): StudioModule {
+  const player = getPlayerViewModel();
+  const releasePlayer = player.retain();
+
+  const studioHost = document.createElement('div');
+  studioHost.id = 'pear-studio-root';
+  studioHost.dataset.platform =
+    document.documentElement.dataset.os === 'Macintosh' ? 'mac' : 'other';
+  studioHost.style.cssText =
+    'position:fixed;inset:0;z-index:2147483000;display:block;pointer-events:none;';
+
+  const studioShadow = studioHost.attachShadow({ mode: 'open' });
+  const studioStyle = document.createElement('style');
+  studioStyle.textContent = studioCss;
+  studioShadow.append(studioStyle);
+  const studioMount = document.createElement('div');
+  studioShadow.append(studioMount);
+  document.body.append(studioHost);
+
+  const transportHost = document.createElement('div');
+  transportHost.id = 'cadence-transport-root';
+  transportHost.style.cssText =
+    'position:fixed;inset:0;z-index:2147482500;display:block;pointer-events:none;';
+
+  const transportShadow = transportHost.attachShadow({ mode: 'open' });
+  const transportStyle = document.createElement('style');
+  transportStyle.textContent = transportBarCss;
+  transportShadow.append(transportStyle);
+  const transportMount = document.createElement('div');
+  transportShadow.append(transportMount);
+  document.body.append(transportHost);
+
+  ensurePageTransportStyle();
+
   const [isOpen, setIsOpen] = createSignal(false);
   const [isEntering, setIsEntering] = createSignal(false);
-  const [track, setTrack] = createSignal<StudioTrack | null>(null);
-  const [isPlaying, setIsPlaying] = createSignal(false);
-  const [currentTime, setCurrentTime] = createSignal(0);
-  const [volume, setVolume] = createSignal(100);
-  const [muted, setMuted] = createSignal(false);
-  const [shuffle, setShuffle] = createSignal(false);
-  const [repeat, setRepeat] = createSignal<StudioRepeatMode>('NONE');
-  const [liked, setLiked] = createSignal(false);
-  const [queue, setQueue] = createSignal<StudioQueueEntry[]>([]);
+  const [activeTab, setActiveTab] = createSignal<StudioTab>('queue');
+  const [showLauncher, setShowLauncher] = createSignal(config.showLauncher);
+  const [persistentTransport, setPersistentTransport] = createSignal(
+    config.persistentTransport ?? true,
+  );
+  const [selectedLyricsProvider, setSelectedLyricsProvider] =
+    createSignal<ProviderName | null>(null);
 
-  let api: MusicPlayer | null = null;
-  let pollTimer: ReturnType<typeof setInterval> | null = null;
-  let tick = 0;
-  let queueSignature = '';
   let previousFocus: HTMLElement | null = null;
   let previousOverflow = '';
   let previousOverflowPriority = '';
-  let accentRequest = 0;
   let enterTimer: ReturnType<typeof setTimeout> | null = null;
-  let destroyed = false;
-  let showLauncher = config.showLauncher;
+  let lastLyricsTrackId = '';
+  let lastResetTrackId = '';
   let launcherHost: HTMLElement | null = null;
   let disposeLauncher: (() => void) | null = null;
   let launcherRetry: ReturnType<typeof setInterval> | null = null;
 
-  const fastAverageColor = new FastAverageColor();
+  const isTransportVisible = () =>
+    persistentTransport() && Boolean(player.track()) && !isOpen();
 
-  const view: StudioView = {
-    isOpen,
-    isEntering,
-    track,
-    isPlaying,
-    currentTime,
-    duration: () => track()?.durationSeconds ?? 0,
-    volume,
-    muted,
-    shuffle,
-    repeat,
-    liked,
-    queue,
-    close: () => close(),
-    togglePlay: () => togglePlay(),
-    previous: () => clickPlayerButton('.previous-button.ytmusic-player-bar'),
-    next: () => clickPlayerButton('.next-button.ytmusic-player-bar'),
-    seekTo: (seconds) => seekTo(seconds),
-    setVolume: (value) => setPlayerVolume(value),
-    toggleMute: () => toggleMute(),
-    toggleShuffle: () => toggleShuffle(),
-    cycleRepeat: () => cycleRepeat(),
-    toggleLike: () => toggleLike(),
-    playQueueIndex: (index) => playQueueIndex(index),
+  const requestLyricsForCurrentTrack = (force = false) => {
+    const current = player.track();
+    if (!current?.videoId) return;
+    if (!force && lastLyricsTrackId === current.videoId) return;
+    lastLyricsTrackId = current.videoId;
+    fetchLyrics(trackToSearchSongInfo(current));
   };
 
-  const updateAccent = async (artwork: string | null) => {
-    const request = ++accentRequest;
-    if (!artwork) {
-      host.style.setProperty('--studio-accent-rgb', DEFAULT_ACCENT);
+  const retryLyrics = () => {
+    const current = player.track();
+    if (!current?.videoId) return;
+    const info = trackToSearchSongInfo(current);
+    const chosen = selectedLyricsProvider();
+    if (chosen) {
+      retrySearch(chosen, info);
       return;
     }
-
-    try {
-      const average = await fastAverageColor.getColorAsync(artwork);
-      if (destroyed || request !== accentRequest) return;
-
-      let accent = Color(average.hex);
-      if (accent.luminosity() < 0.26) accent = accent.lighten(0.24);
-      if (accent.saturationl() < 18) accent = accent.saturate(0.3);
-
-      host.style.setProperty(
-        '--studio-accent-rgb',
-        `${Math.round(accent.red())} ${Math.round(accent.green())} ${Math.round(accent.blue())}`,
-      );
-    } catch {
-      if (!destroyed && request === accentRequest) {
-        host.style.setProperty('--studio-accent-rgb', DEFAULT_ACCENT);
-      }
+    for (const provider of providerNames) {
+      retrySearch(provider, info);
     }
-  };
-
-  const updateTrack = (next: StudioTrack | null) => {
-    if (!next) return;
-
-    const previous = track();
-    if (previous?.videoId === next.videoId) {
-      setTrack({
-        ...previous,
-        ...next,
-        title: next.title || previous.title,
-        artist: next.artist || previous.artist,
-        artwork: next.artwork || previous.artwork,
-        album: next.album || previous.album,
-        durationSeconds: next.durationSeconds || previous.durationSeconds,
-      });
-      return;
-    }
-
-    setTrack(next);
-    updateAccent(next.artwork).catch(() => undefined);
-    setCurrentTime(0);
-  };
-
-  const readTrack = () => {
-    if (!api) return;
-    const next = trackFromPlayerApi(api);
-    if (next && next.videoId !== track()?.videoId) {
-      updateTrack(next);
-    } else if (next && !track()) {
-      updateTrack(next);
-    }
-  };
-
-  const refreshQueue = () => {
-    const queueElement = document.querySelector<QueueElement>('#queue');
-    const items = queueElement?.queue?.getItems?.();
-    const next = parseQueueItems(items);
-    const signature = JSON.stringify(next);
-
-    if (signature !== queueSignature) {
-      queueSignature = signature;
-      setQueue(next);
-    }
-  };
-
-  const refreshState = () => {
-    if (!api) return;
-
-    const video = document.querySelector<HTMLVideoElement>('video');
-    const bar = document.querySelector<PlayerBarElement>('ytmusic-player-bar');
-    const like = document.querySelector<HTMLElement>('#like-button-renderer');
-
-    const time = api.getCurrentTime?.() ?? video?.currentTime ?? 0;
-    setCurrentTime(Number.isFinite(time) ? Math.max(0, time) : 0);
-    setIsPlaying(video ? !video.paused : api.getPlayerState?.() === 1);
-
-    const nextVolume = api.getVolume?.();
-    if (typeof nextVolume === 'number' && Number.isFinite(nextVolume)) {
-      setVolume(Math.max(0, Math.min(100, nextVolume)));
-    }
-    setMuted(Boolean(api.isMuted?.()));
-    setShuffle(bar?.hasAttribute('shuffle-on') ?? false);
-
-    const mode = bar?.getState?.().queue?.repeatMode;
-    if (mode === 'NONE' || mode === 'ALL' || mode === 'ONE') setRepeat(mode);
-
-    setLiked(like?.getAttribute('like-status') === 'LIKE');
-
-    tick += 1;
-    if (tick % 4 === 0) {
-      readTrack();
-      refreshQueue();
-    }
-  };
-
-  const stopPolling = () => {
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
-  };
-
-  const startPolling = () => {
-    stopPolling();
-    tick = 0;
-    refreshState();
-    refreshQueue();
-    pollTimer = setInterval(refreshState, 250);
-  };
-
-  const togglePlay = () => {
-    if (!api) return;
-    if (isPlaying()) api.pauseVideo?.();
-    else api.playVideo?.();
-    setTimeout(refreshState, 100);
-  };
-
-  const clickPlayerButton = (selector: string) => {
-    const button = document.querySelector<HTMLElement>(selector);
-    button?.click();
-    setTimeout(refreshState, 220);
-  };
-
-  const seekTo = (seconds: number) => {
-    if (!api) return;
-    const duration = view.duration() || api.getDuration?.() || 0;
-    const clamped = Math.max(0, Math.min(seconds, duration || seconds));
-    api.seekTo(clamped);
-    setCurrentTime(clamped);
-    setTimeout(refreshState, 140);
-  };
-
-  const setPlayerVolume = (value: number) => {
-    if (!api) return;
-    const next = Math.max(0, Math.min(100, value));
-    api.setVolume(next);
-    if (api.isMuted?.()) api.unMute?.();
-    setMuted(false);
-    setVolume(next);
-  };
-
-  const toggleMute = () => {
-    if (!api) return;
-    if (api.isMuted?.()) api.unMute?.();
-    else api.mute?.();
-    setTimeout(refreshState, 80);
-  };
-
-  const toggleShuffle = () => {
-    const bar = document.querySelector<PlayerBarElement>('ytmusic-player-bar');
-    bar?.queue?.shuffle?.();
-    setTimeout(refreshState, 160);
-  };
-
-  const cycleRepeat = () => {
-    const bar = document.querySelector<PlayerBarElement>('ytmusic-player-bar');
-    bar?.onRepeatButtonClick?.();
-    setTimeout(refreshState, 160);
-  };
-
-  const toggleLike = () => {
-    const likeButton = document.querySelector<HTMLButtonElement>(
-      '#like-button-renderer #button-shape-like button',
-    );
-    likeButton?.click();
-    setTimeout(refreshState, 280);
-  };
-
-  const playQueueIndex = (index: number) => {
-    const queueElement = document.querySelector<QueueElement>('#queue');
-    queueElement?.dispatch({ type: 'SET_INDEX', payload: index });
-    setTimeout(() => {
-      refreshState();
-      refreshQueue();
-    }, 220);
   };
 
   const close = () => {
     if (!isOpen()) return;
     setIsOpen(false);
     setIsEntering(false);
-    stopPolling();
+    player.setHighFrequency('studio-dialog', false);
 
     if (enterTimer) {
       clearTimeout(enterTimer);
@@ -327,13 +179,19 @@ function createStudioController(
     previousOverflowPriority = '';
 
     queueMicrotask(() => {
-      if (previousFocus?.isConnected)
+      if (previousFocus?.isConnected) {
         previousFocus.focus({ preventScroll: true });
+      }
     });
   };
 
-  const open = (animated = false) => {
-    if (isOpen()) return;
+  const open = (animated = false, tab?: StudioTab) => {
+    if (tab) setActiveTab(tab);
+
+    if (isOpen()) {
+      if (activeTab() === 'lyrics') requestLyricsForCurrentTrack();
+      return;
+    }
 
     previousFocus = getDeepActiveElement();
     previousOverflow = document.body.style.getPropertyValue('overflow');
@@ -343,59 +201,17 @@ function createStudioController(
 
     setIsEntering(animated);
     setIsOpen(true);
-    startPolling();
+    player.setHighFrequency('studio-dialog', true);
+
+    if (activeTab() === 'lyrics') {
+      requestLyricsForCurrentTrack();
+    }
 
     if (animated) {
       if (enterTimer) clearTimeout(enterTimer);
       enterTimer = setTimeout(() => setIsEntering(false), 320);
     }
   };
-
-  const setApi = (nextApi: MusicPlayer) => {
-    api = nextApi;
-    const fromApi = trackFromPlayerApi(api);
-    if (fromApi) updateTrack(fromApi);
-    refreshState();
-    refreshQueue();
-  };
-
-  const mediaDataChanged = () => {
-    readTrack();
-    refreshState();
-    refreshQueue();
-  };
-
-  const updateSongInfo = (_event: unknown, info: SongInfo) => {
-    updateTrack(trackFromSongInfo(info));
-  };
-
-  const handleStudioShortcut = (event: KeyboardEvent) => {
-    if (isOpen()) return;
-    if (
-      (event.metaKey || event.ctrlKey) &&
-      event.shiftKey &&
-      event.key.toLowerCase() === 'f'
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      open(false);
-    }
-  };
-
-  const dispose = () => {
-    destroyed = true;
-    close();
-    stopPolling();
-    accentRequest += 1;
-    document.removeEventListener('videodatachange', mediaDataChanged);
-    window.ipcRenderer.off('peard:update-song-info', updateSongInfo);
-    window.removeEventListener('keydown', handleStudioShortcut, true);
-  };
-
-  document.addEventListener('videodatachange', mediaDataChanged);
-  // oxlint-disable-next-line solid/reactivity -- IPC listener is an external event source.
-  window.ipcRenderer.on('peard:update-song-info', updateSongInfo);
-  window.addEventListener('keydown', handleStudioShortcut, true);
 
   const removeLauncher = () => {
     disposeLauncher?.();
@@ -404,14 +220,16 @@ function createStudioController(
     launcherHost = null;
   };
 
-  // Keeps the launcher mounted if YouTube Music re-renders its navigation.
+  // Keeps the nav-bar launcher mounted when persistent transport is disabled or
+  // no track is loaded yet; hides it once the persistent transport bar is shown
+  // so there are no duplicate Now Playing affordances.
   const attachLauncher = () => {
-    if (!showLauncher) {
+    const shouldShow = showLauncher() && !isOpen() && !isTransportVisible();
+
+    if (!shouldShow) {
       removeLauncher();
       return;
     }
-
-    if (isOpen()) return;
 
     const rightContent = document.querySelector<HTMLElement>(
       'ytmusic-nav-bar .right-content',
@@ -447,7 +265,7 @@ function createStudioController(
       shadow.append(mount);
 
       // oxlint-disable-next-line solid/reactivity -- callback is invoked by the launcher.
-      disposeLauncher = mountLauncher(mount, () => {
+      disposeLauncher = mountStudioLauncher(mount, () => {
         open(true);
       });
     }
@@ -468,68 +286,163 @@ function createStudioController(
     }
   };
 
+  let disposeEffects: (() => void) | null = null;
+  let lyricsAccessor: StudioView['lyrics'] = () => ({
+    kind: 'loading',
+    provider: null,
+    availableProviders: [],
+  });
+
+  createRoot((dispose) => {
+    disposeEffects = dispose;
+
+    const lyricsMemo = createMemo(() =>
+      resolveLyricsView(
+        lyricsStore.lyrics,
+        providerNames,
+        selectedLyricsProvider(),
+      ),
+    );
+    lyricsAccessor = lyricsMemo;
+
+    // Sync accent CSS variable across both shadow hosts.
+    createEffect(() => {
+      const rgb = player.accentRgb();
+      studioHost.style.setProperty('--studio-accent-rgb', rgb);
+      transportHost.style.setProperty('--studio-accent-rgb', rgb);
+    });
+
+    // Reset manual lyrics provider choice on track change and fetch when on Lyrics tab.
+    createEffect(() => {
+      const current = player.track();
+      const videoId = current?.videoId ?? '';
+      if (videoId !== lastResetTrackId) {
+        lastResetTrackId = videoId;
+        setSelectedLyricsProvider(null);
+      }
+
+      if (isOpen() && activeTab() === 'lyrics' && videoId) {
+        requestLyricsForCurrentTrack();
+      }
+    });
+
+    // Keep native YouTube Music player bar hidden while Cadence's persistent bar is active.
+    createEffect(() => {
+      const active = persistentTransport() && Boolean(player.track());
+      document.documentElement.classList.toggle(PAGE_TRANSPORT_CLASS, active);
+      transportHost.style.display = active ? 'block' : 'none';
+      attachLauncher();
+    });
+  });
+
+  const view: StudioView = {
+    isOpen,
+    isEntering,
+    activeTab,
+    setActiveTab: (next) => {
+      setActiveTab(next);
+      if (next === 'lyrics' && isOpen()) {
+        requestLyricsForCurrentTrack();
+      }
+    },
+    track: player.track,
+    isPlaying: player.isPlaying,
+    currentTime: player.currentTime,
+    duration: player.duration,
+    volume: player.volume,
+    muted: player.muted,
+    shuffle: player.shuffle,
+    repeat: player.repeat,
+    liked: player.liked,
+    queue: player.queue,
+    upNext: player.upNext,
+    accentRgb: player.accentRgb,
+
+    lyrics: () => lyricsAccessor(),
+    selectedLyricsProvider,
+    setLyricsProvider: (provider) => setSelectedLyricsProvider(provider),
+    retryLyrics,
+
+    open,
+    close,
+    togglePlay: () => player.togglePlay(),
+    previous: () => player.previous(),
+    next: () => player.next(),
+    seekTo: (seconds) => player.seekTo(seconds),
+    setVolume: (value) => player.setVolume(value),
+    toggleMute: () => player.toggleMute(),
+    toggleShuffle: () => player.toggleShuffle(),
+    cycleRepeat: () => player.cycleRepeat(),
+    toggleLike: () => player.toggleLike(),
+
+    playQueueIndex: (index) => player.playQueueIndex(index),
+    moveQueueItem: (fromIndex, toIndex) =>
+      player.moveQueueItem(fromIndex, toIndex),
+    removeQueueItem: (index) => player.removeQueueItem(index),
+    clearUpNext: () => player.clearUpNext(),
+    restoreQueueItems: (videoIds, insertAtIndex) =>
+      player.restoreQueueItems(videoIds, insertAtIndex),
+  };
+
+  const disposeStudio = mountStudio(studioMount, view);
+  const disposeTransport = mountTransportBar(transportMount, view);
+
+  const handleStudioShortcut = (event: KeyboardEvent) => {
+    if (isOpen()) return;
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      event.shiftKey &&
+      event.key.toLowerCase() === 'f'
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      open(false);
+    }
+  };
+
+  const onMenuOpen = (_event: unknown, source?: string) => {
+    open(source !== 'menu');
+  };
+
+  window.addEventListener('keydown', handleStudioShortcut, true);
+  // oxlint-disable-next-line solid/reactivity -- IPC listener is an external event source.
+  window.ipcRenderer.on('peard:studio-open', onMenuOpen);
+
   // oxlint-disable-next-line solid/reactivity -- timer is an external event source.
   launcherRetry = setInterval(attachLauncher, 1200);
   // oxlint-disable-next-line solid/reactivity -- DOM placement is an external side effect.
   attachLauncher();
 
-  const setShowLauncher = (show: boolean) => {
-    showLauncher = show;
-    if (show) attachLauncher();
-    else removeLauncher();
-  };
-
   return {
     view,
     open,
-    setApi,
-    setShowLauncher,
-    dispose() {
-      dispose();
-      if (launcherRetry) clearInterval(launcherRetry);
-      removeLauncher();
+    setApi: (api) => player.setApi(api),
+    updateConfig: (next) => {
+      if (typeof next.showLauncher === 'boolean') {
+        setShowLauncher(next.showLauncher);
+      }
+      if (typeof next.persistentTransport === 'boolean') {
+        setPersistentTransport(next.persistentTransport);
+      }
+      attachLauncher();
     },
-  };
-}
-
-function createStudioModule(
-  config: StudioConfig,
-  mountStudio: (mount: HTMLElement, view: StudioView) => () => void,
-  mountLauncher: (mount: HTMLElement, onOpen: () => void) => () => void,
-): StudioModule {
-  const host = document.createElement('div');
-  host.id = 'pear-studio-root';
-  host.dataset.platform =
-    document.documentElement.dataset.os === 'Macintosh' ? 'mac' : 'other';
-  host.style.cssText =
-    'position:fixed;inset:0;z-index:2147483000;display:block;pointer-events:none;';
-
-  const shadow = host.attachShadow({ mode: 'open' });
-  const style = document.createElement('style');
-  style.textContent = studioCss;
-  shadow.append(style);
-  const mount = document.createElement('div');
-  shadow.append(mount);
-  document.body.append(host);
-
-  const controller = createStudioController(host, config, mountLauncher);
-  const disposeStudio = mountStudio(mount, controller.view);
-
-  const onMenuOpen = (_event: unknown, source?: string) => {
-    controller.open(source !== 'menu');
-  };
-  window.ipcRenderer.on('peard:studio-open', onMenuOpen);
-
-  return {
-    view: controller.view,
-    open: (animated) => controller.open(animated),
-    setApi: (api) => controller.setApi(api),
-    setShowLauncher: (show) => controller.setShowLauncher(show),
     dispose() {
+      window.removeEventListener('keydown', handleStudioShortcut, true);
       window.ipcRenderer.off('peard:studio-open', onMenuOpen);
-      controller.dispose();
+      if (launcherRetry) {
+        clearInterval(launcherRetry);
+        launcherRetry = null;
+      }
+      close();
+      removeLauncher();
+      document.documentElement.classList.remove(PAGE_TRANSPORT_CLASS);
+      document.getElementById(PAGE_TRANSPORT_STYLE_ID)?.remove();
+      disposeEffects?.();
+      disposeTransport();
       disposeStudio();
-      host.remove();
+      transportHost.remove();
+      studioHost.remove();
+      releasePlayer();
     },
   };
 }
@@ -538,15 +451,15 @@ function createStudioModule(
 // preload/main never pull in Solid, browser APIs, or the visual locale bundle.
 export function startStudio(config: StudioConfig): void {
   moduleState?.dispose();
-  moduleState = createStudioModule(config, mountStudio, mountStudioLauncher);
+  moduleState = createStudioModule(config);
 }
 
 export function setStudioPlayerApi(api: MusicPlayer): void {
   moduleState?.setApi(api);
 }
 
-export function setStudioLauncherVisible(show: boolean): void {
-  moduleState?.setShowLauncher(show);
+export function updateStudioConfig(config: Partial<StudioConfig>): void {
+  moduleState?.updateConfig(config);
 }
 
 export function stopStudio(): void {

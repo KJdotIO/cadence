@@ -1,25 +1,31 @@
 import {
   For,
   Show,
+  createEffect,
   createMemo,
   createSignal,
-  onMount,
   onCleanup,
+  onMount,
   type JSX,
 } from 'solid-js';
 import { render } from 'solid-js/web';
 
 import {
+  ArrowDownCenterIcon,
   ChevronDownIcon,
+  CloseIcon,
   DetailsIcon,
+  GripIcon,
   HeartFilledIcon,
   HeartIcon,
+  LyricsIcon,
   MusicIcon,
   NextIcon,
   PauseIcon,
   PlayIcon,
   PreviousIcon,
   QueueIcon,
+  RefreshIcon,
   RepeatIcon,
   RepeatOneIcon,
   ShuffleIcon,
@@ -27,61 +33,616 @@ import {
   VolumeMuteIcon,
 } from './icons';
 import {
+  computeQueueMove,
+  findActiveLyricIndex,
   formatCount,
   formatDate,
+  formatSongCount,
   formatTime,
   mediaTypeLabel,
+  providerDisplayName,
   type StudioQueueEntry,
+  type StudioTab,
   type StudioTrack,
 } from './model';
 
 import type { StudioView } from './types';
 
-type Tab = 'queue' | 'details';
+const TAB_ORDER: readonly StudioTab[] = ['queue', 'lyrics', 'details'];
+
+interface QueueUndoState {
+  label: string;
+  videoIds: string[];
+  insertIndex: number;
+}
 
 function releaseLine(track: StudioTrack): string {
   return [track.album, track.year].filter(Boolean).join(' · ');
 }
 
 function releaseLabel(track: StudioTrack): string {
-  const date = formatDate(track.uploadDate);
-  if (!date) return '';
-  return date;
+  return formatDate(track.uploadDate) ?? '';
 }
 
-function QueueRow(props: {
-  entry: StudioQueueEntry;
+function QueuePanel(props: {
   model: StudioView;
+  onUndoableChange: (undo: QueueUndoState) => void;
 }): JSX.Element {
-  return (
-    <button
-      aria-label={`Play ${props.entry.title} by ${props.entry.artist}`}
-      class="studio-queue-row"
-      onClick={() => props.model.playQueueIndex(props.entry.index)}
-      type="button"
-    >
-      <Show
-        fallback={
-          <span class="studio-queue-row__thumb studio-queue-row__thumb--empty">
-            <MusicIcon size={16} />
-          </span>
+  // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
+  const m = props.model;
+  const [draggingIndex, setDraggingIndex] = createSignal<number | null>(null);
+  const [dropIndicator, setDropIndicator] = createSignal<{
+    targetIndex: number;
+    edge: 'before' | 'after';
+  } | null>(null);
+
+  let listRef: HTMLOListElement | undefined;
+  const rowRefs = new Map<number, HTMLLIElement>();
+
+  const focusQueueRow = (videoId: string) => {
+    requestAnimationFrame(() => {
+      const button = listRef?.querySelector<HTMLButtonElement>(
+        `[data-queue-video="${CSS.escape(videoId)}"]`,
+      );
+      button?.focus({ preventScroll: false });
+    });
+  };
+
+  const handleRemove = (entry: StudioQueueEntry, positionInUpNext: number) => {
+    const upcoming = m.upNext();
+    const removed = m.removeQueueItem(entry.index);
+    if (!removed) return;
+
+    props.onUndoableChange({
+      label: `Removed “${removed.title}”`,
+      videoIds: [removed.videoId],
+      insertIndex: removed.index,
+    });
+
+    const nextFocusEntry =
+      upcoming[positionInUpNext + 1] ?? upcoming[positionInUpNext - 1];
+    if (nextFocusEntry) {
+      focusQueueRow(nextFocusEntry.videoId);
+    }
+  };
+
+  const handleClearUpNext = () => {
+    const upcoming = m.upNext();
+    if (upcoming.length === 0) return;
+    const firstIndex = upcoming[0].index;
+    const removed = m.clearUpNext();
+    if (removed.length === 0) return;
+
+    props.onUndoableChange({
+      label: `Cleared ${formatSongCount(removed.length)}`,
+      videoIds: removed.map((item) => item.videoId),
+      insertIndex: firstIndex,
+    });
+  };
+
+  const handleKeyboardReorder = (
+    event: KeyboardEvent,
+    entry: StudioQueueEntry,
+    positionInUpNext: number,
+  ) => {
+    if (
+      event.altKey &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      const direction = event.key === 'ArrowUp' ? 'up' : 'down';
+      const move = computeQueueMove(m.upNext(), entry.index, direction);
+      if (!move) return;
+      if (m.moveQueueItem(move.fromIndex, move.toIndex)) {
+        focusQueueRow(entry.videoId);
+      }
+      return;
+    }
+
+    if (
+      !event.altKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      (event.key === 'Backspace' || event.key === 'Delete')
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      handleRemove(entry, positionInUpNext);
+    }
+  };
+
+  const startRowDrag = (
+    event: PointerEvent,
+    entry: StudioQueueEntry,
+    positionInUpNext: number,
+  ) => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    const handle = event.currentTarget as HTMLElement;
+    const rowEl = rowRefs.get(entry.index);
+    if (!rowEl || !listRef) return;
+
+    const pointerId = event.pointerId;
+    const startY = event.clientY;
+    const upcoming = m.upNext();
+    const rowRects = upcoming.map((item) => {
+      const el = rowRefs.get(item.index);
+      const rect = el?.getBoundingClientRect();
+      const halfHeight = rect ? rect.height / 2 : 0;
+      return {
+        index: item.index,
+        top: rect?.top ?? 0,
+        bottom: rect?.bottom ?? 0,
+        mid: rect ? rect.top + halfHeight : 0,
+      };
+    });
+
+    let activeDrag = false;
+    let currentTargetPos = positionInUpNext;
+
+    handle.setPointerCapture(pointerId);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const deltaY = moveEvent.clientY - startY;
+
+      if (!activeDrag) {
+        if (Math.abs(deltaY) < 6) return;
+        activeDrag = true;
+        setDraggingIndex(entry.index);
+      }
+
+      // Track phase: direct transform write on the dragged element for 1:1 tracking.
+      rowEl.style.transform = `translate3d(0, ${deltaY}px, 0) scale(1.01)`;
+
+      // Determine insertion slot against row midpoints.
+      let nextPos = rowRects.length - 1;
+      for (let i = 0; i < rowRects.length; i += 1) {
+        if (moveEvent.clientY < rowRects[i].mid) {
+          nextPos = i;
+          break;
         }
-        when={props.entry.thumbnail}
+      }
+
+      currentTargetPos = nextPos;
+      if (nextPos === positionInUpNext) {
+        setDropIndicator(null);
+      } else if (nextPos < positionInUpNext) {
+        setDropIndicator({
+          targetIndex: rowRects[nextPos].index,
+          edge: 'before',
+        });
+      } else {
+        setDropIndicator({
+          targetIndex: rowRects[nextPos].index,
+          edge: 'after',
+        });
+      }
+    };
+
+    const finishDrag = (endEvent: PointerEvent, commit: boolean) => {
+      if (endEvent.pointerId !== pointerId) return;
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onCancel);
+      if (handle.hasPointerCapture(pointerId)) {
+        handle.releasePointerCapture(pointerId);
+      }
+
+      rowEl.style.transform = '';
+      setDraggingIndex(null);
+      setDropIndicator(null);
+
+      if (commit && activeDrag && currentTargetPos !== positionInUpNext) {
+        const targetEntry = rowRects[currentTargetPos];
+        if (targetEntry) {
+          m.moveQueueItem(entry.index, targetEntry.index);
+        }
+      }
+    };
+
+    const onUp = (upEvent: PointerEvent) => finishDrag(upEvent, true);
+    const onCancel = (cancelEvent: PointerEvent) =>
+      finishDrag(cancelEvent, false);
+
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onCancel);
+  };
+
+  return (
+    <Show
+      fallback={
+        <div class="studio-panel__empty">
+          <QueueIcon size={24} />
+          <p>Queue is empty</p>
+          <span>Autoplay will continue from here.</span>
+        </div>
+      }
+      when={m.upNext().length > 0}
+    >
+      <div class="studio-queue-bar">
+        <span class="studio-queue-bar__count">
+          {formatSongCount(m.upNext().length)}
+        </span>
+        <button
+          aria-label="Clear upcoming songs"
+          class="studio-text-action"
+          onClick={handleClearUpNext}
+          type="button"
+        >
+          Clear
+        </button>
+      </div>
+
+      <ol
+        class="studio-queue-list"
+        ref={(el) => {
+          listRef = el;
+        }}
       >
-        <img
-          alt=""
-          class="studio-queue-row__thumb"
-          draggable={false}
-          loading="lazy"
-          src={props.entry.thumbnail ?? ''}
-        />
+        <For each={m.upNext()}>
+          {(entry, pos) => {
+            const isDragging = () => draggingIndex() === entry.index;
+            const dropEdge = () => {
+              const indicator = dropIndicator();
+              if (!indicator || indicator.targetIndex !== entry.index)
+                return undefined;
+              return indicator.edge;
+            };
+
+            return (
+              <li
+                class="studio-queue-item"
+                classList={{ 'studio-queue-item--dragging': isDragging() }}
+                data-drop={dropEdge()}
+                ref={(el) => {
+                  rowRefs.set(entry.index, el);
+                  onCleanup(() => {
+                    if (rowRefs.get(entry.index) === el) {
+                      rowRefs.delete(entry.index);
+                    }
+                  });
+                }}
+              >
+                <button
+                  aria-label={`Reorder ${entry.title}. Drag or use Option+Up and Option+Down`}
+                  class="studio-queue-handle"
+                  onKeyDown={(event) =>
+                    handleKeyboardReorder(event, entry, pos())
+                  }
+                  onPointerDown={(event) => startRowDrag(event, entry, pos())}
+                  title="Drag to reorder (Option+↑/↓)"
+                  type="button"
+                >
+                  <GripIcon size={14} />
+                </button>
+
+                <button
+                  aria-label={`Play ${entry.title} by ${entry.artist}`}
+                  class="studio-queue-row"
+                  data-queue-video={entry.videoId}
+                  onClick={() => m.playQueueIndex(entry.index)}
+                  onKeyDown={(event) =>
+                    handleKeyboardReorder(event, entry, pos())
+                  }
+                  type="button"
+                >
+                  <Show
+                    fallback={
+                      <span class="studio-queue-row__thumb studio-queue-row__thumb--empty">
+                        <MusicIcon size={15} />
+                      </span>
+                    }
+                    when={entry.thumbnail}
+                  >
+                    <img
+                      alt=""
+                      class="studio-queue-row__thumb"
+                      draggable={false}
+                      loading="lazy"
+                      src={entry.thumbnail ?? ''}
+                    />
+                  </Show>
+                  <span class="studio-queue-row__text">
+                    <span class="studio-queue-row__title">{entry.title}</span>
+                    <span class="studio-queue-row__artist">{entry.artist}</span>
+                  </span>
+                  <span class="studio-queue-row__duration">
+                    {entry.duration}
+                  </span>
+                </button>
+
+                <button
+                  aria-label={`Remove ${entry.title} from Up next`}
+                  class="studio-queue-remove"
+                  onClick={() => handleRemove(entry, pos())}
+                  title="Remove from queue"
+                  type="button"
+                >
+                  <CloseIcon size={13} />
+                </button>
+              </li>
+            );
+          }}
+        </For>
+      </ol>
+    </Show>
+  );
+}
+
+function LyricsPanel(props: {
+  model: StudioView;
+  isActiveTab: () => boolean;
+}): JSX.Element {
+  // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
+  const m = props.model;
+  const [userReadingAhead, setUserReadingAhead] = createSignal(false);
+
+  let scrollRef: HTMLDivElement | undefined;
+  const lineRefs = new Map<number, HTMLButtonElement>();
+  let lastTrackId = '';
+
+  const lyricsState = createMemo(() => m.lyrics());
+  const syncedLyrics = createMemo(() => {
+    const state = lyricsState();
+    return state.kind === 'synced' ? state : null;
+  });
+  const plainLyrics = createMemo(() => {
+    const state = lyricsState();
+    return state.kind === 'plain' ? state : null;
+  });
+  const errorLyrics = createMemo(() => {
+    const state = lyricsState();
+    return state.kind === 'error' ? state : null;
+  });
+
+  const activeLineIndex = createMemo(() => {
+    const state = syncedLyrics();
+    if (!state) return -1;
+    return findActiveLyricIndex(state.lines, m.currentTime() * 1000);
+  });
+
+  const scrollToLine = (index: number, instant = false) => {
+    if (!scrollRef || index < 0) return;
+    const el = lineRefs.get(index);
+    if (!el) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const anchorOffset = scrollRef.clientHeight * 0.42;
+    const halfLineHeight = el.offsetHeight / 2;
+    const targetTop = Math.max(0, el.offsetTop - anchorOffset + halfLineHeight);
+
+    scrollRef.scrollTo({
+      top: targetTop,
+      behavior: instant || prefersReduced ? 'auto' : 'smooth',
+    });
+  };
+
+  // Reset scroll pause whenever the playing track changes.
+  createEffect(() => {
+    const currentId = m.track()?.videoId ?? '';
+    if (currentId !== lastTrackId) {
+      lastTrackId = currentId;
+      setUserReadingAhead(false);
+      scrollRef?.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  });
+
+  // Follow active line when auto-scroll is active and the Lyrics tab is visible.
+  createEffect(() => {
+    const visible = props.isActiveTab();
+    const index = activeLineIndex();
+    const paused = userReadingAhead();
+    if (!visible || paused || index < 0) return;
+
+    requestAnimationFrame(() => scrollToLine(index, false));
+  });
+
+  const pauseAutoScroll = () => {
+    if (lyricsState().kind !== 'synced') return;
+    setUserReadingAhead(true);
+  };
+
+  const resumeAutoScroll = () => {
+    setUserReadingAhead(false);
+    const index = activeLineIndex();
+    if (index >= 0) {
+      scrollToLine(index, false);
+    }
+  };
+
+  const handleLineClick = (timeInMs: number) => {
+    setUserReadingAhead(false);
+    m.seekTo(timeInMs / 1000);
+  };
+
+  const handleContainerKeyDown = (event: KeyboardEvent) => {
+    if (
+      event.key === 'PageDown' ||
+      event.key === 'PageUp' ||
+      event.key === 'Home' ||
+      event.key === 'End'
+    ) {
+      pauseAutoScroll();
+    }
+  };
+
+  const skeletonWidths = ['72%', '56%', '84%', '62%', '76%', '48%', '68%'];
+
+  return (
+    <div class="studio-lyrics-wrap">
+      <Show
+        when={
+          lyricsState().kind === 'plain' ||
+          lyricsState().availableProviders.length > 1
+        }
+      >
+        <div class="studio-lyrics-bar">
+          <Show when={lyricsState().kind === 'plain'}>
+            <span class="studio-lyrics-badge">Not synced</span>
+          </Show>
+          <Show when={lyricsState().availableProviders.length > 1}>
+            <div
+              aria-label="Lyrics source"
+              class="studio-lyrics-sources"
+              role="group"
+            >
+              <For each={lyricsState().availableProviders}>
+                {(provider) => (
+                  <button
+                    aria-pressed={lyricsState().provider === provider}
+                    class="studio-lyrics-source"
+                    classList={{
+                      'studio-lyrics-source--active':
+                        lyricsState().provider === provider,
+                    }}
+                    onClick={() => m.setLyricsProvider(provider)}
+                    type="button"
+                  >
+                    {providerDisplayName(provider)}
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
+        </div>
       </Show>
-      <span class="studio-queue-row__text">
-        <span class="studio-queue-row__title">{props.entry.title}</span>
-        <span class="studio-queue-row__artist">{props.entry.artist}</span>
-      </span>
-      <span class="studio-queue-row__duration">{props.entry.duration}</span>
-    </button>
+
+      <div
+        class="studio-lyrics-scroll"
+        onKeyDown={handleContainerKeyDown}
+        onTouchMove={pauseAutoScroll}
+        onWheel={pauseAutoScroll}
+        ref={(el) => {
+          scrollRef = el;
+        }}
+      >
+        <Show when={lyricsState().kind === 'loading'}>
+          <div
+            aria-busy="true"
+            aria-label="Loading lyrics"
+            class="studio-lyrics-skeleton"
+          >
+            <For each={skeletonWidths}>
+              {(width) => (
+                <span class="studio-lyrics-skeleton__line" style={{ width }} />
+              )}
+            </For>
+          </div>
+        </Show>
+
+        <Show when={syncedLyrics()}>
+          {(state) => (
+            <div class="studio-lyrics-lines" role="list">
+              <For each={state().lines}>
+                {(line, idx) => {
+                  const isActive = () => activeLineIndex() === idx();
+                  const isPast = () =>
+                    activeLineIndex() >= 0 && idx() < activeLineIndex();
+                  const isNear = () =>
+                    activeLineIndex() >= 0 &&
+                    Math.abs(idx() - activeLineIndex()) <= 2;
+
+                  return (
+                    <button
+                      aria-current={isActive() ? 'true' : undefined}
+                      class="studio-lyric-line"
+                      classList={{
+                        'studio-lyric-line--active': isActive(),
+                        'studio-lyric-line--past': isPast(),
+                        'studio-lyric-line--near': isNear() && !isActive(),
+                      }}
+                      onClick={() => handleLineClick(line.timeInMs)}
+                      ref={(el) => {
+                        lineRefs.set(idx(), el);
+                        onCleanup(() => {
+                          if (lineRefs.get(idx()) === el) {
+                            lineRefs.delete(idx());
+                          }
+                        });
+                      }}
+                      role="listitem"
+                      type="button"
+                    >
+                      {line.text}
+                    </button>
+                  );
+                }}
+              </For>
+            </div>
+          )}
+        </Show>
+
+        <Show when={plainLyrics()}>
+          {(state) => (
+            <div class="studio-lyrics-plain">
+              <For each={state().lines}>
+                {(line) => <p class="studio-lyrics-plain__line">{line}</p>}
+              </For>
+            </div>
+          )}
+        </Show>
+
+        <Show when={lyricsState().kind === 'empty'}>
+          <div class="studio-panel__empty">
+            <LyricsIcon size={24} />
+            <p>No lyrics found</p>
+            <button
+              class="studio-button studio-button--compact"
+              onClick={() => m.retryLyrics()}
+              type="button"
+            >
+              <RefreshIcon size={13} />
+              Try again
+            </button>
+          </div>
+        </Show>
+
+        <Show when={errorLyrics()}>
+          {(state) => (
+            <div class="studio-panel__empty">
+              <LyricsIcon size={24} />
+              <p>Could not load lyrics</p>
+              <span>{state().message}</span>
+              <button
+                class="studio-button studio-button--compact"
+                onClick={() => m.retryLyrics()}
+                type="button"
+              >
+                <RefreshIcon size={13} />
+                Retry
+              </button>
+            </div>
+          )}
+        </Show>
+      </div>
+
+      <button
+        aria-hidden={!userReadingAhead() || lyricsState().kind !== 'synced'}
+        class="studio-lyrics-resume"
+        classList={{
+          'studio-lyrics-resume--visible':
+            userReadingAhead() &&
+            lyricsState().kind === 'synced' &&
+            activeLineIndex() >= 0,
+        }}
+        onClick={resumeAutoScroll}
+        tabIndex={
+          userReadingAhead() &&
+          lyricsState().kind === 'synced' &&
+          activeLineIndex() >= 0
+            ? 0
+            : -1
+        }
+        type="button"
+      >
+        <ArrowDownCenterIcon size={13} />
+        Back to current
+      </button>
+    </div>
   );
 }
 
@@ -89,7 +650,7 @@ function DetailsPanel(props: { track: StudioTrack }): JSX.Element {
   const type = () => mediaTypeLabel(props.track.mediaType);
   const released = () => releaseLabel(props.track);
   const plays = () => formatCount(props.track.views);
-  const visibleTags = () => props.track.tags.slice(0, 5);
+  const visibleTags = () => props.track.tags.slice(0, 6);
 
   return (
     <div class="studio-details">
@@ -106,16 +667,22 @@ function DetailsPanel(props: { track: StudioTrack }): JSX.Element {
         </Show>
         <Show when={plays()}>
           <div class="studio-details__row">
-            <dt>Views</dt>
+            <dt>Plays</dt>
             <dd>{plays()}</dd>
           </div>
         </Show>
         <Show when={type()}>
           <div class="studio-details__row">
-            <dt>Type</dt>
+            <dt>Format</dt>
             <dd>{type()}</dd>
           </div>
         </Show>
+        <div class="studio-details__row">
+          <dt>Duration</dt>
+          <dd class="studio-details__tabular">
+            {formatTime(props.track.durationSeconds)}
+          </dd>
+        </div>
         <div class="studio-details__row">
           <dt>Source</dt>
           <dd>YouTube Music</dd>
@@ -129,10 +696,6 @@ function DetailsPanel(props: { track: StudioTrack }): JSX.Element {
           </For>
         </div>
       </Show>
-
-      <p class="studio-details__note">
-        A quiet place to listen. Press <kbd>Esc</kbd> to return to your library.
-      </p>
     </div>
   );
 }
@@ -198,14 +761,14 @@ function EmptyState(props: { model: StudioView }): JSX.Element {
       <div aria-hidden="true" class="studio-empty__art">
         <MusicIcon size={42} />
       </div>
-      <h1>Nothing playing yet</h1>
-      <p>Start a song in YouTube Music and it will appear here.</p>
+      <h1>Nothing playing</h1>
+      <p>Start a track in YouTube Music to bring it into Cadence.</p>
       <button
         class="studio-button"
         onClick={() => props.model.close()}
         type="button"
       >
-        Back to YouTube Music
+        Back to library
       </button>
     </section>
   );
@@ -214,20 +777,50 @@ function EmptyState(props: { model: StudioView }): JSX.Element {
 function StudioDialog(props: { model: StudioView }): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
-  const [tab, setTab] = createSignal<Tab>('queue');
   const [scrubTime, setScrubTime] = createSignal<number | null>(null);
+  const [undoState, setUndoState] = createSignal<QueueUndoState | null>(null);
+  const [undoBusy, setUndoBusy] = createSignal(false);
 
   let root: HTMLDivElement | undefined;
   let tabsRef: HTMLDivElement | undefined;
+  let undoTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const queue = createMemo(() => m.queue());
-  const currentIndex = createMemo(() =>
-    queue().findIndex((item) => item.selected),
-  );
-  const upNext = createMemo(() => {
-    const index = currentIndex();
-    return queue().slice(index >= 0 ? index + 1 : 0);
-  });
+  const tab = () => m.activeTab();
+  const upNext = () => m.upNext();
+
+  const clearUndoTimer = () => {
+    if (undoTimer) {
+      clearTimeout(undoTimer);
+      undoTimer = null;
+    }
+  };
+
+  const scheduleUndoDismiss = () => {
+    clearUndoTimer();
+    undoTimer = setTimeout(() => {
+      setUndoState(null);
+      undoTimer = null;
+    }, 6000);
+  };
+
+  const showUndoToast = (next: QueueUndoState) => {
+    setUndoBusy(false);
+    setUndoState(next);
+    scheduleUndoDismiss();
+  };
+
+  const triggerUndo = async () => {
+    const current = undoState();
+    if (!current || undoBusy()) return;
+    clearUndoTimer();
+    setUndoBusy(true);
+    await m.restoreQueueItems(current.videoIds, current.insertIndex);
+    setUndoBusy(false);
+    setUndoState(null);
+  };
+
+  onCleanup(() => clearUndoTimer());
+
   const displayTime = createMemo(() => {
     const value = scrubTime() ?? m.currentTime();
     return Math.max(0, Math.min(value, Math.max(m.duration(), 0)));
@@ -254,7 +847,7 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
       : [];
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    // Keep focus and media keys inside the player while it is open.
+    // Keep focus and media keys inside Cadence while it is open.
     event.stopPropagation();
 
     if (event.key === 'Escape') {
@@ -301,10 +894,24 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
   };
 
   const handleTabsKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const currentIndex = TAB_ORDER.indexOf(tab());
+    let nextIndex: number;
+
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % TAB_ORDER.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = TAB_ORDER.length - 1;
+    } else {
+      return;
+    }
+
     event.preventDefault();
-    const next: Tab = tab() === 'queue' ? 'details' : 'queue';
-    setTab(next);
+    const next = TAB_ORDER[nextIndex];
+    m.setActiveTab(next);
     requestAnimationFrame(() => {
       tabsRef
         ?.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)
@@ -371,6 +978,14 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
     m.seekTo(seconds);
   };
 
+  const handleVolumeWheel = (event: WheelEvent) => {
+    event.preventDefault();
+    const step = event.shiftKey ? 2 : 5;
+    const delta = event.deltaY < 0 ? step : -step;
+    const base = m.muted() ? 0 : m.volume();
+    m.setVolume(Math.max(0, Math.min(100, Math.round(base + delta))));
+  };
+
   return (
     <div
       aria-label="Now Playing"
@@ -400,7 +1015,7 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
         </div>
         <span class="studio-brand">
           <span aria-hidden="true" class="studio-brand__dot" />
-          Pear Studio
+          Cadence
         </span>
       </header>
 
@@ -409,10 +1024,10 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
           <>
             <main class="studio-main">
               <div class="studio-main__hero">
-                <For each={[track()]}>
-                  {(current) => (
+                <For each={[track().videoId]}>
+                  {() => (
                     <div class="studio-track">
-                      <NowPlayingHero model={m} track={current} />
+                      <NowPlayingHero model={m} track={track()} />
                     </div>
                   )}
                 </For>
@@ -435,7 +1050,7 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
                       class="studio-tab"
                       data-tab="queue"
                       id="studio-tab-queue"
-                      onClick={() => setTab('queue')}
+                      onClick={() => m.setActiveTab('queue')}
                       role="tab"
                       tabIndex={tab() === 'queue' ? 0 : -1}
                       type="button"
@@ -446,13 +1061,29 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
                         <span class="studio-tab__count">{upNext().length}</span>
                       </Show>
                     </button>
+
+                    <button
+                      aria-controls="studio-panel-lyrics"
+                      aria-selected={tab() === 'lyrics'}
+                      class="studio-tab"
+                      data-tab="lyrics"
+                      id="studio-tab-lyrics"
+                      onClick={() => m.setActiveTab('lyrics')}
+                      role="tab"
+                      tabIndex={tab() === 'lyrics' ? 0 : -1}
+                      type="button"
+                    >
+                      <LyricsIcon size={14} />
+                      Lyrics
+                    </button>
+
                     <button
                       aria-controls="studio-panel-details"
                       aria-selected={tab() === 'details'}
                       class="studio-tab"
                       data-tab="details"
                       id="studio-tab-details"
-                      onClick={() => setTab('details')}
+                      onClick={() => m.setActiveTab('details')}
                       role="tab"
                       tabIndex={tab() === 'details' ? 0 : -1}
                       type="button"
@@ -470,28 +1101,20 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
                   id="studio-panel-queue"
                   role="tabpanel"
                 >
-                  <Show
-                    fallback={
-                      <div class="studio-panel__empty">
-                        <QueueIcon size={24} />
-                        <p>You're at the end of the queue.</p>
-                        <span>
-                          Autoplay will keep the music going from here.
-                        </span>
-                      </div>
-                    }
-                    when={upNext().length > 0}
-                  >
-                    <ol class="studio-queue-list">
-                      <For each={upNext()}>
-                        {(entry) => (
-                          <li>
-                            <QueueRow entry={entry} model={m} />
-                          </li>
-                        )}
-                      </For>
-                    </ol>
-                  </Show>
+                  <QueuePanel model={m} onUndoableChange={showUndoToast} />
+                </div>
+
+                <div
+                  aria-labelledby="studio-tab-lyrics"
+                  class="studio-panel__body studio-panel__body--lyrics"
+                  hidden={tab() !== 'lyrics'}
+                  id="studio-panel-lyrics"
+                  role="tabpanel"
+                >
+                  <LyricsPanel
+                    isActiveTab={() => tab() === 'lyrics'}
+                    model={m}
+                  />
                 </div>
 
                 <div
@@ -505,6 +1128,46 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
                 </div>
               </aside>
             </main>
+
+            <div
+              aria-live="polite"
+              class="studio-toast"
+              classList={{ 'studio-toast--visible': Boolean(undoState()) }}
+              onMouseEnter={clearUndoTimer}
+              onMouseLeave={() => {
+                if (undoState()) scheduleUndoDismiss();
+              }}
+              role="status"
+            >
+              <Show when={undoState()}>
+                {(toast) => (
+                  <>
+                    <span class="studio-toast__label">{toast().label}</span>
+                    <button
+                      class="studio-toast__undo"
+                      disabled={undoBusy()}
+                      onClick={() => {
+                        triggerUndo().catch(() => undefined);
+                      }}
+                      type="button"
+                    >
+                      {undoBusy() ? 'Restoring…' : 'Undo'}
+                    </button>
+                    <button
+                      aria-label="Dismiss notification"
+                      class="studio-toast__close"
+                      onClick={() => {
+                        clearUndoTimer();
+                        setUndoState(null);
+                      }}
+                      type="button"
+                    >
+                      <CloseIcon size={13} />
+                    </button>
+                  </>
+                )}
+              </Show>
+            </div>
 
             <footer aria-label="Playback controls" class="studio-deck">
               <div class="studio-deck__side studio-deck__side--left">
@@ -612,7 +1275,10 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
                 </div>
               </div>
 
-              <div class="studio-deck__side studio-deck__side--right">
+              <div
+                class="studio-deck__side studio-deck__side--right"
+                onWheel={handleVolumeWheel}
+              >
                 <button
                   aria-label={m.muted() ? 'Unmute' : 'Mute'}
                   aria-pressed={m.muted()}

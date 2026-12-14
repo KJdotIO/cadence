@@ -180,3 +180,65 @@ export function MusicIcon(props: IconProps): JSX.Element {
     </Svg>
   );
 }
+
+export function LyricsIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M4 6h16" />
+      <path d="M4 11h12" />
+      <path d="M4 16h14" />
+      <path d="M4 20h8" />
+    </Svg>
+  );
+}
+
+export function GripIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props} filled>
+      <circle cx="9" cy="6.5" r="1.4" />
+      <circle cx="15" cy="6.5" r="1.4" />
+      <circle cx="9" cy="12" r="1.4" />
+      <circle cx="15" cy="12" r="1.4" />
+      <circle cx="9" cy="17.5" r="1.4" />
+      <circle cx="15" cy="17.5" r="1.4" />
+    </Svg>
+  );
+}
+
+export function CloseIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </Svg>
+  );
+}
+
+export function RefreshIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
+    </Svg>
+  );
+}
+
+export function ArrowDownCenterIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v4" />
+      <path d="M12 18v4" />
+      <path d="M2 12h4" />
+      <path d="M18 12h4" />
+    </Svg>
+  );
+}
+
+export function ExpandIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="m18 15-6-6-6 6" />
+    </Svg>
+  );
+}

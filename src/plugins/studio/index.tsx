@@ -6,6 +6,7 @@ import type { StudioConfig } from './types';
 const config: StudioConfig = {
   enabled: true,
   showLauncher: true,
+  persistentTransport: true,
 };
 
 export default createPlugin({
@@ -14,7 +15,7 @@ export default createPlugin({
   restartNeeded: false,
   config,
   menu: async ({ getConfig, setConfig, window }) => {
-    const config = await getConfig();
+    const current = await getConfig();
 
     return [
       {
@@ -26,9 +27,17 @@ export default createPlugin({
       },
       { type: 'separator' },
       {
+        label: t('plugins.studio.menu.persistent-transport'),
+        type: 'checkbox',
+        checked: current.persistentTransport ?? true,
+        click(item) {
+          setConfig({ persistentTransport: item.checked });
+        },
+      },
+      {
         label: t('plugins.studio.menu.show-launcher'),
         type: 'checkbox',
-        checked: config.showLauncher,
+        checked: current.showLauncher,
         click(item) {
           setConfig({ showLauncher: item.checked });
         },
@@ -45,8 +54,8 @@ export default createPlugin({
       setStudioPlayerApi(api);
     },
     async onConfigChange(newConfig) {
-      const { setStudioLauncherVisible } = await import('./renderer');
-      setStudioLauncherVisible(newConfig.showLauncher);
+      const { updateStudioConfig } = await import('./renderer');
+      updateStudioConfig(newConfig);
     },
     async stop() {
       const { stopStudio } = await import('./renderer');
