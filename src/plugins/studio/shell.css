@@ -166,6 +166,7 @@ html.cadence-shell-active[data-cadence-platform='mac']
 html.cadence-shell-active #nav-bar-background {
   z-index: 6 !important;
   height: var(--ytmusic-nav-bar-height) !important;
+  opacity: 1 !important;
   background: rgba(11, 11, 14, 0.96) !important;
   backdrop-filter: none !important;
   border-bottom: 1px solid var(--cadence-line) !important;
@@ -475,8 +476,17 @@ html.cadence-shell-active ytmusic-search-suggestion:hover yt-icon-button {
   opacity: 0.72 !important;
 }
 
-/* ── Calm Mac-native Sidebar — cleanly BELOW 52px toolbar, SF-style icons ─ */
-html.cadence-shell-active #guide-wrapper,
+/* ── Calm Mac-native Sidebar — full height to top edge when expanded, SF icons ─ */
+html.cadence-shell-active #guide-wrapper {
+  top: 0 !important;
+  z-index: 6 !important;
+  box-sizing: border-box !important;
+  height: calc(100vh - 80px) !important;
+  padding-top: calc(var(--ytmusic-nav-bar-height) + 12px) !important;
+  background: var(--cadence-sidebar) !important;
+  border-right: 1px solid var(--cadence-line) !important;
+}
+
 html.cadence-shell-active #mini-guide,
 html.cadence-shell-active #mini-guide-background {
   top: var(--ytmusic-nav-bar-height) !important;
@@ -491,8 +501,11 @@ html.cadence-shell-active #guide-spacer {
   height: 0 !important;
 }
 
-html.cadence-shell-active #guide-wrapper {
-  padding-top: 10px !important;
+/* Hide YouTube's redundant bottom-right floating miniplayer when Cadence transport is active */
+html.cadence-shell-active.cadence-transport-active
+  ytmusic-player[player-ui-state='MINIPLAYER'] {
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 /* Remove duplicate "X Music" drawer header inside expanded sidebar */
@@ -1004,6 +1017,18 @@ html.cadence-shell-active
   yt-icon-button:hover {
   background: rgba(255, 255, 255, 0.13) !important;
   color: #fff !important;
+}
+
+html.cadence-shell-active
+  ytmusic-responsive-header-renderer
+  ytmusic-play-button-renderer,
+html.cadence-shell-active
+  ytmusic-responsive-header-renderer
+  ytmusic-play-button-renderer
+  yt-icon {
+  --ytmusic-play-button-icon-color: #0b0b0e !important;
+  color: #0b0b0e !important;
+  fill: #0b0b0e !important;
 }
 
 /* Keep playlist filter chips & Sort bar pinned flush under the 52px toolbar */
