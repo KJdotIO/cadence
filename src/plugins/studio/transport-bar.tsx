@@ -1,4 +1,10 @@
-import { Show, createMemo, createSignal, type JSX } from 'solid-js';
+import {
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  type JSX,
+} from 'solid-js';
 import { render } from 'solid-js/web';
 
 import {
@@ -26,6 +32,15 @@ function TransportBarContent(props: { model: StudioView }): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
   const [scrubTime, setScrubTime] = createSignal<number | null>(null);
+  let lastVideoId = '';
+
+  createEffect(() => {
+    const id = m.track()?.videoId ?? '';
+    if (id !== lastVideoId) {
+      lastVideoId = id;
+      setScrubTime(null);
+    }
+  });
 
   const displayTime = createMemo(() => {
     const value = scrubTime() ?? m.currentTime();

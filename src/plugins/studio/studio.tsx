@@ -70,11 +70,8 @@ function QueuePanel(props: {
 }): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
+  const [showHistory, setShowHistory] = createSignal(false);
   const [draggingIndex, setDraggingIndex] = createSignal<number | null>(null);
-  const [dropIndicator, setDropIndicator] = createSignal<{
-    targetIndex: number;
-    edge: 'before' | 'after';
-  } | null>(null);
 
   let listRef: HTMLOListElement | undefined;
   const rowRefs = new Map<number, HTMLLIElement>();
@@ -165,20 +162,45 @@ function QueuePanel(props: {
     const pointerId = event.pointerId;
     const startY = event.clientY;
     const upcoming = m.upNext();
-    const rowRects = upcoming.map((item) => {
+    const rowMetrics = upcoming.map((item) => {
       const el = rowRefs.get(item.index);
       const rect = el?.getBoundingClientRect();
       const halfHeight = rect ? rect.height / 2 : 0;
       return {
         index: item.index,
-        top: rect?.top ?? 0,
-        bottom: rect?.bottom ?? 0,
+        el,
+        height: rect?.height ?? 54,
         mid: rect ? rect.top + halfHeight : 0,
       };
     });
 
+    const draggedHeight = rowMetrics[positionInUpNext]?.height ?? 54;
     let activeDrag = false;
     let currentTargetPos = positionInUpNext;
+
+    const updateSiblingDisplacements = (targetPos: number) => {
+      for (let i = 0; i < rowMetrics.length; i += 1) {
+        if (i === positionInUpNext) continue;
+        const siblingEl = rowMetrics[i].el;
+        if (!siblingEl) continue;
+
+        let shift = 0;
+        if (targetPos > positionInUpNext) {
+          if (i > positionInUpNext && i <= targetPos) shift = -draggedHeight;
+        } else if (targetPos < positionInUpNext) {
+          if (i >= targetPos && i < positionInUpNext) shift = draggedHeight;
+        }
+
+        siblingEl.style.transform =
+          shift !== 0 ? `translate3d(0, ${shift}px, 0)` : '';
+      }
+    };
+
+    const clearAllTransforms = () => {
+      for (const metric of rowMetrics) {
+        if (metric.el) metric.el.style.transform = '';
+      }
+    };
 
     handle.setPointerCapture(pointerId);
 
@@ -192,31 +214,20 @@ function QueuePanel(props: {
         setDraggingIndex(entry.index);
       }
 
-      // Track phase: direct transform write on the dragged element for 1:1 tracking.
-      rowEl.style.transform = `translate3d(0, ${deltaY}px, 0) scale(1.01)`;
+      // Track phase: direct GPU transform on the dragged row for 1:1 tracking.
+      rowEl.style.transform = `translate3d(0, ${deltaY}px, 0) scale(1.015)`;
 
-      // Determine insertion slot against row midpoints.
-      let nextPos = rowRects.length - 1;
-      for (let i = 0; i < rowRects.length; i += 1) {
-        if (moveEvent.clientY < rowRects[i].mid) {
+      let nextPos = rowMetrics.length - 1;
+      for (let i = 0; i < rowMetrics.length; i += 1) {
+        if (moveEvent.clientY < rowMetrics[i].mid) {
           nextPos = i;
           break;
         }
       }
 
-      currentTargetPos = nextPos;
-      if (nextPos === positionInUpNext) {
-        setDropIndicator(null);
-      } else if (nextPos < positionInUpNext) {
-        setDropIndicator({
-          targetIndex: rowRects[nextPos].index,
-          edge: 'before',
-        });
-      } else {
-        setDropIndicator({
-          targetIndex: rowRects[nextPos].index,
-          edge: 'after',
-        });
+      if (nextPos !== currentTargetPos) {
+        currentTargetPos = nextPos;
+        updateSiblingDisplacements(nextPos);
       }
     };
 
@@ -229,12 +240,11 @@ function QueuePanel(props: {
         handle.releasePointerCapture(pointerId);
       }
 
-      rowEl.style.transform = '';
+      clearAllTransforms();
       setDraggingIndex(null);
-      setDropIndicator(null);
 
       if (commit && activeDrag && currentTargetPos !== positionInUpNext) {
-        const targetEntry = rowRects[currentTargetPos];
+        const targetEntry = rowMetrics[currentTargetPos];
         if (targetEntry) {
           m.moveQueueItem(entry.index, targetEntry.index);
         }
@@ -251,123 +261,227 @@ function QueuePanel(props: {
   };
 
   return (
-    <Show
-      fallback={
-        <div class="studio-panel__empty">
-          <QueueIcon size={24} />
-          <p>Queue is empty</p>
-          <span>Autoplay will continue from here.</span>
-        </div>
-      }
-      when={m.upNext().length > 0}
+    <div
+      class="studio-queue-root"
+      classList={{ 'studio-queue-root--dragging': draggingIndex() !== null }}
     >
-      <div class="studio-queue-bar">
-        <span class="studio-queue-bar__count">
-          {formatSongCount(m.upNext().length)}
-        </span>
-        <button
-          aria-label="Clear upcoming songs"
-          class="studio-text-action"
-          onClick={handleClearUpNext}
-          type="button"
-        >
-          Clear
-        </button>
-      </div>
+      <Show when={m.previousQueue().length > 0}>
+        <div class="studio-queue-section">
+          <button
+            aria-expanded={showHistory()}
+            class="studio-history-toggle"
+            onClick={() => setShowHistory((prev) => !prev)}
+            type="button"
+          >
+            <span
+              aria-hidden="true"
+              class="studio-history-toggle__chevron"
+              classList={{
+                'studio-history-toggle__chevron--open': showHistory(),
+              }}
+            >
+              <ChevronDownIcon size={13} />
+            </span>
+            <span>Previous</span>
+            <span class="studio-history-toggle__count">
+              {m.previousQueue().length}
+            </span>
+          </button>
 
-      <ol
-        class="studio-queue-list"
-        ref={(el) => {
-          listRef = el;
-        }}
-      >
-        <For each={m.upNext()}>
-          {(entry, pos) => {
-            const isDragging = () => draggingIndex() === entry.index;
-            const dropEdge = () => {
-              const indicator = dropIndicator();
-              if (!indicator || indicator.targetIndex !== entry.index)
-                return undefined;
-              return indicator.edge;
-            };
-
-            return (
-              <li
-                class="studio-queue-item"
-                classList={{ 'studio-queue-item--dragging': isDragging() }}
-                data-drop={dropEdge()}
-                ref={(el) => {
-                  rowRefs.set(entry.index, el);
-                  onCleanup(() => {
-                    if (rowRefs.get(entry.index) === el) {
-                      rowRefs.delete(entry.index);
-                    }
-                  });
-                }}
-              >
-                <button
-                  aria-label={`Reorder ${entry.title}. Drag or use Option+Up and Option+Down`}
-                  class="studio-queue-handle"
-                  onKeyDown={(event) =>
-                    handleKeyboardReorder(event, entry, pos())
-                  }
-                  onPointerDown={(event) => startRowDrag(event, entry, pos())}
-                  title="Drag to reorder (Option+↑/↓)"
-                  type="button"
-                >
-                  <GripIcon size={14} />
-                </button>
-
-                <button
-                  aria-label={`Play ${entry.title} by ${entry.artist}`}
-                  class="studio-queue-row"
-                  data-queue-video={entry.videoId}
-                  onClick={() => m.playQueueIndex(entry.index)}
-                  onKeyDown={(event) =>
-                    handleKeyboardReorder(event, entry, pos())
-                  }
-                  type="button"
-                >
-                  <Show
-                    fallback={
-                      <span class="studio-queue-row__thumb studio-queue-row__thumb--empty">
-                        <MusicIcon size={15} />
+          <Show when={showHistory()}>
+            <ol class="studio-queue-list studio-queue-list--history">
+              <For each={m.previousQueue()}>
+                {(entry) => (
+                  <li class="studio-queue-static-item">
+                    <button
+                      aria-label={`Play previous song ${entry.title} by ${entry.artist}`}
+                      class="studio-queue-row studio-queue-row--history"
+                      onClick={() => m.playQueueIndex(entry.index)}
+                      type="button"
+                    >
+                      <Show
+                        fallback={
+                          <span class="studio-queue-row__thumb studio-queue-row__thumb--empty">
+                            <MusicIcon size={15} />
+                          </span>
+                        }
+                        when={entry.thumbnail}
+                      >
+                        <img
+                          alt=""
+                          class="studio-queue-row__thumb"
+                          draggable={false}
+                          loading="lazy"
+                          src={entry.thumbnail ?? ''}
+                        />
+                      </Show>
+                      <span class="studio-queue-row__text">
+                        <span class="studio-queue-row__title">
+                          {entry.title}
+                        </span>
+                        <span class="studio-queue-row__artist">
+                          {entry.artist}
+                        </span>
                       </span>
-                    }
-                    when={entry.thumbnail}
-                  >
-                    <img
-                      alt=""
-                      class="studio-queue-row__thumb"
-                      draggable={false}
-                      loading="lazy"
-                      src={entry.thumbnail ?? ''}
-                    />
-                  </Show>
-                  <span class="studio-queue-row__text">
-                    <span class="studio-queue-row__title">{entry.title}</span>
-                    <span class="studio-queue-row__artist">{entry.artist}</span>
-                  </span>
-                  <span class="studio-queue-row__duration">
-                    {entry.duration}
-                  </span>
-                </button>
+                      <span class="studio-queue-row__duration">
+                        {entry.duration}
+                      </span>
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ol>
+          </Show>
+        </div>
+      </Show>
 
-                <button
-                  aria-label={`Remove ${entry.title} from Up next`}
-                  class="studio-queue-remove"
-                  onClick={() => handleRemove(entry, pos())}
-                  title="Remove from queue"
-                  type="button"
-                >
-                  <CloseIcon size={13} />
-                </button>
-              </li>
-            );
+      <Show when={m.currentQueueEntry()}>
+        {(current) => (
+          <div class="studio-queue-now">
+            <span class="studio-queue-section__label">Now playing</span>
+            <div class="studio-queue-now__row">
+              <Show
+                fallback={
+                  <span class="studio-queue-row__thumb studio-queue-row__thumb--empty">
+                    <MusicIcon size={15} />
+                  </span>
+                }
+                when={current().thumbnail}
+              >
+                <img
+                  alt=""
+                  class="studio-queue-row__thumb"
+                  draggable={false}
+                  src={current().thumbnail ?? ''}
+                />
+              </Show>
+              <span class="studio-queue-row__text">
+                <span class="studio-queue-row__title studio-queue-row__title--now">
+                  {current().title}
+                </span>
+                <span class="studio-queue-row__artist">{current().artist}</span>
+              </span>
+              <span class="studio-queue-row__duration">
+                {current().duration}
+              </span>
+            </div>
+          </div>
+        )}
+      </Show>
+
+      <Show
+        fallback={
+          <div class="studio-panel__empty">
+            <QueueIcon size={24} />
+            <p>End of queue</p>
+            <span>Autoplay will continue from here.</span>
+          </div>
+        }
+        when={m.upNext().length > 0}
+      >
+        <div class="studio-queue-bar">
+          <span class="studio-queue-bar__count">
+            Up next · {formatSongCount(m.upNext().length)}
+          </span>
+          <button
+            aria-label="Clear upcoming songs"
+            class="studio-text-action"
+            onClick={handleClearUpNext}
+            type="button"
+          >
+            Clear
+          </button>
+        </div>
+
+        <ol
+          class="studio-queue-list"
+          ref={(el) => {
+            listRef = el;
           }}
-        </For>
-      </ol>
-    </Show>
+        >
+          <For each={m.upNext()}>
+            {(entry, pos) => {
+              const isDragging = () => draggingIndex() === entry.index;
+
+              return (
+                <li
+                  class="studio-queue-item"
+                  classList={{ 'studio-queue-item--dragging': isDragging() }}
+                  ref={(el) => {
+                    rowRefs.set(entry.index, el);
+                    onCleanup(() => {
+                      if (rowRefs.get(entry.index) === el) {
+                        rowRefs.delete(entry.index);
+                      }
+                    });
+                  }}
+                >
+                  <button
+                    aria-label={`Reorder ${entry.title}. Drag or use Option+Up and Option+Down`}
+                    class="studio-queue-handle"
+                    onKeyDown={(event) =>
+                      handleKeyboardReorder(event, entry, pos())
+                    }
+                    onPointerDown={(event) => startRowDrag(event, entry, pos())}
+                    title="Drag to reorder (Option+↑/↓)"
+                    type="button"
+                  >
+                    <GripIcon size={14} />
+                  </button>
+
+                  <button
+                    aria-label={`Play ${entry.title} by ${entry.artist}`}
+                    class="studio-queue-row"
+                    data-queue-video={entry.videoId}
+                    onClick={() => m.playQueueIndex(entry.index)}
+                    onKeyDown={(event) =>
+                      handleKeyboardReorder(event, entry, pos())
+                    }
+                    type="button"
+                  >
+                    <Show
+                      fallback={
+                        <span class="studio-queue-row__thumb studio-queue-row__thumb--empty">
+                          <MusicIcon size={15} />
+                        </span>
+                      }
+                      when={entry.thumbnail}
+                    >
+                      <img
+                        alt=""
+                        class="studio-queue-row__thumb"
+                        draggable={false}
+                        loading="lazy"
+                        src={entry.thumbnail ?? ''}
+                      />
+                    </Show>
+                    <span class="studio-queue-row__text">
+                      <span class="studio-queue-row__title">{entry.title}</span>
+                      <span class="studio-queue-row__artist">
+                        {entry.artist}
+                      </span>
+                    </span>
+                    <span class="studio-queue-row__duration">
+                      {entry.duration}
+                    </span>
+                  </button>
+
+                  <button
+                    aria-label={`Remove ${entry.title} from Up next`}
+                    class="studio-queue-remove"
+                    onClick={() => handleRemove(entry, pos())}
+                    title="Remove from queue"
+                    type="button"
+                  >
+                    <CloseIcon size={13} />
+                  </button>
+                </li>
+              );
+            }}
+          </For>
+        </ol>
+      </Show>
+    </div>
   );
 }
 
@@ -411,7 +525,7 @@ function LyricsPanel(props: {
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const anchorOffset = scrollRef.clientHeight * 0.42;
+    const anchorOffset = scrollRef.clientHeight * 0.4;
     const halfLineHeight = el.offsetHeight / 2;
     const targetTop = Math.max(0, el.offsetTop - anchorOffset + halfLineHeight);
 
@@ -704,51 +818,68 @@ function NowPlayingHero(props: {
   track: StudioTrack;
   model: StudioView;
 }): JSX.Element {
+  const release = () => releaseLine(props.track);
+
   return (
     <section aria-label="Current track" class="studio-hero">
-      <div class="studio-cover-wrap">
-        <Show
-          fallback={
-            <div class="studio-cover studio-cover--empty">
-              <MusicIcon size={52} />
-            </div>
-          }
-          when={props.track.artwork}
+      <div class="studio-hero__stage">
+        <div
+          class="studio-cover-wrap"
+          classList={{ 'studio-cover-wrap--paused': !props.model.isPlaying() }}
         >
-          <img
-            alt=""
-            class="studio-cover"
-            draggable={false}
-            src={props.track.artwork ?? ''}
-          />
-        </Show>
-      </div>
-
-      <div class="studio-meta">
-        <h1 class="studio-title" title={props.track.title}>
-          {props.track.title}
-        </h1>
-        <p class="studio-artist" title={props.track.artist}>
-          {props.track.artist}
-        </p>
-        <Show when={releaseLine(props.track)}>
-          <p class="studio-release">{releaseLine(props.track)}</p>
-        </Show>
-
-        <div class="studio-meta__actions">
-          <button
-            aria-label={props.model.liked() ? 'Unlike song' : 'Like song'}
-            aria-pressed={props.model.liked()}
-            class="studio-like"
-            classList={{ 'studio-like--active': props.model.liked() }}
-            onClick={() => props.model.toggleLike()}
-            type="button"
+          <Show
+            fallback={
+              <div class="studio-cover studio-cover--empty">
+                <MusicIcon size={52} />
+              </div>
+            }
+            when={props.track.artwork}
           >
-            <Show fallback={<HeartIcon size={15} />} when={props.model.liked()}>
-              <HeartFilledIcon size={15} />
-            </Show>
-            <span>{props.model.liked() ? 'Liked' : 'Like'}</span>
-          </button>
+            <img
+              alt=""
+              class="studio-cover"
+              draggable={false}
+              src={props.track.artwork ?? ''}
+            />
+          </Show>
+        </div>
+
+        <div class="studio-meta">
+          <div class="studio-meta__row">
+            <div class="studio-meta__text">
+              <h1 class="studio-title" title={props.track.title}>
+                {props.track.title}
+              </h1>
+              <p class="studio-artist" title={props.track.artist}>
+                {props.track.artist}
+              </p>
+              <p
+                aria-hidden={!release()}
+                class="studio-release"
+                classList={{ 'studio-release--empty': !release() }}
+                title={release()}
+              >
+                {release() || '\u00a0'}
+              </p>
+            </div>
+
+            <button
+              aria-label={props.model.liked() ? 'Unlike song' : 'Like song'}
+              aria-pressed={props.model.liked()}
+              class="studio-like-icon"
+              classList={{ 'studio-like-icon--active': props.model.liked() }}
+              onClick={() => props.model.toggleLike()}
+              title={props.model.liked() ? 'Liked' : 'Like'}
+              type="button"
+            >
+              <Show
+                fallback={<HeartIcon size={18} />}
+                when={props.model.liked()}
+              >
+                <HeartFilledIcon size={18} />
+              </Show>
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -784,9 +915,18 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
   let root: HTMLDivElement | undefined;
   let tabsRef: HTMLDivElement | undefined;
   let undoTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastVideoId = '';
 
   const tab = () => m.activeTab();
   const upNext = () => m.upNext();
+
+  createEffect(() => {
+    const id = m.track()?.videoId ?? '';
+    if (id !== lastVideoId) {
+      lastVideoId = id;
+      setScrubTime(null);
+    }
+  });
 
   const clearUndoTimer = () => {
     if (undoTimer) {
@@ -1013,10 +1153,6 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
           </button>
           <span class="studio-header__label">Now Playing</span>
         </div>
-        <span class="studio-brand">
-          <span aria-hidden="true" class="studio-brand__dot" />
-          Cadence
-        </span>
       </header>
 
       <Show fallback={<EmptyState model={m} />} when={m.track()}>
@@ -1056,7 +1192,7 @@ function StudioDialog(props: { model: StudioView }): JSX.Element {
                       type="button"
                     >
                       <QueueIcon size={14} />
-                      Up next
+                      Queue
                       <Show when={upNext().length > 0}>
                         <span class="studio-tab__count">{upNext().length}</span>
                       </Show>

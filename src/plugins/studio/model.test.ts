@@ -7,6 +7,8 @@ import {
   formatDate,
   formatSongCount,
   formatTime,
+  getCurrentQueueEntry,
+  getPreviousEntries,
   getUpNextEntries,
   normalizeMediaType,
   normalizeSyncedLines,
@@ -453,4 +455,77 @@ test('reconcileTrack drops stale watchNext album when queue selection disagrees 
 
   expect(track?.videoId).toBe('playing-id');
   expect(track?.album).toBeNull();
+});
+
+test('reconcileTrack ignores stale gapless video duration when track metadata disagrees', () => {
+  const track = reconcileTrack({
+    videoData: {
+      video_id: 'move-like-you-do',
+      title: 'Move Like You Do',
+      author: 'Jungle',
+    },
+    selectedQueueItem: {
+      index: 5,
+      videoId: 'move-like-you-do',
+      title: 'Move Like You Do',
+      artist: 'Jungle',
+      duration: '2:41',
+      thumbnail: null,
+      selected: true,
+    },
+    videoDuration: 328,
+    apiDuration: 328,
+  });
+
+  expect(track?.durationSeconds).toBe(161);
+});
+
+test('getPreviousEntries and getCurrentQueueEntry split queue around playing item', () => {
+  const queue = [
+    {
+      index: 0,
+      videoId: 'prev-1',
+      title: 'Prev 1',
+      artist: 'A',
+      duration: '3:00',
+      thumbnail: null,
+      selected: false,
+    },
+    {
+      index: 1,
+      videoId: 'prev-2',
+      title: 'Prev 2',
+      artist: 'B',
+      duration: '3:10',
+      thumbnail: null,
+      selected: false,
+    },
+    {
+      index: 2,
+      videoId: 'now',
+      title: 'Now',
+      artist: 'C',
+      duration: '2:41',
+      thumbnail: null,
+      selected: true,
+    },
+    {
+      index: 3,
+      videoId: 'next-1',
+      title: 'Next 1',
+      artist: 'D',
+      duration: '4:00',
+      thumbnail: null,
+      selected: false,
+    },
+  ];
+
+  expect(getPreviousEntries(queue, 'now').map((item) => item.videoId)).toEqual([
+    'prev-1',
+    'prev-2',
+  ]);
+  expect(getCurrentQueueEntry(queue, 'now')?.videoId).toBe('now');
+  expect(getUpNextEntries(queue, 'now').map((item) => item.videoId)).toEqual([
+    'next-1',
+  ]);
 });

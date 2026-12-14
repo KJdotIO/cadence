@@ -1,9 +1,12 @@
 import {
+  getCurrentQueueEntry,
+  getPreviousEntries,
   getUpNextEntries,
   normalizeMediaType,
   parseDurationText,
   parseQueueItems,
   reconcileTrack,
+  resolveCurrentQueueIndex,
   trackToSearchSongInfo,
   type PlayerQueueEntry,
   type PlayerTrack,
@@ -26,11 +29,14 @@ export type StudioQueueEntry = PlayerQueueEntry;
 export type StudioTab = 'queue' | 'lyrics' | 'details';
 
 export {
+  getCurrentQueueEntry,
+  getPreviousEntries,
   getUpNextEntries,
   normalizeMediaType,
   parseDurationText,
   parseQueueItems,
   reconcileTrack,
+  resolveCurrentQueueIndex,
   trackToSearchSongInfo,
 };
 

@@ -225,17 +225,27 @@ export function reconcileTrack(
     `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
   // Authoritative duration:
-  // Only trust live <video> / api.getDuration() when getVideoData() agrees with
-  // the resolved videoId; otherwise prefer matching metadata sources.
-  const liveMatches = !videoDataId || videoDataId === videoId;
-  const durationSeconds =
-    (liveMatches ? positiveFinite(input.videoDuration) : null) ??
-    (liveMatches ? positiveFinite(input.apiDuration) : null) ??
+  // Prefer metadata strictly keyed to the resolved videoId so a live <video>
+  // element still holding the previous track's stream during a track switch
+  // cannot overwrite the new song's duration. Only accept live video/API
+  // duration when metadata is absent or agrees within 5 seconds.
+  const metadataDuration =
     positiveFinite(matchedSongInfo?.songDuration) ??
     positiveFinite(Number(matchedDetails?.lengthSeconds)) ??
     positiveFinite(parseDurationText(matchedQueue?.duration)) ??
-    positiveFinite(matchedPrevious?.durationSeconds) ??
-    0;
+    positiveFinite(matchedPrevious?.durationSeconds);
+
+  const liveMatches = !videoDataId || videoDataId === videoId;
+  const liveDuration = liveMatches
+    ? (positiveFinite(input.apiDuration) ?? positiveFinite(input.videoDuration))
+    : null;
+
+  const durationSeconds =
+    metadataDuration !== null
+      ? liveDuration !== null && Math.abs(liveDuration - metadataDuration) <= 5
+        ? liveDuration
+        : metadataDuration
+      : (liveDuration ?? 0);
 
   const responseViews =
     matchedDetails?.viewCount &&
@@ -309,10 +319,26 @@ export function trackToSearchSongInfo(track: PlayerTrack): SongInfo {
   };
 }
 
-export function getUpNextEntries(
+export function getPreviousEntries(
   queue: PlayerQueueEntry[],
   currentVideoId?: string | null,
 ): PlayerQueueEntry[] {
+  const activeIndex = resolveCurrentQueueIndex(queue, currentVideoId);
+  return activeIndex > 0 ? queue.slice(0, activeIndex) : [];
+}
+
+export function getCurrentQueueEntry(
+  queue: PlayerQueueEntry[],
+  currentVideoId?: string | null,
+): PlayerQueueEntry | null {
+  const activeIndex = resolveCurrentQueueIndex(queue, currentVideoId);
+  return activeIndex >= 0 ? queue[activeIndex] : null;
+}
+
+export function resolveCurrentQueueIndex(
+  queue: PlayerQueueEntry[],
+  currentVideoId?: string | null,
+): number {
   const selectedIndex = queue.findIndex((item) => item.selected);
   if (
     currentVideoId &&
@@ -321,9 +347,15 @@ export function getUpNextEntries(
     const matchedIndex = queue.findIndex(
       (item) => item.videoId === currentVideoId,
     );
-    if (matchedIndex >= 0) {
-      return queue.slice(matchedIndex + 1);
-    }
+    if (matchedIndex >= 0) return matchedIndex;
   }
-  return queue.slice(selectedIndex >= 0 ? selectedIndex + 1 : 0);
+  return selectedIndex;
+}
+
+export function getUpNextEntries(
+  queue: PlayerQueueEntry[],
+  currentVideoId?: string | null,
+): PlayerQueueEntry[] {
+  const activeIndex = resolveCurrentQueueIndex(queue, currentVideoId);
+  return queue.slice(activeIndex >= 0 ? activeIndex + 1 : 0);
 }

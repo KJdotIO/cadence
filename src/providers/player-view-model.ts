@@ -5,6 +5,8 @@ import { createSignal, type Accessor } from 'solid-js';
 import { LikeType, type GetState } from '@/types/datahost-get-state';
 
 import {
+  getCurrentQueueEntry,
+  getPreviousEntries,
   getUpNextEntries,
   parseQueueItems,
   reconcileTrack,
@@ -36,6 +38,8 @@ export interface PlayerViewModel {
   repeat: Accessor<RepeatMode>;
   liked: Accessor<boolean>;
   queue: Accessor<PlayerQueueEntry[]>;
+  previousQueue: Accessor<PlayerQueueEntry[]>;
+  currentQueueEntry: Accessor<PlayerQueueEntry | null>;
   upNext: Accessor<PlayerQueueEntry[]>;
   accentRgb: Accessor<string>;
 
@@ -86,6 +90,9 @@ function createPlayerViewModel(): PlayerViewModel {
   let queueSignature = '';
   let accentRequest = 0;
   let lastArtworkForAccent: string | null = null;
+  let pendingTrackSwitchId: string | null = null;
+  let pendingTrackSwitchAt = 0;
+  let staleTimeBeforeSwitch = 0;
 
   let refCount = 0;
   let attached = false;
@@ -104,6 +111,10 @@ function createPlayerViewModel(): PlayerViewModel {
   const fastAverageColor = new FastAverageColor();
 
   const duration: Accessor<number> = () => track()?.durationSeconds ?? 0;
+  const previousQueue: Accessor<PlayerQueueEntry[]> = () =>
+    getPreviousEntries(queue(), track()?.videoId);
+  const currentQueueEntry: Accessor<PlayerQueueEntry | null> = () =>
+    getCurrentQueueEntry(queue(), track()?.videoId);
   const upNext: Accessor<PlayerQueueEntry[]> = () =>
     getUpNextEntries(queue(), track()?.videoId);
 
@@ -215,6 +226,10 @@ function createPlayerViewModel(): PlayerViewModel {
     }
 
     if (changedVideo) {
+      pendingTrackSwitchId = reconciled.videoId;
+      pendingTrackSwitchAt = Date.now();
+      staleTimeBeforeSwitch = currentTime();
+      setCurrentTime(0);
       updateAccent(reconciled.artwork).catch(() => undefined);
     } else if (
       reconciled.artwork &&
@@ -226,21 +241,53 @@ function createPlayerViewModel(): PlayerViewModel {
 
   const syncPlaybackClock = () => {
     const video = document.querySelector<HTMLVideoElement>('video');
-    const apiTime = api?.getCurrentTime?.();
+    let apiTime: number | null = null;
+    try {
+      const value = api?.getCurrentTime?.();
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        apiTime = value;
+      }
+    } catch {
+      apiTime = null;
+    }
+
+    // Prefer api.getCurrentTime() over video.currentTime: YouTube Music uses
+    // gapless MSE playback where <video>.currentTime can accumulate across
+    // tracks while the player API reports the true per-track offset.
     const rawTime =
-      typeof video?.currentTime === 'number' &&
-      Number.isFinite(video.currentTime)
-        ? video.currentTime
-        : typeof apiTime === 'number' && Number.isFinite(apiTime)
-          ? apiTime
+      apiTime !== null
+        ? apiTime
+        : typeof video?.currentTime === 'number' &&
+            Number.isFinite(video.currentTime)
+          ? video.currentTime
           : 0;
 
-    const maxDuration = duration();
-    const clamped =
-      maxDuration > 0
-        ? Math.max(0, Math.min(rawTime, maxDuration))
-        : Math.max(0, rawTime);
-    setCurrentTime(clamped);
+    const currentVideoId = track()?.videoId ?? null;
+    if (pendingTrackSwitchId && pendingTrackSwitchId === currentVideoId) {
+      const elapsedSinceSwitch = Date.now() - pendingTrackSwitchAt;
+      const looksStale =
+        elapsedSinceSwitch < 2500 &&
+        rawTime > 4 &&
+        Math.abs(rawTime - staleTimeBeforeSwitch) < 6;
+      if (looksStale) {
+        setCurrentTime(0);
+      } else {
+        pendingTrackSwitchId = null;
+        const maxDuration = duration();
+        const clamped =
+          maxDuration > 0
+            ? Math.max(0, Math.min(rawTime, maxDuration))
+            : Math.max(0, rawTime);
+        setCurrentTime(clamped);
+      }
+    } else {
+      const maxDuration = duration();
+      const clamped =
+        maxDuration > 0
+          ? Math.max(0, Math.min(rawTime, maxDuration))
+          : Math.max(0, rawTime);
+      setCurrentTime(clamped);
+    }
 
     const playing = video
       ? !video.paused && !video.ended
@@ -362,6 +409,7 @@ function createPlayerViewModel(): PlayerViewModel {
   };
 
   const onVideoMetaEvent = () => {
+    pendingTrackSwitchId = null;
     syncTrack();
     syncPlaybackClock();
   };
@@ -451,6 +499,8 @@ function createPlayerViewModel(): PlayerViewModel {
     repeat,
     liked,
     queue,
+    previousQueue,
+    currentQueueEntry,
     upNext,
     accentRgb,
 
@@ -485,6 +535,7 @@ function createPlayerViewModel(): PlayerViewModel {
 
     seekTo(seconds: number) {
       if (!api) return;
+      pendingTrackSwitchId = null;
       const maxDuration = duration() || api.getDuration?.() || 0;
       const clamped = Math.max(0, Math.min(seconds, maxDuration || seconds));
       api.seekTo(clamped);

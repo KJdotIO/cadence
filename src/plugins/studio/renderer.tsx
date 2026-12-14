@@ -34,6 +34,7 @@ type StudioModule = {
 
 const PAGE_TRANSPORT_STYLE_ID = 'cadence-transport-page-style';
 const PAGE_TRANSPORT_CLASS = 'cadence-transport-active';
+const PAGE_STUDIO_OPEN_CLASS = 'cadence-studio-open';
 const PAGE_TRANSPORT_CSS = `
 html.${PAGE_TRANSPORT_CLASS} {
   --ytmusic-player-bar-height: 80px !important;
@@ -44,7 +45,22 @@ html.${PAGE_TRANSPORT_CLASS} #player-bar-background {
   visibility: hidden !important;
   pointer-events: none !important;
 }
+html.${PAGE_STUDIO_OPEN_CLASS} ytmusic-nav-bar,
+html.${PAGE_STUDIO_OPEN_CLASS} ytmusic-nav-bar::before {
+  -webkit-app-region: no-drag !important;
+  app-region: no-drag !important;
+}
 `;
+
+function isMacPlatform(): boolean {
+  const nav = typeof navigator !== 'undefined' ? navigator : null;
+  if (nav && (/Mac/i.test(nav.platform) || /Macintosh/i.test(nav.userAgent))) {
+    return true;
+  }
+  const bodyOs = document.body?.dataset?.os ?? '';
+  const rootOs = document.documentElement?.dataset?.os ?? '';
+  return /Mac/i.test(bodyOs) || /Mac|darwin/i.test(rootOs);
+}
 
 let moduleState: StudioModule | null = null;
 
@@ -85,8 +101,7 @@ function createStudioModule(config: StudioConfig): StudioModule {
 
   const studioHost = document.createElement('div');
   studioHost.id = 'pear-studio-root';
-  studioHost.dataset.platform =
-    document.documentElement.dataset.os === 'Macintosh' ? 'mac' : 'other';
+  studioHost.dataset.platform = isMacPlatform() ? 'mac' : 'other';
   studioHost.style.cssText =
     'position:fixed;inset:0;z-index:2147483000;display:block;pointer-events:none;';
 
@@ -162,6 +177,7 @@ function createStudioModule(config: StudioConfig): StudioModule {
     if (!isOpen()) return;
     setIsOpen(false);
     setIsEntering(false);
+    document.documentElement.classList.remove(PAGE_STUDIO_OPEN_CLASS);
     player.setHighFrequency('studio-dialog', false);
 
     if (enterTimer) {
@@ -201,6 +217,7 @@ function createStudioModule(config: StudioConfig): StudioModule {
 
     setIsEntering(animated);
     setIsOpen(true);
+    document.documentElement.classList.add(PAGE_STUDIO_OPEN_CLASS);
     player.setHighFrequency('studio-dialog', true);
 
     if (activeTab() === 'lyrics') {
@@ -355,6 +372,8 @@ function createStudioModule(config: StudioConfig): StudioModule {
     repeat: player.repeat,
     liked: player.liked,
     queue: player.queue,
+    previousQueue: player.previousQueue,
+    currentQueueEntry: player.currentQueueEntry,
     upNext: player.upNext,
     accentRgb: player.accentRgb,
 
@@ -436,6 +455,7 @@ function createStudioModule(config: StudioConfig): StudioModule {
       close();
       removeLauncher();
       document.documentElement.classList.remove(PAGE_TRANSPORT_CLASS);
+      document.documentElement.classList.remove(PAGE_STUDIO_OPEN_CLASS);
       document.getElementById(PAGE_TRANSPORT_STYLE_ID)?.remove();
       disposeEffects?.();
       disposeTransport();

@@ -29,6 +29,8 @@ export interface StudioView {
   repeat: Accessor<StudioRepeatMode>;
   liked: Accessor<boolean>;
   queue: Accessor<StudioQueueEntry[]>;
+  previousQueue: Accessor<StudioQueueEntry[]>;
+  currentQueueEntry: Accessor<StudioQueueEntry | null>;
   upNext: Accessor<StudioQueueEntry[]>;
   accentRgb: Accessor<string>;
 
