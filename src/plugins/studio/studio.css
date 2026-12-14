@@ -105,20 +105,21 @@ button:disabled {
   outline-offset: 2px;
 }
 
-/* Native macOS Tahoe titlebar: 38px height puts controls on exact y=19px
-   centerline with macOS hiddenInset traffic lights (12px tall, centered at 19px). */
+/* Native macOS Tahoe titlebar: optically balanced inset (10px top/right) with
+   concentric corner radii (R_inner = R_outer - inset ≈ 8-9px) matching the
+   macOS window frame while keeping the centre strip open for window drag. */
 .studio-titlebar {
   display: flex;
-  height: 38px;
+  height: 44px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px;
+  padding: 6px 10px 0 14px;
   -webkit-app-region: drag;
 }
 
 :host([data-platform='mac']) .studio-titlebar {
-  padding-left: 82px;
+  padding-left: 80px;
 }
 
 .studio-titlebar__drag {
@@ -129,14 +130,14 @@ button:disabled {
 
 .studio-close {
   display: inline-grid;
-  width: 34px;
+  width: 30px;
   height: 26px;
   place-items: center;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  color: rgba(255, 255, 255, 0.8);
-  background: rgba(255, 255, 255, 0.075);
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.07);
   transition:
     color 140ms ease,
     background-color 140ms ease,
@@ -146,7 +147,7 @@ button:disabled {
 @media (hover: hover) and (pointer: fine) {
   .studio-close:hover {
     color: #fff;
-    background: rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.14);
   }
 }
 
@@ -158,10 +159,10 @@ button:disabled {
   display: inline-flex;
   height: 26px;
   align-items: center;
-  gap: 7px;
-  padding: 0 10px 0 6px;
+  gap: 6px;
+  padding: 0 4px 0 10px;
   border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 999px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.065);
   -webkit-app-region: no-drag;
 }
@@ -173,7 +174,7 @@ button:disabled {
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: 6px;
   color: rgba(255, 255, 255, 0.72);
   background: transparent;
   transition:

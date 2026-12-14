@@ -91,10 +91,11 @@ function createPlayerViewModel(): PlayerViewModel {
   let queueSignature = '';
   let accentRequest = 0;
   let lastArtworkForAccent: string | null = null;
+  const accentCache = new Map<string, string>();
   let pendingTrackSwitchId: string | null = null;
   let pendingTrackSwitchAt = 0;
   let staleTimeBeforeSwitch = 0;
-  let reduxSyncQueued = false;
+  let reduxSyncFrame: number | null = null;
 
   let refCount = 0;
   let attached = false;
@@ -150,6 +151,20 @@ function createPlayerViewModel(): PlayerViewModel {
       return;
     }
 
+    const cached = accentCache.get(artwork);
+    if (cached) {
+      setAccentRgb(cached);
+      return;
+    }
+
+    // Wait for an idle slice so image decoding never stalls track switches.
+    if (typeof requestIdleCallback === 'function') {
+      await new Promise<void>((resolve) => {
+        requestIdleCallback(() => resolve(), { timeout: 140 });
+      });
+      if (request !== accentRequest) return;
+    }
+
     try {
       const average = await fastAverageColor.getColorAsync(artwork, {
         mode: 'speed',
@@ -161,9 +176,13 @@ function createPlayerViewModel(): PlayerViewModel {
       if (accent.luminosity() < 0.26) accent = accent.lighten(0.24);
       if (accent.saturationl() < 18) accent = accent.saturate(0.3);
 
-      setAccentRgb(
-        `${Math.round(accent.red())} ${Math.round(accent.green())} ${Math.round(accent.blue())}`,
-      );
+      const rgb = `${Math.round(accent.red())} ${Math.round(accent.green())} ${Math.round(accent.blue())}`;
+      if (accentCache.size >= 64) {
+        const oldest = accentCache.keys().next().value;
+        if (oldest) accentCache.delete(oldest);
+      }
+      accentCache.set(artwork, rgb);
+      setAccentRgb(rgb);
     } catch {
       if (request === accentRequest) {
         setAccentRgb(DEFAULT_ACCENT);
@@ -424,16 +443,29 @@ function createPlayerViewModel(): PlayerViewModel {
     ) {
       queueUnsubscribe?.();
       observedQueueEl = queueEl;
-      // Coalesce rapid YouTube Redux bursts into a single microtask sync.
+      // Coalesce rapid YouTube Redux bursts onto a single animation frame and
+      // skip work when neither the queue nor the active track changed.
       // oxlint-disable-next-line solid/reactivity -- Redux subscription is an external event source.
       const unsub = queueEl.queue.store.store.subscribe(() => {
-        if (reduxSyncQueued) return;
-        reduxSyncQueued = true;
-        // oxlint-disable-next-line solid/reactivity -- Microtask coalesces external Redux updates.
-        queueMicrotask(() => {
-          reduxSyncQueued = false;
+        if (reduxSyncFrame !== null) return;
+        reduxSyncFrame = requestAnimationFrame(() => {
+          reduxSyncFrame = null;
           if (!attached) return;
-          const entries = syncQueue();
+          const rawItems = getQueueEl()?.queue?.getItems?.();
+          const queueChanged = rawItems !== lastRawQueueItems;
+          let videoChanged = false;
+          if (!queueChanged && api) {
+            try {
+              const incomingId = api.getVideoData?.()?.video_id;
+              videoChanged = Boolean(
+                incomingId && incomingId !== track()?.videoId,
+              );
+            } catch {
+              videoChanged = false;
+            }
+          }
+          if (!queueChanged && !videoChanged) return;
+          const entries = queueChanged ? syncQueue() : queue();
           syncTrack(entries);
           syncControls();
         });
@@ -522,6 +554,10 @@ function createPlayerViewModel(): PlayerViewModel {
     queueUnsubscribe?.();
     queueUnsubscribe = null;
     observedQueueEl = null;
+    if (reduxSyncFrame !== null) {
+      cancelAnimationFrame(reduxSyncFrame);
+      reduxSyncFrame = null;
+    }
     if (fastTimer) {
       clearInterval(fastTimer);
       fastTimer = null;

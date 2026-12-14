@@ -1412,18 +1412,6 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
         <div aria-hidden="true" class="studio-titlebar__drag" />
 
         <div class="studio-volume-pill" onWheel={handleVolumeWheel}>
-          <button
-            aria-label={m.muted() ? 'Unmute' : 'Mute'}
-            aria-pressed={m.muted()}
-            class="studio-vol-btn"
-            onClick={() => m.toggleMute()}
-            title={m.muted() ? 'Unmute' : 'Mute'}
-            type="button"
-          >
-            <Show fallback={<VolumeIcon size={15} />} when={m.muted()}>
-              <VolumeMuteIcon size={15} />
-            </Show>
-          </button>
           <input
             aria-label="Volume"
             aria-valuetext={`${Math.round(m.volume())} percent`}
@@ -1438,6 +1426,18 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
             type="range"
             value={m.muted() ? 0 : m.volume()}
           />
+          <button
+            aria-label={m.muted() ? 'Unmute' : 'Mute'}
+            aria-pressed={m.muted()}
+            class="studio-vol-btn"
+            onClick={() => m.toggleMute()}
+            title={m.muted() ? 'Unmute' : 'Mute'}
+            type="button"
+          >
+            <Show fallback={<VolumeIcon size={15} />} when={m.muted()}>
+              <VolumeMuteIcon size={15} />
+            </Show>
+          </button>
         </div>
       </header>
 
