@@ -182,7 +182,7 @@ html.cadence-shell-active ytmusic-nav-bar {
   align-items: center !important;
 }
 
-html.cadence-shell-active ytmusic-nav-bar .left-content {
+html.cadence-shell-active ytmusic-nav-bar > .left-content {
   width: auto !important;
   min-width: max-content !important;
   padding-left: 14px !important;
@@ -193,7 +193,7 @@ html.cadence-shell-active ytmusic-nav-bar .left-content {
 
 html.cadence-shell-active[data-cadence-platform='mac']
   ytmusic-nav-bar
-  .left-content {
+  > .left-content {
   padding-left: 82px !important;
 }
 
@@ -377,8 +377,8 @@ html.cadence-shell-active
 /* Single glass popover — outer wrapper carries border/radius, inner section is transparent */
 html.cadence-shell-active ytmusic-search-box #suggestion-list {
   margin-top: 6px !important;
-  padding: 5px !important;
-  max-height: min(400px, calc(100vh - 150px)) !important;
+  padding: 5px 5px 8px !important;
+  max-height: min(440px, calc(100vh - 150px)) !important;
   overflow-y: auto !important;
   background: rgba(21, 21, 27, 0.97) !important;
   backdrop-filter: blur(28px) saturate(160%) !important;
@@ -417,6 +417,7 @@ html.cadence-shell-active ytmusic-search-suggestion {
     color 110ms ease;
 }
 
+html.cadence-shell-active ytmusic-search-suggestion .left-content,
 html.cadence-shell-active ytmusic-search-suggestion > div,
 html.cadence-shell-active ytmusic-search-suggestion > button {
   display: flex !important;

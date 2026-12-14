@@ -71,11 +71,14 @@ restores the page's previous scroll lock.
   with a silky 520ms scale-down and subtle dim overlay on pause, optional
   in-place **Video** mirror toggle (defaulting to audio artwork), one-click
   clean **Share** link copy (stripping `list`, `index`, and `si` tracking
-  params), inline title/artist/album/year/Like/seek/transport column, and a
+  params), Tahoe right-click and `•••` track context menus (**Play now**, **Play
+  next**, **Start mix**, **Save to playlist**, **Go to album**, **Go to artist**,
+  **Copy clean link**, **Remove from queue**) on the current track and every
+  queue row, inline title/artist/album/year/Like/seek/transport column, and a
   typographic right column (**Queue** with continuous Previous -> Now playing
   -> Up next timeline, **Lyrics** with GPU-scaled active line and smart
-  auto-scroll scrollbar, and **Details**). Pre-mounted with `inert` and
-  GPU-only transitions for ~6ms open latency.
+  auto-scroll scrollbar, and **Details**). Pre-mounted with `inert`, idle-gated
+  scrubber reactivity, and GPU-only transitions for ~6ms open latency.
 - **Synced Lyrics tab**: reuses `synced-lyrics`'s provider pipeline and cache
   (`YouTube Music`, `LRCLIB`, `Genius`) without double-fetching. Supports
   loading skeletons sized to lyric rows, synced line highlighting centred around

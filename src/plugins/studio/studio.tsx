@@ -11,7 +11,9 @@ import {
 import { render } from 'solid-js/web';
 
 import {
+  AlbumIcon,
   ArrowDownCenterIcon,
+  ArtistIcon,
   CheckIcon,
   ChevronDownIcon,
   CloseIcon,
@@ -19,17 +21,22 @@ import {
   HeartFilledIcon,
   HeartIcon,
   LyricsIcon,
+  MoreHorizontalIcon,
   MusicIcon,
   NextIcon,
   PauseIcon,
   PlayIcon,
+  PlaylistAddIcon,
+  PlayNextIcon,
   PreviousIcon,
   QueueIcon,
+  RadioIcon,
   RefreshIcon,
   RepeatIcon,
   RepeatOneIcon,
   ShareIcon,
   ShuffleIcon,
+  TrashIcon,
   VideoIcon,
   VolumeIcon,
   VolumeMuteIcon,
@@ -59,6 +66,17 @@ interface QueueUndoState {
   insertIndex: number;
 }
 
+interface TrackContextTarget {
+  videoId: string;
+  title: string;
+  artist: string;
+  queueIndex?: number;
+  isCurrent: boolean;
+  canRemove: boolean;
+  x: number;
+  y: number;
+}
+
 function releaseLine(track: StudioTrack): string {
   return [track.album, track.year].filter(Boolean).join(' · ');
 }
@@ -68,6 +86,7 @@ function releaseLabel(track: StudioTrack): string {
 }
 
 function SeekScrubber(props: {
+  isOpen: () => boolean;
   currentTime: () => number;
   duration: () => number;
   onSeek: (seconds: number) => void;
@@ -88,6 +107,7 @@ function SeekScrubber(props: {
   });
 
   const displayTime = createMemo(() => {
+    if (!props.isOpen()) return 0;
     const value = scrubTime() ?? props.currentTime();
     return Math.max(0, Math.min(value, Math.max(props.duration(), 0)));
   });
@@ -198,6 +218,7 @@ function QueuePanel(props: {
   isActiveTab: () => boolean;
   shufflePulse: () => number;
   onUndoableChange: (undo: QueueUndoState) => void;
+  onOpenContextMenu: (target: TrackContextTarget) => void;
 }): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
@@ -447,7 +468,22 @@ function QueuePanel(props: {
           <ol aria-label="Previous songs" class="studio-queue-list">
             <For each={m.previousQueue()}>
               {(entry) => (
-                <li class="studio-queue-static-item">
+                <li
+                  class="studio-queue-static-item"
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    props.onOpenContextMenu({
+                      videoId: entry.videoId,
+                      title: entry.title,
+                      artist: entry.artist,
+                      queueIndex: entry.index,
+                      isCurrent: false,
+                      canRemove: false,
+                      x: event.clientX,
+                      y: event.clientY,
+                    });
+                  }}
+                >
                   <button
                     aria-label={`Play previous song ${entry.title} by ${entry.artist}`}
                     class="studio-queue-row studio-queue-row--history"
@@ -492,6 +528,20 @@ function QueuePanel(props: {
             <ol aria-label="Now playing" class="studio-queue-list">
               <li
                 class="studio-queue-now"
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  const cur = current();
+                  props.onOpenContextMenu({
+                    videoId: cur.videoId,
+                    title: cur.title,
+                    artist: cur.artist,
+                    queueIndex: cur.index,
+                    isCurrent: true,
+                    canRemove: false,
+                    x: event.clientX,
+                    y: event.clientY,
+                  });
+                }}
                 ref={(el) => {
                   nowRowRef = el;
                 }}
@@ -547,6 +597,19 @@ function QueuePanel(props: {
                   <li
                     class="studio-queue-item"
                     classList={{ 'studio-queue-item--dragging': isDragging() }}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      props.onOpenContextMenu({
+                        videoId: entry.videoId,
+                        title: entry.title,
+                        artist: entry.artist,
+                        queueIndex: entry.index,
+                        isCurrent: false,
+                        canRemove: true,
+                        x: event.clientX,
+                        y: event.clientY,
+                      });
+                    }}
                     ref={(el) => {
                       rowRefs.set(entry.index, el);
                       onCleanup(() => {
@@ -978,6 +1041,7 @@ function PlayerColumn(props: {
   model: StudioView;
   onShuffle: () => void;
   onNotify: (message: string) => void;
+  onOpenContextMenu: (target: TrackContextTarget) => void;
 }): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
@@ -1081,7 +1145,23 @@ function PlayerColumn(props: {
   });
 
   return (
-    <section aria-label="Current track" class="studio-player">
+    <section
+      aria-label="Current track"
+      class="studio-player"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        props.onOpenContextMenu({
+          videoId: props.track.videoId,
+          title: props.track.title,
+          artist: props.track.artist,
+          queueIndex: m.currentQueueEntry()?.index,
+          isCurrent: true,
+          canRemove: false,
+          x: event.clientX,
+          y: event.clientY,
+        });
+      }}
+    >
       <div class="studio-player__stage">
         <div
           class="studio-cover-wrap"
@@ -1172,6 +1252,28 @@ function PlayerColumn(props: {
                   <HeartFilledIcon size={17} />
                 </Show>
               </button>
+
+              <button
+                aria-label="More track options"
+                class="studio-action-icon"
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  props.onOpenContextMenu({
+                    videoId: props.track.videoId,
+                    title: props.track.title,
+                    artist: props.track.artist,
+                    queueIndex: m.currentQueueEntry()?.index,
+                    isCurrent: true,
+                    canRemove: false,
+                    x: rect.right,
+                    y: rect.bottom + 6,
+                  });
+                }}
+                title="More options"
+                type="button"
+              >
+                <MoreHorizontalIcon size={16} />
+              </button>
             </div>
           </div>
           <p
@@ -1187,6 +1289,7 @@ function PlayerColumn(props: {
         <SeekScrubber
           currentTime={m.currentTime}
           duration={m.duration}
+          isOpen={m.isOpen}
           onSeek={(seconds) => m.seekTo(seconds)}
           videoId={() => props.track.videoId}
         />
@@ -1292,12 +1395,229 @@ function EmptyState(props: { model: StudioView }): JSX.Element {
   );
 }
 
+function TrackContextMenu(props: {
+  target: TrackContextTarget;
+  model: StudioView;
+  onClose: () => void;
+  onNotify: (undo: QueueUndoState) => void;
+}): JSX.Element {
+  // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
+  const m = props.model;
+  const endpoints = createMemo(() =>
+    m.getTrackEndpoints(props.target.videoId, props.target.queueIndex),
+  );
+
+  const clampedPos = createMemo(() => {
+    const menuWidth = 236;
+    const menuHeight = 320;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const x = Math.max(10, Math.min(props.target.x, vw - menuWidth - 10));
+    const y = Math.max(10, Math.min(props.target.y, vh - menuHeight - 10));
+    return { x, y };
+  });
+
+  const handlePlayNow = () => {
+    if (typeof props.target.queueIndex === 'number') {
+      m.playQueueIndex(props.target.queueIndex);
+    }
+    props.onClose();
+  };
+
+  const handlePlayNext = () => {
+    const from = props.target.queueIndex;
+    const currentIdx = m.currentQueueEntry()?.index;
+    if (typeof from === 'number' && typeof currentIdx === 'number') {
+      const targetIndex = from > currentIdx ? currentIdx + 1 : currentIdx;
+      if (from !== targetIndex && m.moveQueueItem(from, targetIndex)) {
+        props.onNotify({
+          label: `Playing “${props.target.title}” next`,
+          videoIds: [],
+          insertIndex: 0,
+        });
+      }
+    }
+    props.onClose();
+  };
+
+  const handleCopyCleanLink = () => {
+    const cleanUrl = buildCleanShareUrl(props.target.videoId);
+    if (cleanUrl) {
+      navigator.clipboard
+        ?.writeText(cleanUrl)
+        .then(() => {
+          props.onNotify({
+            label: 'Copied clean link',
+            videoIds: [],
+            insertIndex: 0,
+          });
+        })
+        .catch(() => undefined);
+    }
+    props.onClose();
+  };
+
+  const handleRemove = () => {
+    if (typeof props.target.queueIndex === 'number') {
+      const removed = m.removeQueueItem(props.target.queueIndex);
+      if (removed) {
+        props.onNotify({
+          label: `Removed “${removed.title}”`,
+          videoIds: [removed.videoId],
+          insertIndex: removed.index,
+        });
+      }
+    }
+    props.onClose();
+  };
+
+  const runNav = (endpoint: unknown, closeStudioAfter: boolean) => {
+    if (!endpoint) return;
+    props.onClose();
+    if (closeStudioAfter) m.close();
+    requestAnimationFrame(() => {
+      m.navigateEndpoint(endpoint);
+    });
+  };
+
+  return (
+    <div
+      class="studio-ctx-backdrop"
+      onClick={() => props.onClose()}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        props.onClose();
+      }}
+    >
+      <div
+        aria-label={`Options for ${props.target.title}`}
+        class="studio-ctx-menu"
+        onClick={(event) => event.stopPropagation()}
+        role="menu"
+        style={{
+          left: `${clampedPos().x}px`,
+          top: `${clampedPos().y}px`,
+        }}
+      >
+        <div class="studio-ctx-head">
+          <div class="studio-ctx-head__title">{props.target.title}</div>
+          <div class="studio-ctx-head__artist">{props.target.artist}</div>
+        </div>
+
+        <Show
+          when={
+            !props.target.isCurrent &&
+            typeof props.target.queueIndex === 'number'
+          }
+        >
+          <button
+            class="studio-ctx-item"
+            onClick={handlePlayNow}
+            role="menuitem"
+            type="button"
+          >
+            <PlayIcon size={15} />
+            <span>Play now</span>
+          </button>
+          <button
+            class="studio-ctx-item"
+            onClick={handlePlayNext}
+            role="menuitem"
+            type="button"
+          >
+            <PlayNextIcon size={15} />
+            <span>Play next</span>
+          </button>
+        </Show>
+
+        <Show when={endpoints().startMix}>
+          <button
+            class="studio-ctx-item"
+            onClick={() => runNav(endpoints().startMix, false)}
+            role="menuitem"
+            type="button"
+          >
+            <RadioIcon size={15} />
+            <span>Start mix</span>
+          </button>
+        </Show>
+
+        <Show when={endpoints().saveToPlaylist}>
+          <button
+            class="studio-ctx-item"
+            onClick={() => runNav(endpoints().saveToPlaylist, true)}
+            role="menuitem"
+            type="button"
+          >
+            <PlaylistAddIcon size={15} />
+            <span>Save to playlist</span>
+          </button>
+        </Show>
+
+        <Show when={endpoints().album || endpoints().artist}>
+          <div class="studio-ctx-sep" role="separator" />
+        </Show>
+
+        <Show when={endpoints().album}>
+          <button
+            class="studio-ctx-item"
+            onClick={() => runNav(endpoints().album, true)}
+            role="menuitem"
+            type="button"
+          >
+            <AlbumIcon size={15} />
+            <span>Go to album</span>
+          </button>
+        </Show>
+
+        <Show when={endpoints().artist}>
+          <button
+            class="studio-ctx-item"
+            onClick={() => runNav(endpoints().artist, true)}
+            role="menuitem"
+            type="button"
+          >
+            <ArtistIcon size={15} />
+            <span>Go to artist</span>
+          </button>
+        </Show>
+
+        <div class="studio-ctx-sep" role="separator" />
+
+        <button
+          class="studio-ctx-item"
+          onClick={handleCopyCleanLink}
+          role="menuitem"
+          type="button"
+        >
+          <ShareIcon size={15} />
+          <span>Copy clean link</span>
+        </button>
+
+        <Show when={props.target.canRemove}>
+          <button
+            class="studio-ctx-item studio-ctx-item--danger"
+            onClick={handleRemove}
+            role="menuitem"
+            type="button"
+          >
+            <TrashIcon size={15} />
+            <span>Remove from queue</span>
+          </button>
+        </Show>
+      </div>
+    </div>
+  );
+}
+
 function StudioApp(props: { model: StudioView }): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
   const [undoState, setUndoState] = createSignal<QueueUndoState | null>(null);
   const [undoBusy, setUndoBusy] = createSignal(false);
   const [shufflePulse, setShufflePulse] = createSignal(0);
+  const [contextTarget, setContextTarget] =
+    createSignal<TrackContextTarget | null>(null);
 
   let root: HTMLDivElement | undefined;
   let tabsRef: HTMLDivElement | undefined;
@@ -1313,6 +1633,7 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
   // Sync `inert` and move focus cleanly whenever the pre-mounted overlay opens.
   createEffect(() => {
     const open = m.isOpen();
+    if (!open) setContextTarget(null);
     if (!root) return;
     root.inert = !open;
     if (open) {
@@ -1385,6 +1706,10 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
 
     if (event.key === 'Escape') {
       event.preventDefault();
+      if (contextTarget()) {
+        setContextTarget(null);
+        return;
+      }
       m.close();
       return;
     }
@@ -1463,6 +1788,10 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
 
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (contextTarget()) {
+          setContextTarget(null);
+          return;
+        }
         m.close();
         return;
       }
@@ -1585,6 +1914,7 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
                             insertIndex: 0,
                           })
                         }
+                        onOpenContextMenu={(target) => setContextTarget(target)}
                         onShuffle={() => setShufflePulse((n) => n + 1)}
                         track={track()}
                       />
@@ -1672,6 +2002,7 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
                   <QueuePanel
                     isActiveTab={() => tab() === 'queue'}
                     model={m}
+                    onOpenContextMenu={(target) => setContextTarget(target)}
                     onUndoableChange={showUndoToast}
                     shufflePulse={shufflePulse}
                   />
@@ -1701,6 +2032,17 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
                 </div>
               </aside>
             </main>
+
+            <Show when={contextTarget()}>
+              {(target) => (
+                <TrackContextMenu
+                  model={m}
+                  onClose={() => setContextTarget(null)}
+                  onNotify={showUndoToast}
+                  target={target()}
+                />
+              )}
+            </Show>
 
             <div
               aria-live="polite"

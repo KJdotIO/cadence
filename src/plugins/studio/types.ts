@@ -6,6 +6,7 @@ import type {
   StudioTab,
   StudioTrack,
 } from './model';
+import type { TrackActionEndpoints } from '@/providers/player-view-model';
 import type { Accessor } from 'solid-js';
 
 export interface StudioConfig {
@@ -60,4 +61,6 @@ export interface StudioView {
     videoIds: string[],
     insertAtIndex?: number,
   ): Promise<boolean>;
+  getTrackEndpoints(videoId: string, queueIndex?: number): TrackActionEndpoints;
+  navigateEndpoint(endpoint: unknown): boolean;
 }

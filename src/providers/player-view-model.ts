@@ -27,6 +27,13 @@ type PlayerBarElement = HTMLElement & {
   getState?: () => GetState;
 };
 
+export interface TrackActionEndpoints {
+  startMix: Record<string, unknown> | null;
+  album: Record<string, unknown> | null;
+  artist: Record<string, unknown> | null;
+  saveToPlaylist: Record<string, unknown> | null;
+}
+
 export interface PlayerViewModel {
   track: Accessor<PlayerTrack | null>;
   isPlaying: Accessor<boolean>;
@@ -65,6 +72,8 @@ export interface PlayerViewModel {
     videoIds: string[],
     insertAtIndex?: number,
   ): Promise<boolean>;
+  getTrackEndpoints(videoId: string, queueIndex?: number): TrackActionEndpoints;
+  navigateEndpoint(endpoint: unknown): boolean;
 
   retain(): () => void;
 }
@@ -535,7 +544,9 @@ function createPlayerViewModel(): PlayerViewModel {
     // oxlint-disable-next-line solid/reactivity -- IPC listener is an external event source.
     window.ipcRenderer.on('peard:update-song-info', onUpdateSongInfo);
     refresh();
-    slowTimer = setInterval(refresh, 2500);
+    slowTimer = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 2500);
     updateTimers();
   };
 
@@ -796,6 +807,142 @@ function createPlayerViewModel(): PlayerViewModel {
       } catch {
         return false;
       }
+    },
+
+    getTrackEndpoints(videoId, queueIndex) {
+      const empty: TrackActionEndpoints = {
+        startMix: null,
+        album: null,
+        artist: null,
+        saveToPlaylist: null,
+      };
+      const items = getQueueEl()?.queue?.getItems?.();
+      if (!Array.isArray(items) || items.length === 0) return empty;
+
+      const unwrapAll = (raw: unknown): Record<string, unknown>[] => {
+        if (!raw || typeof raw !== 'object') return [];
+        const record = raw as Record<string, unknown>;
+        const outList: Record<string, unknown>[] = [];
+        if (
+          record.playlistPanelVideoRenderer &&
+          typeof record.playlistPanelVideoRenderer === 'object'
+        ) {
+          outList.push(
+            record.playlistPanelVideoRenderer as Record<string, unknown>,
+          );
+        }
+        const wrapper = record.playlistPanelVideoWrapperRenderer as
+          | {
+              primaryRenderer?: {
+                playlistPanelVideoRenderer?: Record<string, unknown>;
+              };
+              counterpart?: Array<{
+                counterpartRenderer?: {
+                  playlistPanelVideoRenderer?: Record<string, unknown>;
+                };
+              }>;
+            }
+          | undefined;
+        if (wrapper?.primaryRenderer?.playlistPanelVideoRenderer) {
+          outList.push(wrapper.primaryRenderer.playlistPanelVideoRenderer);
+        }
+        if (Array.isArray(wrapper?.counterpart)) {
+          for (const cp of wrapper.counterpart) {
+            if (cp?.counterpartRenderer?.playlistPanelVideoRenderer) {
+              outList.push(cp.counterpartRenderer.playlistPanelVideoRenderer);
+            }
+          }
+        }
+        return outList;
+      };
+
+      let renderer: Record<string, unknown> | null = null;
+      if (
+        typeof queueIndex === 'number' &&
+        queueIndex >= 0 &&
+        queueIndex < items.length
+      ) {
+        const candidates = unwrapAll(items[queueIndex]);
+        const matched = candidates.find(
+          (c) => !videoId || c.videoId === videoId,
+        );
+        if (matched) renderer = matched;
+      }
+      if (!renderer && videoId) {
+        for (const item of items) {
+          const matched = unwrapAll(item).find((c) => c.videoId === videoId);
+          if (matched) {
+            renderer = matched;
+            break;
+          }
+        }
+      }
+
+      const menuFromRenderer = (
+        renderer?.menu as { menuRenderer?: { items?: unknown[] } } | undefined
+      )?.menuRenderer?.items;
+      const barMenuEl = document.querySelector<
+        HTMLElement & { data?: { items?: unknown[] } }
+      >('ytmusic-player-bar ytmusic-menu-renderer');
+      const menuItems =
+        Array.isArray(menuFromRenderer) && menuFromRenderer.length > 0
+          ? menuFromRenderer
+          : Array.isArray(barMenuEl?.data?.items)
+            ? barMenuEl.data.items
+            : null;
+      if (!menuItems) return empty;
+
+      const out: TrackActionEndpoints = { ...empty };
+      for (const entry of menuItems) {
+        if (!entry || typeof entry !== 'object') continue;
+        const nav = (entry as Record<string, unknown>)
+          .menuNavigationItemRenderer as
+          | {
+              icon?: { iconType?: string };
+              navigationEndpoint?: Record<string, unknown>;
+            }
+          | undefined;
+        if (!nav?.navigationEndpoint) continue;
+        const iconType = nav.icon?.iconType ?? '';
+        const endpoint = nav.navigationEndpoint;
+        const browse = endpoint.browseEndpoint as
+          | { browseId?: string }
+          | undefined;
+
+        if (
+          !out.startMix &&
+          (iconType === 'MIX' || Boolean(endpoint.watchEndpoint))
+        ) {
+          out.startMix = endpoint;
+        } else if (
+          !out.saveToPlaylist &&
+          (iconType === 'ADD_TO_PLAYLIST' ||
+            Boolean(endpoint.addToPlaylistEndpoint))
+        ) {
+          out.saveToPlaylist = endpoint;
+        } else if (
+          !out.album &&
+          (iconType === 'ALBUM' || browse?.browseId?.startsWith('MPREb_'))
+        ) {
+          out.album = endpoint;
+        } else if (
+          !out.artist &&
+          (iconType === 'ARTIST' || browse?.browseId?.startsWith('UC'))
+        ) {
+          out.artist = endpoint;
+        }
+      }
+      return out;
+    },
+
+    navigateEndpoint(endpoint) {
+      if (!endpoint || typeof endpoint !== 'object') return false;
+      const app = document.querySelector<
+        HTMLElement & { navigate?: (ep: unknown) => void }
+      >('ytmusic-app');
+      if (typeof app?.navigate !== 'function') return false;
+      app.navigate(endpoint);
+      return true;
     },
 
     retain() {

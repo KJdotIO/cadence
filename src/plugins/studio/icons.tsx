@@ -279,6 +279,79 @@ export function VideoIcon(props: IconProps): JSX.Element {
   );
 }
 
+export function MoreHorizontalIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props} filled>
+      <circle cx="6" cy="12" r="1.5" />
+      <circle cx="12" cy="12" r="1.5" />
+      <circle cx="18" cy="12" r="1.5" />
+    </Svg>
+  );
+}
+
+export function PlayNextIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M4 6h11" />
+      <path d="M4 11h11" />
+      <path d="M4 16h7" />
+      <path d="m16 14 4 3-4 3v-6Z" />
+    </Svg>
+  );
+}
+
+export function RadioIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="2" />
+      <path d="M8.5 8.5a5 5 0 0 0 0 7" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M5.6 5.6a9 9 0 0 0 0 12.8" />
+      <path d="M18.4 5.6a9 9 0 0 1 0 12.8" />
+    </Svg>
+  );
+}
+
+export function AlbumIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="2.2" />
+    </Svg>
+  );
+}
+
+export function ArtistIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" />
+    </Svg>
+  );
+}
+
+export function PlaylistAddIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M4 7h11" />
+      <path d="M4 12h11" />
+      <path d="M4 17h7" />
+      <path d="M18 14v6" />
+      <path d="M15 17h6" />
+    </Svg>
+  );
+}
+
+export function TrashIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <path d="M4.5 7h15" />
+      <path d="M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2" />
+      <path d="M7 7l.8 11.2a1.8 1.8 0 0 0 1.8 1.8h4.8a1.8 1.8 0 0 0 1.8-1.8L17 7" />
+    </Svg>
+  );
+}
+
 export function SettingsIcon(props: IconProps): JSX.Element {
   return (
     <Svg {...props}>

@@ -532,6 +532,9 @@ function createStudioModule(config: StudioConfig): StudioModule {
     clearUpNext: () => player.clearUpNext(),
     restoreQueueItems: (videoIds, insertAtIndex) =>
       player.restoreQueueItems(videoIds, insertAtIndex),
+    getTrackEndpoints: (videoId, queueIndex) =>
+      player.getTrackEndpoints(videoId, queueIndex),
+    navigateEndpoint: (endpoint) => player.navigateEndpoint(endpoint),
   };
 
   const openSettings = () => {
