@@ -1,12 +1,11 @@
-# Gemini handoff: Pear Studio / player-first redesign
+# Handoff: Cadence / player-first redesign
 
 **Last updated:** 14 December 2026
 **Owner:** KJ (`KJdotIO`)
 **Fork:** <https://github.com/KJdotIO/pear-desktop>
 **Working branch:** `feat/player-first-redesign`
-**Feature commit:** `8fe3fe49` — `feat(studio): add a player-first Now Playing experience`
 **Base:** `pear-devs/pear-desktop` master at `5ef196ff` (v3.12.1)
-**Status:** First slice shipped to the fork; no PR opened yet.
+**Status:** Backlog slices 1–4 implemented locally (shared `PlayerViewModel`, Lyrics tab, editable Up next queue with undo, persistent site-wide Cadence transport bar, and UI rebrand to Cadence); no PR opened and nothing pushed.
 
 ## Your brief
 

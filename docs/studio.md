@@ -1,91 +1,108 @@
-# Pear Studio
+# Cadence
 
-Pear Studio is the first player-first slice of the redesign: a full-window Now
-Playing experience that sits on top of YouTube Music without replacing its
-account, catalogue, or playback engine.
+Cadence is the player-first redesign built on top of YouTube Music without
+replacing its account, catalogue, or playback engine. Electron's `userData`
+profile stays untouched so existing sign-in state and plugin config continue to
+work.
 
-It is a built-in plugin, enabled by default in this branch. Disable or re-enable
-it from **Plugins → Pear Studio**.
+It ships as a built-in plugin under `src/plugins/studio/`, enabled by default
+on this branch. Toggle it or its persistent transport bar from
+**Plugins -> Cadence**.
 
-## Opening Studio
+## Opening Cadence
 
-- Click the **Now Playing** button in the navigation bar.
-- Press **⌘⇧F** (Ctrl+Shift+F elsewhere) from anywhere in the app.
-- Use **Plugins → Pear Studio → Open Now Playing**.
+- Click the artwork, title, Lyrics, Up next, or expand button in the persistent
+  bottom transport bar.
+- Press **Cmd+Shift+F** (`Ctrl+Shift+F` elsewhere) from anywhere in the app.
+- Use **Plugins -> Cadence -> Open Now Playing**.
+- When no track is loaded yet (or when the persistent transport bar is disabled),
+  the **Now Playing** launcher appears in the navigation bar, falling back to a
+  fixed top-right control on YouTube Music's compact player view.
 
-The launcher moves to a floating top-right control on YouTube Music's compact
-player view, where the navigation bar is not the visible surface.
+Close Now Playing with the chevron or **Esc**. It behaves as a modal dialog: it
+traps focus while open, returns focus to the previous control on close, and
+restores the page's previous scroll lock.
 
-Close Studio with the chevron or **Esc**. Studio is a dialog: it traps focus
-while open, returns focus to the previous control on close, and restores the
-page's previous scroll lock.
+## What is built
 
-## What is in this first slice
-
-- A large, art-led Now Playing view with a restrained album-colour wash. The
-  artwork is the largest object on the page; the accent is only used for the
-  progress rail, active status, and a soft background glow.
-- A live **Up next** queue read from YouTube Music's own queue. Click a row to
-  jump to that item; the queue count stays visible on the tab.
-- A **Details** tab with album, release date, views, media type, source, and
-  tags from the same song metadata used by Pear's other plugins.
-- Real transport controls wired to YouTube Music: play/pause, previous/next,
-  shuffle, repeat (off → all → one), like/unlike, seek, mute, and volume.
-- A responsive layout: the queue rail sits beside the artwork when there is
-  room, and stacks into a scrollable column at narrow widths.
-- Keyboard behaviour: Tab/Shift+Tab stay within the dialog, Space toggles
-  playback when focus is not on a control, ←/→ seek by five seconds, and range
-  inputs keep their native arrow-key support.
-- Motion and material details from the redesign research: no motion on
-  play/pause/tabs, 0.97 press states, a short materialise transition when the
-  dialog opens from a pointer, and a quick track crossfade. Reduced-motion,
-  reduced-transparency, and increased-contrast preferences are respected.
+- **Shared `PlayerViewModel`** (`src/providers/player-view-model.ts` and
+  `src/providers/player-view-model-model.ts`): a single renderer-owned reactive
+  store driven by `<video>` events, `MutationObserver` on `#like-button-renderer`
+  and `ytmusic-player-bar`, `#queue` Redux store subscriptions, and
+  `peard:update-song-info`. Reconciles `getVideoData()`, `getPlayerResponse()`,
+  `SongInfo`, queue selection, and `<video>` duration in one place so stale
+  metadata from a previous track or auto-playlist reorder cannot bleed across
+  surfaces. Also computes the contrast-checked album accent colour once for
+  every surface.
+- **Persistent site-wide transport bar** (`transport-bar.tsx` /
+  `transport-bar.css`): an 80px bottom bar isolated in its own shadow root,
+  hiding YouTube Music's native `ytmusic-player-bar` via `visibility: hidden`
+  and aligning `--ytmusic-player-bar-height: 80px` so DOM observers and plugin
+  hooks keep working without duplicate controls. Includes a full-width top-edge
+  seek bar, artwork/title launcher, Like button, shuffle/prev/play-pause/next/
+  repeat, always-visible tabular elapsed/remaining times, mute + volume slider
+  (with wheel support), and direct Lyrics / Up next / Now Playing shortcuts.
+- **Full-window Now Playing dialog** (`studio.tsx` / `studio.css`): large art
+  with a restrained album-colour wash, title/artist/album/year, Like toggle,
+  full transport deck, and a three-tab right rail (**Up next**, **Lyrics**,
+  **Details**).
+- **Synced Lyrics tab**: reuses `synced-lyrics`'s provider pipeline and cache
+  (`YouTube Music`, `LRCLIB`, `Genius`) without double-fetching. Supports
+  loading skeletons sized to lyric rows, synced line highlighting centred around
+  42% panel height, click-to-seek, scroll-to-read-ahead auto-scroll pause with a
+  floating **Back to current** pill, plain-lyrics fallback with a **Not synced**
+  badge, source switching when multiple providers match, and retry on empty or
+  error states.
+- **Editable Up next queue**: 1:1 pointer drag-to-reorder on the grip handle
+  (using `setPointerCapture`, 6px hysteresis, and direct element transforms),
+  keyboard reorder (`Option+Up/Down`), single-click or `Backspace`/`Delete`
+  removal without a confirmation dialog, **Clear** for upcoming tracks without
+  interrupting playback, and a bottom-right **Undo** toast that restores
+  removed tracks back into the queue via `/music/get_queue` + `ADD_ITEMS`.
+- **Responsive and accessible**: adapts at 1110px, 900px, and 620px widths;
+  respects `prefers-reduced-motion`, `prefers-reduced-transparency`, and
+  `prefers-contrast: more`.
 
 ## Interaction rules
 
 | Moment | Behaviour |
 | --- | --- |
-| Open from pointer | 300ms opacity + scale(.992→1) + blur materialise |
+| Open from pointer | 300ms opacity + scale(.992 -> 1) + blur materialise |
 | Open from keyboard | Immediate; no entrance animation |
-| Track change | 240ms crossfade; no sliding or bounce |
-| Panel / tab switch | No animation |
-| Button press | `scale(.97)` on active, 120ms ease-out |
+| Track change | 240ms crossfade keyed on `videoId`; no sliding or bounce |
+| Panel / tab switch | No animation; arrow keys + Home/End move between tabs |
+| Button press | `scale(.97)` (or `.95` on icon buttons) on active, 120ms ease-out |
 | Hover | Background/colour only; gated to fine pointers |
-| Scrub / volume | Native range input; pointer tracks 1:1, arrow keys work |
+| Queue drag | 1:1 direct `transform` tracking on dragged item; drop hairline on target |
+| Scrub / volume | Native range input; pointer tracks 1:1, arrow keys and wheel work |
+| Undo toast / resume pill | CSS `opacity` + `transform` transition (interruptible, no keyframes) |
 | Close | Immediate, focus restored |
 
 ## Implementation
 
-```
+```text
+src/providers/
+├── player-view-model-model.ts  pure track/queue reconciliation and helpers
+└── player-view-model.ts        shared singleton renderer store & DOM/Redux bridge
+
 src/plugins/studio/
-├── index.tsx       thin plugin entry: config, menu, renderer lifecycle
-├── renderer.tsx    renderer-only controller: state, DOM bridge, launcher
-├── studio.tsx      Solid UI: Now Playing dialog, queue, details, deck
-├── icons.tsx       inline SVG icon set (no extra dependency)
-├── model.ts        pure track/queue mapping and formatting helpers
-├── types.ts        plugin config and view interface
-├── studio.css      shadow-DOM UI styles
-├── launcher.css    shadow-DOM launcher styles
-└── model.test.ts   unit tests for model helpers
+├── index.tsx           thin plugin entry: config, menu, lazy renderer lifecycle
+├── renderer.tsx        renderer controller: view adapter, lyrics wiring, bar & launcher
+├── studio.tsx          Solid UI: Now Playing dialog, editable queue, lyrics, details, deck
+├── transport-bar.tsx   Solid UI: persistent 80px site-wide transport bar
+├── icons.tsx           inline SVG icon set
+├── model.ts            re-exports + lyrics resolution, queue move, formatting helpers
+├── types.ts            plugin config and StudioView interface
+├── studio.css          shadow-DOM styles for Now Playing
+├── transport-bar.css   shadow-DOM styles for persistent transport bar
+├── launcher.tsx        nav-bar / floating fallback launcher
+├── launcher.css        shadow-DOM launcher styles
+└── model.test.ts       unit tests for reconciliation, lyrics, queue, and formatting
 ```
 
-Two implementation details matter:
-
-1. Everything renderer-specific lives behind a dynamic import in
-   `renderer.tsx`. Pear's build-time plugin loader removes the `renderer`
-   context from `index.tsx` for the main and preload bundles; keeping the
-   browser/Solid code in a separate module prevents FastAverageColor, Solid,
-   and CSS from leaking into those bundles.
-2. The UI is isolated in a shadow root. YouTube Music's styles cannot leak in,
-   and Studio's global typography and control styling cannot leak out. The
-   only page-level side effects are the launcher, the scroll lock while open,
-   and a temporary accent custom property on the Studio host.
-
-The controller reads and writes through the player that is already on the page:
-`getVideoData()`, `getPlayerResponse()`, `getCurrentTime()`, `getVolume()`, the
-play/pause/seek/volume APIs, `#like-button-renderer`, the player bar's
-shuffle/repeat methods, and the native queue store. It keeps one reactive
-`StudioView` facade for the UI.
+Renderer-only code stays behind dynamic `import('./renderer')` calls in
+`index.tsx` so Vite's plugin loader never leaks Solid, `FastAverageColor`, or
+CSS into the main or preload bundles.
 
 ## Verification
 
@@ -94,45 +111,30 @@ Run from the repository root:
 ```bash
 pnpm typecheck
 pnpm build
-pnpm exec playwright test src/plugins/studio/model.test.ts
-pnpm exec oxlint --type-aware src/plugins/studio
-pnpm exec oxfmt --check src/plugins/studio src/i18n/resources/en.json
+pnpm exec playwright test src/plugins/studio/model.test.ts --reporter=line
+pnpm exec oxlint --type-aware src/plugins/studio src/providers/player-view-model.ts src/providers/player-view-model-model.ts src/plugins/synced-lyrics/renderer/store.ts src/plugins/synced-lyrics/providers/LRCLib.ts src/plugins/synced-lyrics/providers/YTMusic.ts
+pnpm exec oxfmt --check src/plugins/studio src/providers/player-view-model.ts src/providers/player-view-model-model.ts src/plugins/synced-lyrics/renderer/store.ts src/plugins/synced-lyrics/providers/LRCLib.ts src/plugins/synced-lyrics/providers/YTMusic.ts src/i18n/resources/en.json
 ```
 
-The model tests cover time formatting (including hour-long tracks), compact
-counts, date parsing, both queue renderer shapes, and SongInfo normalisation.
+The 11 unit tests cover time/count/date/pluralisation formatting, both queue
+renderer shapes, track metadata reconciliation against stale `playerResponse`
+and auto-playlist reorders, synced/plain lyrics resolution, active line
+matching, and keyboard queue move clamping.
 
-The live flow was exercised against an isolated copy of the app profile with
-Electron and Playwright: opening from the launcher and the keyboard shortcut,
-closing with Esc (including after a queue jump drops DOM focus), focus entry
-and Tab cycling, play/pause, seeking, volume, shuffle, repeat cycling, like
-state, queue jump, Details tab, and the narrow layout. No console errors were
-reported.
-
-## Deliberately not in this slice
-
-- **Synced lyrics** in the Studio rail. The current UI intentionally has two
-  tabs only; a lyrics tab should reuse the synced-lyrics plugin's provider
-  pipeline rather than adding a second fetch implementation here.
-- **Queue editing** (reorder, remove, clear-after-current). The live queue is
-  readable and clickable now; editing is the next interaction to add.
-- **Settings window redesign** and the persistent site-wide transport. Those
-  are the next major redesign slices after this Now Playing surface.
-- **A demo/static screenshot harness.** Verification used a private profile
-  copy so no personal library data is committed to the repository.
+Live verification was run against an isolated temporary copy of the app profile
+with Electron and Playwright at 1110x804 and 600x804: persistent transport bar
+rendering and hiding of `ytmusic-player-bar`, opening Now Playing from the bar,
+keyboard queue reorder (`Option+Down`/`Option+Up`), single-item removal + Undo
+restoration, queue jump state sync, live synced lyrics across all three
+providers, click-to-seek, scroll-pause + **Back to current** resume pill,
+Details tab, and Escape close. Zero console errors and zero page errors.
 
 ## Next steps
 
-1. Connect the synced-lyrics store to a third Studio tab and use line-level
-   highlighting with click-to-seek.
-2. Add queue editing with keyboard-accessible reorder and an undo toast.
-3. Open Studio by clicking the player bar's artwork/title as well, then let
-   the launcher retire to a pure keyboard/menu affordance.
-4. Feed both Studio and existing surfaces from one `PlayerViewModel` so the
-   title, duration, queue, and like state cannot disagree across UI surfaces.
-5. Prototype the remaining two directions from the research
-   (`Editorial / Liner Notes` and `Compact Native`) before choosing the
-   long-term shell layout.
+1. Searchable two-pane Settings window to replace the nested native Plugins menu.
+2. Menu-bar mini player and native macOS Now Playing / media key reach.
+3. Optional layout directions (`Editorial / Liner Notes` and `Compact Native`)
+   behind a simple picker once Settings is in place.
 
-The wider sourcing and design rationale is in
+The wider design rationale lives in
 [player-ux-research.md](./player-ux-research.md).
