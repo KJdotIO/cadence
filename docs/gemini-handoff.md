@@ -4,7 +4,7 @@
 **Owner:** KJ (`KJdotIO`)
 **Fork:** <https://github.com/KJdotIO/pear-desktop>
 **Working branch:** `feat/player-first-redesign`
-**Current commit:** `8fe3fe49` — `feat(studio): add a player-first Now Playing experience`
+**Feature commit:** `8fe3fe49` — `feat(studio): add a player-first Now Playing experience`
 **Base:** `pear-devs/pear-desktop` master at `5ef196ff` (v3.12.1)
 **Status:** First slice shipped to the fork; no PR opened yet.
 
@@ -282,7 +282,7 @@ state and lyrics/queue foundations, unless KJ explicitly asks for it.
 ## Copy-paste starter for Gemini
 
 > Continue the Pear Desktop player-first redesign on the `KJdotIO/pear-desktop`
-> fork, branch `feat/player-first-redesign` (last commit `8fe3fe49`). Read
+> fork, branch `feat/player-first-redesign` (feature commit `8fe3fe49`). Read
 > `docs/gemini-handoff.md`, `docs/studio.md`, and
 > `docs/player-ux-research.md` first. The first slice (Pear Studio modal, queue,
 > details, transport, keys, tests) is done. Start with backlog item 1 (shared
