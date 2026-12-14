@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cadence | YouTube Music desktop app for macOS</title>
+    <meta
+      name="description"
+      content="Cadence is a free, open-source macOS desktop app for YouTube Music with a full-window Now Playing view, synced lyrics, an editable queue, Atoll Dynamic Island support, and fixed Discord Rich Presence."
+    />
+    <meta name="theme-color" content="#0b0b0e" />
+    <meta
+      name="google-site-verification"
+      content="zC5zDac49XJ7IBA8_b_UI_v4IfixWsYAcGsdE1eLjAs"
+    />
+    <link rel="canonical" href="https://kjdotio.github.io/cadence/" />
+
+    <link rel="icon" type="image/png" sizes="64x64" href="./assets/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Cadence" />
+    <meta property="og:title" content="Cadence | YouTube Music desktop app for macOS" />
+    <meta
+      property="og:description"
+      content="A calm, player-first YouTube Music desktop app for macOS with synced lyrics, a persistent transport bar, two-pane settings, and Atoll Dynamic Island support."
+    />
+    <meta property="og:url" content="https://kjdotio.github.io/cadence/" />
+    <meta
+      property="og:image"
+      content="https://kjdotio.github.io/cadence/assets/og-image.png"
+    />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="Cadence macOS app showing the Now Playing view with album artwork and synced lyrics"
+    />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Cadence | YouTube Music desktop app for macOS" />
+    <meta
+      name="twitter:description"
+      content="A calm, player-first YouTube Music desktop app for macOS with synced lyrics, editable queue, Atoll Dynamic Island support, and fixed Discord Rich Presence."
+    />
+    <meta
+      name="twitter:image"
+      content="https://kjdotio.github.io/cadence/assets/og-image.png"
+    />
+
+    <link
+      rel="preload"
+      as="image"
+      type="image/webp"
+      href="./assets/now-playing-lyrics.webp"
+      fetchpriority="high"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Cadence",
+        "alternateName": "Cadence for YouTube Music",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "macOS (Apple Silicon)",
+        "softwareVersion": "3.12.1",
+        "description": "A free, open-source macOS desktop client for YouTube Music with a full-window Now Playing view, synced lyrics, editable queue, searchable plugin settings, Atoll Dynamic Island support, and Discord Rich Presence.",
+        "url": "https://kjdotio.github.io/cadence/",
+        "downloadUrl": "https://github.com/KJdotIO/cadence/releases/download/cadence-v3.12.1/Cadence-3.12.1-arm64.dmg",
+        "screenshot": [
+          "https://kjdotio.github.io/cadence/assets/now-playing-lyrics.webp",
+          "https://kjdotio.github.io/cadence/assets/now-playing-queue.webp",
+          "https://kjdotio.github.io/cadence/assets/album-shell.webp",
+          "https://kjdotio.github.io/cadence/assets/settings.webp"
+        ],
+        "license": "https://opensource.org/licenses/MIT",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "KJdotIO",
+          "url": "https://github.com/KJdotIO"
+        }
+      }
+    </script>
+
+    <style>
+      :root {
+        --bg: #0b0b0e;
+        --surface: #121216;
+        --surface-hover: #18181e;
+        --line: rgba(255, 255, 255, 0.085);
+        --line-strong: rgba(255, 255, 255, 0.14);
+        --ink: rgba(255, 255, 255, 0.94);
+        --ink-2: rgba(255, 255, 255, 0.62);
+        --ink-3: rgba(255, 255, 255, 0.42);
+        --accent: #ff3b5c;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--bg);
+        color: var(--ink);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
+          system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--ink);
+        font-size: 15px;
+        line-height: 1.6;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      button {
+        font: inherit;
+        color: inherit;
+      }
+
+      :focus-visible {
+        outline: 2px solid rgba(255, 255, 255, 0.72);
+        outline-offset: 3px;
+        border-radius: 6px;
+      }
+
+      .wrap {
+        width: 100%;
+        max-width: 1020px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      /* Top navigation */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgba(11, 11, 14, 0.86);
+        backdrop-filter: blur(18px) saturate(140%);
+        -webkit-backdrop-filter: blur(18px) saturate(140%);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .topbar-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 56px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14.5px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+
+      .brand img {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        flex-shrink: 0;
+        display: block;
+      }
+
+      .nav-links {
+        display: inline-flex;
+        align-items: center;
+        gap: 20px;
+        font-size: 13.5px;
+        color: var(--ink-2);
+      }
+
+      .nav-links a {
+        transition: color 140ms ease;
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        .nav-links a:hover {
+          color: var(--ink);
+        }
+      }
+
+      .nav-download {
+        display: inline-flex;
+        align-items: center;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.94);
+        color: #0b0b0e;
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        transition:
+          transform 140ms var(--ease-out),
+          background-color 140ms ease;
+      }
+
+      .nav-download:active {
+        transform: scale(0.97);
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        .nav-download:hover {
+          background: #ffffff;
+          color: #0b0b0e;
+        }
+      }
+
+      /* Hero */
+      .hero {
+        padding: 72px 0 40px;
+        text-align: center;
+      }
+
+      .hero-icon {
+        width: 56px;
+        height: 56px;
+        margin: 0 auto 20px;
+        border-radius: 13px;
+        display: block;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.52);
+      }
+
+      h1 {
+        margin: 0 auto 14px;
+        max-width: 18ch;
+        font-size: clamp(32px, 5vw, 48px);
+        font-weight: 600;
+        line-height: 1.08;
+        letter-spacing: -0.03em;
+        text-wrap: balance;
+      }
+
+      .hero-copy {
+        margin: 0 auto 28px;
+        max-width: 52ch;
+        font-size: 16px;
+        line-height: 1.55;
+        color: var(--ink-2);
+        text-wrap: balance;
+      }
+
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+
+      .btn-primary,
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 18px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        transition:
+          transform 150ms var(--ease-out),
+          background-color 140ms ease,
+          border-color 140ms ease;
+      }
+
+      .btn-primary {
+        background: #f5f5f7;
+        color: #0b0b0e;
+      }
+
+      .btn-secondary {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        color: var(--ink);
+      }
+
+      .btn-primary:active,
+      .btn-secondary:active {
+        transform: scale(0.97);
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        .btn-primary:hover {
+          background: #ffffff;
+        }
+        .btn-secondary:hover {
+          background: var(--surface-hover);
+          border-color: var(--line-strong);
+        }
+      }
+
+      .hero-meta {
+        margin: 14px 0 0;
+        font-size: 12.5px;
+        color: var(--ink-3);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Interactive app preview */
+      .showcase {
+        padding: 12px 0 88px;
+      }
+
+      .tabs-wrap {
+        display: flex;
+        justify-content: center;
+        margin-bottom: 18px;
+      }
+
+      .tabs {
+        position: relative;
+        display: inline-grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        padding: 4px;
+        border-radius: 11px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+      }
+
+      .tab-indicator {
+        position: absolute;
+        top: 4px;
+        left: 4px;
+        height: calc(100% - 8px);
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.095);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        transition:
+          transform 220ms var(--ease-out),
+          width 220ms var(--ease-out);
+        pointer-events: none;
+      }
+
+      .tab-btn {
+        position: relative;
+        z-index: 1;
+        height: 32px;
+        padding: 0 14px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--ink-2);
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          color 140ms ease,
+          transform 140ms var(--ease-out);
+      }
+
+      .tab-btn[aria-selected='true'] {
+        color: var(--ink);
+      }
+
+      .tab-btn:active {
+        transform: scale(0.97);
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        .tab-btn:hover {
+          color: var(--ink);
+        }
+      }
+
+      .stage {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        border-radius: 14px;
+        overflow: hidden;
+        background: #0d0d11;
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        box-shadow:
+          0 32px 84px rgba(0, 0, 0, 0.62),
+          0 1px 0 rgba(255, 255, 255, 0.06) inset;
+      }
+
+      .stage img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        opacity: 0;
+        filter: blur(2px);
+        pointer-events: none;
+        transition:
+          opacity 200ms var(--ease-out),
+          filter 200ms var(--ease-out);
+      }
+
+      .stage img.is-active {
+        opacity: 1;
+        filter: blur(0);
+      }
+
+      .stage-caption {
+        margin: 14px auto 0;
+        max-width: 60ch;
+        text-align: center;
+        font-size: 13.5px;
+        color: var(--ink-2);
+        min-height: 22px;
+      }
+
+      /* Editorial sections */
+      section.block {
+        padding: 56px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .section-grid {
+        display: grid;
+        grid-template-columns: 240px minmax(0, 1fr);
+        gap: 32px 48px;
+        align-items: start;
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.022em;
+        line-height: 1.25;
+      }
+
+      .section-lead {
+        margin: 8px 0 0;
+        font-size: 14px;
+        color: var(--ink-2);
+        max-width: 28ch;
+      }
+
+      .feature-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .feature-list li {
+        padding: 18px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .feature-list li:first-child {
+        padding-top: 0;
+        border-top: 0;
+      }
+
+      .feature-list h3 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        font-weight: 550;
+        letter-spacing: -0.012em;
+        color: var(--ink);
+      }
+
+      .feature-list p {
+        margin: 0;
+        max-width: 60ch;
+        font-size: 14.5px;
+        color: var(--ink-2);
+      }
+
+      /* Shortcuts table */
+      .shortcut-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 36px;
+        margin: 0;
+      }
+
+      .shortcut-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+
+      .shortcut-row dt {
+        color: var(--ink-2);
+      }
+
+      .shortcut-row dd {
+        margin: 0;
+      }
+
+      kbd {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        font-family:
+          ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Install */
+      .install-steps {
+        margin: 0;
+        padding-left: 18px;
+        max-width: 58ch;
+        color: var(--ink-2);
+        font-size: 14.5px;
+      }
+
+      .install-steps li {
+        margin-bottom: 10px;
+      }
+
+      .install-steps a {
+        color: var(--ink);
+        text-decoration: underline;
+        text-decoration-color: rgba(255, 255, 255, 0.28);
+        text-underline-offset: 3px;
+      }
+
+      .cmd-box {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 16px;
+        max-width: 480px;
+        padding: 10px 10px 10px 14px;
+        border-radius: 10px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+      }
+
+      .cmd-box code {
+        font-family:
+          ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 13px;
+        color: var(--ink);
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+
+      .copy-btn {
+        flex-shrink: 0;
+        height: 28px;
+        min-width: 66px;
+        padding: 0 10px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--ink);
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition:
+          transform 140ms var(--ease-out),
+          background-color 140ms ease,
+          border-color 140ms ease;
+      }
+
+      .copy-btn:active {
+        transform: scale(0.96);
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        .copy-btn:hover {
+          background: rgba(255, 255, 255, 0.11);
+          border-color: var(--line-strong);
+        }
+      }
+
+      .install-note {
+        margin: 14px 0 0;
+        max-width: 58ch;
+        font-size: 13.5px;
+        color: var(--ink-3);
+      }
+
+      /* Footer */
+      footer {
+        padding: 36px 0 56px;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--ink-3);
+      }
+
+      .footer-inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 24px;
+      }
+
+      .footer-links {
+        display: inline-flex;
+        align-items: center;
+        gap: 18px;
+      }
+
+      .footer-links a {
+        color: var(--ink-2);
+        transition: color 140ms ease;
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        .footer-links a:hover {
+          color: var(--ink);
+        }
+      }
+
+      @media (max-width: 780px) {
+        .hero {
+          padding: 48px 0 28px;
+        }
+        .showcase {
+          padding: 8px 0 60px;
+        }
+        .section-grid {
+          grid-template-columns: 1fr;
+          gap: 20px;
+        }
+        .shortcut-list {
+          grid-template-columns: 1fr;
+        }
+        .tab-btn {
+          padding: 0 10px;
+          font-size: 12.5px;
+        }
+        .nav-links a:not(.nav-download) {
+          display: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        .tab-indicator {
+          transition: none;
+        }
+        .stage img {
+          filter: none;
+          transition: opacity 150ms ease;
+        }
+        .btn-primary:active,
+        .btn-secondary:active,
+        .nav-download:active,
+        .tab-btn:active,
+        .copy-btn:active {
+          transform: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="wrap topbar-inner">
+        <a class="brand" href="./">
+          <img src="./assets/icon-256.png" alt="Cadence app icon" width="24" height="24" />
+          <span>Cadence</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#details">Details</a>
+          <a href="#install">Install</a>
+          <a href="https://github.com/KJdotIO/cadence">GitHub</a>
+          <a
+            class="nav-download"
+            href="https://github.com/KJdotIO/cadence/releases/download/cadence-v3.12.1/Cadence-3.12.1-arm64.dmg"
+          >
+            Download
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="wrap">
+          <img
+            class="hero-icon"
+            src="./assets/icon-256.png"
+            alt="Cadence macOS icon"
+            width="56"
+            height="56"
+          />
+          <h1>YouTube Music, built around the player.</h1>
+          <p class="hero-copy">
+            Cadence wraps YouTube Music in a calm macOS interface with a full-window
+            Now Playing view, synced lyrics, a persistent transport bar, and built-in
+            plugin support.
+          </p>
+          <div class="hero-actions">
+            <a
+              class="btn-primary"
+              href="https://github.com/KJdotIO/cadence/releases/download/cadence-v3.12.1/Cadence-3.12.1-arm64.dmg"
+            >
+              Download for macOS
+            </a>
+            <a class="btn-secondary" href="https://github.com/KJdotIO/cadence">
+              View source on GitHub
+            </a>
+          </div>
+          <p class="hero-meta">v3.12.1 · Apple Silicon (arm64) · Free and open source</p>
+        </div>
+      </section>
+
+      <section class="showcase" aria-label="Application preview">
+        <div class="wrap">
+          <div class="tabs-wrap">
+            <div class="tabs" role="tablist" aria-label="App views">
+              <div class="tab-indicator" aria-hidden="true"></div>
+              <button
+                class="tab-btn"
+                type="button"
+                role="tab"
+                id="tab-lyrics"
+                aria-selected="true"
+                aria-controls="panel-lyrics"
+                data-view="lyrics"
+              >
+                Synced lyrics
+              </button>
+              <button
+                class="tab-btn"
+                type="button"
+                role="tab"
+                id="tab-queue"
+                aria-selected="false"
+                aria-controls="panel-queue"
+                data-view="queue"
+              >
+                Queue
+              </button>
+              <button
+                class="tab-btn"
+                type="button"
+                role="tab"
+                id="tab-browse"
+                aria-selected="false"
+                aria-controls="panel-browse"
+                data-view="browse"
+              >
+                Browse
+              </button>
+              <button
+                class="tab-btn"
+                type="button"
+                role="tab"
+                id="tab-settings"
+                aria-selected="false"
+                aria-controls="panel-settings"
+                data-view="settings"
+              >
+                Settings
+              </button>
+            </div>
+          </div>
+
+          <div class="stage">
+            <img
+              id="panel-lyrics"
+              class="is-active"
+              src="./assets/now-playing-lyrics.webp"
+              alt="Cadence Now Playing view on macOS showing Justice - New Lands with artwork-derived background and synced lyrics from LRCLIB"
+              width="1280"
+              height="800"
+              decoding="async"
+              data-panel="lyrics"
+            />
+            <img
+              id="panel-queue"
+              src="./assets/now-playing-queue.webp"
+              alt="Cadence Now Playing queue view with drag-to-reorder tracks and right-click context actions"
+              width="1280"
+              height="800"
+              loading="lazy"
+              decoding="async"
+              data-panel="queue"
+            />
+            <img
+              id="panel-browse"
+              src="./assets/album-shell.webp"
+              alt="Cadence macOS browsing shell showing an album page, full-height sidebar, and persistent bottom transport bar"
+              width="1280"
+              height="800"
+              loading="lazy"
+              decoding="async"
+              data-panel="browse"
+            />
+            <img
+              id="panel-settings"
+              src="./assets/settings.webp"
+              alt="Cadence two-pane searchable Settings window for managing YouTube Music plugins"
+              width="1280"
+              height="800"
+              loading="lazy"
+              decoding="async"
+              data-panel="settings"
+            />
+          </div>
+
+          <p class="stage-caption" id="stage-caption" aria-live="polite">
+            Now Playing pulls its ambient backdrop from the cover art and keeps synced
+            lyrics from LRCLIB, YouTube Music, and Genius a click away.
+          </p>
+        </div>
+      </section>
+
+      <section class="block" id="details">
+        <div class="wrap section-grid">
+          <div>
+            <h2>What changes</h2>
+            <p class="section-lead">
+              Your YouTube Music account, library, and catalogue stay the same. The
+              interface around them is rebuilt for macOS.
+            </p>
+          </div>
+          <ul class="feature-list">
+            <li>
+              <h3>Full-window Now Playing</h3>
+              <p>
+                Press <kbd>⌘⇧F</kbd> or click the track in the bottom bar to open a
+                dedicated player view with hover-time scrubbing, synced lyrics that
+                pause auto-scroll when you read ahead, an editable queue with drag
+                reordering, right-click track menus, in-place video mode, and clean
+                share links stripped of playlist parameters.
+              </p>
+            </li>
+            <li>
+              <h3>Persistent 80px transport bar</h3>
+              <p>
+                Playback controls, progress, volume, queue, and lyrics stay anchored
+                across Home, Explore, Library, albums, and playlists without opening
+                YouTube Music's split player page.
+              </p>
+            </li>
+            <li>
+              <h3>A calmer browsing shell</h3>
+              <p>
+                Full-height macOS sidebar with crisp stroke icons, <kbd>⌘K</kbd>
+                search, sticky album and playlist headers, circular artist portraits,
+                and single-border menus that close when you click their trigger again.
+              </p>
+            </li>
+            <li>
+              <h3>Searchable two-pane settings</h3>
+              <p>
+                Open <kbd>⌘,</kbd> to search and toggle all 40 built-in plugins
+                without digging through nested macOS menu bar submenus.
+              </p>
+            </li>
+            <li>
+              <h3>Atoll Dynamic Island and Discord Rich Presence</h3>
+              <p>
+                The local API server runs out of the box on port 26538 and keeps the
+                upstream bundle identifier so Atoll detects playback straight away.
+                Discord Rich Presence clears cleanly when you pause instead of
+                letting the elapsed timer keep ticking.
+              </p>
+            </li>
+            <li>
+              <h3>Drop-in upgrade from Pear Desktop</h3>
+              <p>
+                Cadence reads your existing
+                <code>~/Library/Application Support/YouTube Music</code> profile, so
+                your sign-in, playlists, and plugin choices carry over on first
+                launch.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="block" id="shortcuts">
+        <div class="wrap section-grid">
+          <div>
+            <h2>Keyboard shortcuts</h2>
+            <p class="section-lead">
+              Every core view and playback action can be reached without leaving the
+              keyboard.
+            </p>
+          </div>
+          <dl class="shortcut-list">
+            <div class="shortcut-row">
+              <dt>Open or close Now Playing</dt>
+              <dd><kbd>⌘⇧F</kbd></dd>
+            </div>
+            <div class="shortcut-row">
+              <dt>Focus search</dt>
+              <dd><kbd>⌘K</kbd></dd>
+            </div>
+            <div class="shortcut-row">
+              <dt>Open Settings</dt>
+              <dd><kbd>⌘,</kbd></dd>
+            </div>
+            <div class="shortcut-row">
+              <dt>Play or pause (in Now Playing)</dt>
+              <dd><kbd>Space</kbd></dd>
+            </div>
+            <div class="shortcut-row">
+              <dt>Seek 5 seconds</dt>
+              <dd><kbd>←</kbd> <kbd>→</kbd></dd>
+            </div>
+            <div class="shortcut-row">
+              <dt>Move queue row up or down</dt>
+              <dd><kbd>⌥↑</kbd> <kbd>⌥↓</kbd></dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="block" id="install">
+        <div class="wrap section-grid">
+          <div>
+            <h2>Install on macOS</h2>
+            <p class="section-lead">
+              Built for Apple Silicon Macs running macOS 13 or later.
+            </p>
+          </div>
+          <div>
+            <ol class="install-steps">
+              <li>
+                Download
+                <a
+                  href="https://github.com/KJdotIO/cadence/releases/download/cadence-v3.12.1/Cadence-3.12.1-arm64.dmg"
+                  >Cadence-3.12.1-arm64.dmg</a
+                >
+                from GitHub Releases.
+              </li>
+              <li>Open the disk image and drag Cadence into Applications.</li>
+              <li>
+                Because this build is not Apple notarised yet, clear the macOS
+                quarantine flag once in Terminal before launching:
+              </li>
+            </ol>
+
+            <div class="cmd-box">
+              <code id="install-cmd">xattr -cr /Applications/Cadence.app</code>
+              <button class="copy-btn" type="button" id="copy-cmd">Copy</button>
+            </div>
+
+            <p class="install-note">
+              Prefer building from source? Clone
+              <a href="https://github.com/KJdotIO/cadence">KJdotIO/cadence</a> and run
+              <code>pnpm install &amp;&amp; pnpm dist:mac:arm64</code>.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap footer-inner">
+        <span>
+          Cadence is free software under the MIT licence, built on
+          <a href="https://github.com/pear-devs/pear-desktop">Pear Desktop</a>. Not
+          affiliated with Google or YouTube.
+        </span>
+        <div class="footer-links">
+          <a href="https://github.com/KJdotIO/cadence">GitHub</a>
+          <a href="https://github.com/KJdotIO/cadence/releases">Releases</a>
+          <a href="https://github.com/KJdotIO/cadence/issues">Issues</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      (() => {
+        const captions = {
+          lyrics:
+            'Now Playing pulls its ambient backdrop from the cover art and keeps synced lyrics from LRCLIB, YouTube Music, and Genius a click away.',
+          queue:
+            'See what played before and what comes next, drag tracks into order, remove items in one click, or right-click any row for YouTube Music actions.',
+          browse:
+            'Albums, playlists, artists, and Explore sit inside a full-height macOS sidebar with the 80px transport bar docked underneath.',
+          settings:
+            'Search and toggle all 40 built-in plugins inside a two-pane dialog with keyboard shortcuts listed alongside them.',
+        };
+
+        const tablist = document.querySelector('.tabs');
+        const tabs = Array.from(document.querySelectorAll('.tab-btn'));
+        const indicator = document.querySelector('.tab-indicator');
+        const panels = Array.from(document.querySelectorAll('.stage img'));
+        const caption = document.getElementById('stage-caption');
+
+        function moveIndicator(tab) {
+          if (!indicator || !tab) return;
+          indicator.style.width = `${tab.offsetWidth}px`;
+          indicator.style.transform = `translateX(${tab.offsetLeft - 4}px)`;
+        }
+
+        function activate(view) {
+          const activeTab = tabs.find((t) => t.dataset.view === view);
+          if (!activeTab) return;
+          tabs.forEach((t) => {
+            const selected = t === activeTab;
+            t.setAttribute('aria-selected', String(selected));
+            t.tabIndex = selected ? 0 : -1;
+          });
+          panels.forEach((img) => {
+            img.classList.toggle('is-active', img.dataset.panel === view);
+          });
+          if (caption && captions[view]) {
+            caption.textContent = captions[view];
+          }
+          moveIndicator(activeTab);
+        }
+
+        tabs.forEach((tab, idx) => {
+          tab.addEventListener('click', () => activate(tab.dataset.view));
+          tab.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+              e.preventDefault();
+              const next =
+                tabs[(idx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+              activate(next.dataset.view);
+              next.focus();
+            }
+          });
+        });
+
+        const initial = tabs[0];
+        if (initial) {
+          tabs.forEach((t, i) => (t.tabIndex = i === 0 ? 0 : -1));
+          requestAnimationFrame(() => moveIndicator(initial));
+          window.addEventListener('resize', () => {
+            const current = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+            moveIndicator(current);
+          });
+        }
+
+        const copyBtn = document.getElementById('copy-cmd');
+        const cmdEl = document.getElementById('install-cmd');
+        if (copyBtn && cmdEl) {
+          let timer;
+          copyBtn.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(cmdEl.textContent || '');
+              copyBtn.textContent = 'Copied';
+              clearTimeout(timer);
+              timer = setTimeout(() => {
+                copyBtn.textContent = 'Copy';
+              }, 1600);
+            } catch {
+              copyBtn.textContent = 'Select';
+            }
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>
