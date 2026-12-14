@@ -55,18 +55,19 @@ interface SearchCache {
 
 // TODO: Maybe use localStorage for the cache.
 const searchCache = new Map<VideoId, SearchCache>();
+let activeVideoId: VideoId | null = null;
+
+const isCurrentVideo = (videoId: VideoId) =>
+  getSongInfo().videoId === videoId || activeVideoId === videoId;
+
 export const fetchLyrics = (info: SongInfo) => {
+  if (!info?.videoId) return;
+  activeVideoId = info.videoId;
+
   if (searchCache.has(info.videoId)) {
     const cache = searchCache.get(info.videoId)!;
 
-    if (cache.state === 'loading') {
-      setTimeout(() => {
-        fetchLyrics(info);
-      });
-      return;
-    }
-
-    if (getSongInfo().videoId === info.videoId) {
+    if (isCurrentVideo(info.videoId)) {
       setLyricsStore('lyrics', () => {
         // weird bug with solid-js
         return JSON.parse(JSON.stringify(cache.data)) as typeof cache.data;
@@ -82,7 +83,7 @@ export const fetchLyrics = (info: SongInfo) => {
   };
 
   searchCache.set(info.videoId, cache);
-  if (getSongInfo().videoId === info.videoId) {
+  if (isCurrentVideo(info.videoId)) {
     setLyricsStore('lyrics', () => {
       // weird bug with solid-js
       return JSON.parse(JSON.stringify(cache.data)) as typeof cache.data;
@@ -107,7 +108,7 @@ export const fetchLyrics = (info: SongInfo) => {
           pCache.state = 'done';
           pCache.data = res;
 
-          if (getSongInfo().videoId === info.videoId) {
+          if (isCurrentVideo(info.videoId)) {
             setLyricsStore('lyrics', (old) => {
               return {
                 ...old,
@@ -126,7 +127,7 @@ export const fetchLyrics = (info: SongInfo) => {
 
           console.error(error);
 
-          if (getSongInfo().videoId === info.videoId) {
+          if (isCurrentVideo(info.videoId)) {
             setLyricsStore('lyrics', (old) => {
               return {
                 ...old,
@@ -145,6 +146,14 @@ export const fetchLyrics = (info: SongInfo) => {
 };
 
 export const retrySearch = (provider: ProviderName, info: SongInfo) => {
+  if (!info?.videoId) return;
+  activeVideoId = info.videoId;
+
+  const cache = searchCache.get(info.videoId);
+  if (cache) {
+    cache.data[provider] = { state: 'fetching', data: null, error: null };
+  }
+
   setLyricsStore('lyrics', (old) => {
     const pCache = {
       state: 'fetching',
@@ -161,19 +170,29 @@ export const retrySearch = (provider: ProviderName, info: SongInfo) => {
   providers[provider]
     .search(info)
     .then((res) => {
-      setLyricsStore('lyrics', (old) => {
-        return {
-          ...old,
-          [provider]: { state: 'done', data: res, error: null },
-        };
-      });
+      if (cache) {
+        cache.data[provider] = { state: 'done', data: res, error: null };
+      }
+      if (isCurrentVideo(info.videoId)) {
+        setLyricsStore('lyrics', (old) => {
+          return {
+            ...old,
+            [provider]: { state: 'done', data: res, error: null },
+          };
+        });
+      }
     })
-    .catch((error) => {
-      setLyricsStore('lyrics', (old) => {
-        return {
-          ...old,
-          [provider]: { state: 'error', data: null, error },
-        };
-      });
+    .catch((error: Error) => {
+      if (cache) {
+        cache.data[provider] = { state: 'error', data: null, error };
+      }
+      if (isCurrentVideo(info.videoId)) {
+        setLyricsStore('lyrics', (old) => {
+          return {
+            ...old,
+            [provider]: { state: 'error', data: null, error },
+          };
+        });
+      }
     });
 };

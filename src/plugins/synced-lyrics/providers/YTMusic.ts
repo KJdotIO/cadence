@@ -97,8 +97,10 @@ export class YTMusic implements LyricProvider {
 
   private millisToTime(millis: number) {
     const minutes = Math.floor(millis / 60000);
-    const seconds = Math.floor((millis - ((minutes * 60) * 1000)) / 1000);
-    const remaining = (millis - ((minutes * 60) * 1000) - (seconds * 1000)) / 10;
+    const minuteMs = minutes * 60000;
+    const seconds = Math.floor((millis - minuteMs) / 1000);
+    const secondMs = seconds * 1000;
+    const remaining = (millis - minuteMs - secondMs) / 10;
     return `${minutes.toString().padStart(2, '0')}:${seconds
       .toString()
       .padStart(2, '0')}.${remaining.toString().padStart(2, '0')}`;
@@ -123,6 +125,14 @@ export class YTMusic implements LyricProvider {
   }
 
   private fetchBrowse(browseId: string) {
+    const app = document.querySelector<MusicPlayerAppElement>('ytmusic-app');
+    if (app?.networkManager?.fetch) {
+      return app.networkManager.fetch<BrowseData, { browseId: string }>(
+        '/browse?prettyPrint=false',
+        { browseId },
+      );
+    }
+
     return fetch(this.PROXIED_ENDPOINT + 'browse?prettyPrint=false', {
       headers,
       method: 'POST',

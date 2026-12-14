@@ -40,7 +40,7 @@ export class LRCLib implements LyricProvider {
     }
 
     if (data.length === 0) {
-      if (!config()?.showLyricsEvenIfInexact) {
+      if (config()?.showLyricsEvenIfInexact === false) {
         return null;
       }
 
