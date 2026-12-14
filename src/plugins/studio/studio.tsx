@@ -192,20 +192,39 @@ function SeekScrubber(props: {
 function QueuePanel(props: {
   model: StudioView;
   isActiveTab: () => boolean;
+  shufflePulse: () => number;
   onUndoableChange: (undo: QueueUndoState) => void;
 }): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
   const [draggingIndex, setDraggingIndex] = createSignal<number | null>(null);
+  const [shuffling, setShuffling] = createSignal(false);
 
   let scrollRef: HTMLDivElement | undefined;
   let nowRowRef: HTMLLIElement | undefined;
   let listRef: HTMLOListElement | undefined;
   const rowRefs = new Map<number, HTMLLIElement>();
   let lastPositionedId = '';
+  let shuffleTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Position the continuous timeline so Now Playing sits cleanly near the top,
-  // with Up Next immediately visible below and Previous a natural scroll up.
+  createEffect(() => {
+    const pulse = props.shufflePulse();
+    if (pulse <= 0) return;
+    setShuffling(true);
+    if (shuffleTimer) clearTimeout(shuffleTimer);
+    shuffleTimer = setTimeout(() => {
+      setShuffling(false);
+      shuffleTimer = null;
+    }, 280);
+  });
+
+  onCleanup(() => {
+    if (shuffleTimer) clearTimeout(shuffleTimer);
+  });
+
+  // Position the continuous timeline so Now Playing sits cleanly near the top.
+  // Instant on first open; smooth scroll on subsequent track jumps so switching
+  // songs glides instead of snapping.
   createEffect(() => {
     const open = m.isOpen();
     const active = props.isActiveTab();
@@ -214,11 +233,19 @@ function QueuePanel(props: {
     if (!open || !active || !currentId || currentId === lastPositionedId)
       return;
 
+    const isInitialPosition = lastPositionedId === '';
     lastPositionedId = currentId;
+
     requestAnimationFrame(() => {
       if (!scrollRef || !nowRowRef) return;
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const targetTop = Math.max(0, nowRowRef.offsetTop - 8);
-      scrollRef.scrollTo({ top: targetTop, behavior: 'auto' });
+      scrollRef.scrollTo({
+        top: targetTop,
+        behavior: isInitialPosition || prefersReduced ? 'auto' : 'smooth',
+      });
     });
   });
 
@@ -503,6 +530,7 @@ function QueuePanel(props: {
           <ol
             aria-label="Up next"
             class="studio-queue-list"
+            classList={{ 'studio-queue-list--shuffling': shuffling() }}
             ref={(el) => {
               listRef = el;
             }}
@@ -606,10 +634,25 @@ function LyricsPanel(props: {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
   const [userReadingAhead, setUserReadingAhead] = createSignal(false);
+  const [showScrollbar, setShowScrollbar] = createSignal(false);
 
   let scrollRef: HTMLDivElement | undefined;
   const lineRefs = new Map<number, HTMLButtonElement>();
   let lastTrackId = '';
+  let scrollbarTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const revealScrollbarTemporarily = () => {
+    setShowScrollbar(true);
+    if (scrollbarTimer) clearTimeout(scrollbarTimer);
+    scrollbarTimer = setTimeout(() => {
+      setShowScrollbar(false);
+      scrollbarTimer = null;
+    }, 1200);
+  };
+
+  onCleanup(() => {
+    if (scrollbarTimer) clearTimeout(scrollbarTimer);
+  });
 
   const lyricsState = createMemo(() => m.lyrics());
   const syncedLyrics = createMemo(() => {
@@ -668,6 +711,7 @@ function LyricsPanel(props: {
   });
 
   const pauseAutoScroll = () => {
+    revealScrollbarTemporarily();
     if (lyricsState().kind !== 'synced') return;
     setUserReadingAhead(true);
   };
@@ -737,6 +781,7 @@ function LyricsPanel(props: {
 
       <div
         class="studio-lyrics-scroll"
+        classList={{ 'studio-lyrics-scroll--scrolling': showScrollbar() }}
         onKeyDown={handleContainerKeyDown}
         onTouchMove={pauseAutoScroll}
         onWheel={pauseAutoScroll}
@@ -927,10 +972,28 @@ function DetailsPanel(props: { track: StudioTrack }): JSX.Element {
 function PlayerColumn(props: {
   track: StudioTrack;
   model: StudioView;
+  onShuffle: () => void;
 }): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
+  const [shuffleBurst, setShuffleBurst] = createSignal(false);
+  let burstTimer: ReturnType<typeof setTimeout> | null = null;
   const release = () => releaseLine(props.track);
+
+  const handleShuffleClick = () => {
+    setShuffleBurst(true);
+    if (burstTimer) clearTimeout(burstTimer);
+    burstTimer = setTimeout(() => {
+      setShuffleBurst(false);
+      burstTimer = null;
+    }, 280);
+    props.onShuffle();
+    m.toggleShuffle();
+  };
+
+  onCleanup(() => {
+    if (burstTimer) clearTimeout(burstTimer);
+  });
 
   return (
     <section aria-label="Current track" class="studio-player">
@@ -1004,8 +1067,11 @@ function PlayerColumn(props: {
             aria-label="Shuffle"
             aria-pressed={m.shuffle()}
             class="studio-icon-button studio-toggle"
-            classList={{ 'studio-toggle--on': m.shuffle() }}
-            onClick={() => m.toggleShuffle()}
+            classList={{
+              'studio-toggle--on': m.shuffle(),
+              'studio-shuffle--burst': shuffleBurst(),
+            }}
+            onClick={handleShuffleClick}
             title={m.shuffle() ? 'Shuffle on' : 'Shuffle off'}
             type="button"
           >
@@ -1102,6 +1168,7 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
   const m = props.model;
   const [undoState, setUndoState] = createSignal<QueueUndoState | null>(null);
   const [undoBusy, setUndoBusy] = createSignal(false);
+  const [shufflePulse, setShufflePulse] = createSignal(0);
 
   let root: HTMLDivElement | undefined;
   let tabsRef: HTMLDivElement | undefined;
@@ -1329,22 +1396,20 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
       role="dialog"
       tabIndex={-1}
     >
-      <header class="studio-titlebar">
-        <div class="studio-titlebar__left">
-          <button
-            aria-label="Close Now Playing"
-            class="studio-close"
-            onClick={() => m.close()}
-            title="Close Now Playing (Esc)"
-            type="button"
-          >
-            <ChevronDownIcon size={17} />
-          </button>
-        </div>
+      <div aria-hidden="true" class="studio-dragbar" />
 
-        <div class="studio-titlebar__drag" />
+      <header class="studio-subbar">
+        <button
+          aria-label="Close Now Playing"
+          class="studio-close"
+          onClick={() => m.close()}
+          title="Close Now Playing (Esc)"
+          type="button"
+        >
+          <ChevronDownIcon size={17} />
+        </button>
 
-        <div class="studio-titlebar__right" onWheel={handleVolumeWheel}>
+        <div class="studio-volume-pill" onWheel={handleVolumeWheel}>
           <button
             aria-label={m.muted() ? 'Unmute' : 'Mute'}
             aria-pressed={m.muted()}
@@ -1382,7 +1447,11 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
                 <For each={[track().videoId]}>
                   {() => (
                     <div class="studio-track">
-                      <PlayerColumn model={m} track={track()} />
+                      <PlayerColumn
+                        model={m}
+                        onShuffle={() => setShufflePulse((n) => n + 1)}
+                        track={track()}
+                      />
                     </div>
                   )}
                 </For>
@@ -1468,6 +1537,7 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
                     isActiveTab={() => tab() === 'queue'}
                     model={m}
                     onUndoableChange={showUndoToast}
+                    shufflePulse={shufflePulse}
                   />
                 </div>
 

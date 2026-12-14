@@ -175,15 +175,18 @@ function createStudioModule(config: StudioConfig): StudioModule {
 
   const close = () => {
     if (!isOpen()) return;
+    setIsEntering(true);
     setIsOpen(false);
-    setIsEntering(false);
     document.documentElement.classList.remove(PAGE_STUDIO_OPEN_CLASS);
     player.setHighFrequency('studio-lyrics', false);
 
     if (enterTimer) {
       clearTimeout(enterTimer);
-      enterTimer = null;
     }
+    enterTimer = setTimeout(() => {
+      setIsEntering(false);
+      enterTimer = null;
+    }, 220);
 
     setImportantStyle(
       document.body,
@@ -201,7 +204,7 @@ function createStudioModule(config: StudioConfig): StudioModule {
     });
   };
 
-  const open = (animated = false, tab?: StudioTab) => {
+  const open = (animated = true, tab?: StudioTab) => {
     if (tab) setActiveTab(tab);
 
     if (isOpen()) {
@@ -226,7 +229,10 @@ function createStudioModule(config: StudioConfig): StudioModule {
 
     if (animated) {
       if (enterTimer) clearTimeout(enterTimer);
-      enterTimer = setTimeout(() => setIsEntering(false), 220);
+      enterTimer = setTimeout(() => {
+        setIsEntering(false);
+        enterTimer = null;
+      }, 220);
     }
   };
 
