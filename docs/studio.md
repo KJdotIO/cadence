@@ -34,17 +34,27 @@ restores the page's previous scroll lock.
   metadata from a previous track or auto-playlist reorder cannot bleed across
   surfaces. Also computes the contrast-checked album accent colour once for
   every surface.
+- **Searchable two-pane Cadence Settings** (`settings-modal.tsx`,
+  `settings-modal.css`, `settings-backend.ts`): press **Cmd+,** (`Ctrl+,`) or
+  use **Plugins -> Cadence -> Settings…** to search and toggle all installed
+  plugins (`All` / `Enabled` filter), edit plugin options, toggle Cadence shell
+  options, and manage desktop preferences without navigating nested OS menus.
+  Backed by main-process IPC (`cadence:settings:*`) that writes directly through
+  Pear Desktop's native `config` store for live hot-loading.
 - **Cadence main browsing shell** (`shell.css`, toggled via **Plugins -> Cadence
   -> Use Cadence app shell**): reshapes YouTube Music's browse, sidebar, toolbar,
-  and track-list surfaces into a calm Mac-native shell while keeping the native
-  account, catalogue, search, and playlists intact. Replaces the top toolbar
-  with a unified 52px macOS titlebar (84px traffic-light clearance, unobstructed
-  drag area, quiet `Cadence` wordmark, and `⌘K` Spotlight-style search), styles
-  both the 224px expanded sidebar and 72px collapsed icon rail, removes YouTube's
-  fullbleed Home background cutoff in favour of an album-derived top wash,
-  standardises 8px/6px cover corners while preserving circular artist avatars,
-  and automatically dismisses YouTube Music's legacy `ytmusic-player-page` so
-  playback stays inside the Cadence shell.
+  Explore, menus, album, history, and track-list surfaces into a calm Mac-native
+  shell while keeping the native account, catalogue, search, and playlists
+  intact. Features a unified 52px macOS toolbar (zero GPU scroll blur, 84px
+  traffic-light clearance, quiet `Cadence` wordmark, tamed `< >` navigation
+  buttons, `⌘K` Spotlight search with detached frosted suggestions), a sidebar
+  positioned cleanly below the toolbar (no top-left overlap, Mac section
+  eyebrows, active accent indicator, centred 72px icon rail), calm horizontal
+  Explore category tiles and monochrome Moods & genres (no neon left stripes),
+  rounded glass context menus and sort dropdowns, true circular artist/profile
+  portraits with no square outlines, hidden overlapping carousel scrollbars,
+  editorial Album headers, `content-visibility: auto` tracklists, and automatic
+  dismissal of YouTube Music's legacy `ytmusic-player-page`.
 - **Persistent site-wide transport bar** (`transport-bar.tsx` /
   `transport-bar.css`): an 80px full-width docked bottom bar isolated in its own
   shadow root, hiding YouTube Music's native `ytmusic-player-bar` via
@@ -113,7 +123,10 @@ src/plugins/studio/
 ├── model.ts            re-exports + lyrics resolution, queue move, formatting helpers
 ├── types.ts            plugin config and StudioView interface
 ├── studio.css          shadow-DOM styles for Now Playing
-├── shell.css           page-level Cadence main shell theme (toolbar, sidebar, browse)
+├── shell.css           page-level Cadence main shell theme (toolbar, sidebar, Explore, menus, albums)
+├── settings-backend.ts main-process IPC bridge for Settings plugin/app config
+├── settings-modal.tsx  Solid UI: searchable two-pane Cadence Settings dialog
+├── settings-modal.css  shadow-DOM styles for Settings modal
 ├── transport-bar.css   shadow-DOM styles for persistent transport bar
 ├── launcher.tsx        nav-bar / floating fallback launcher
 ├── launcher.css        shadow-DOM launcher styles
@@ -155,10 +168,9 @@ Zero console errors and zero page errors.
 
 ## Next steps
 
-1. Searchable two-pane Settings window to replace the nested native Plugins menu.
-2. Menu-bar mini player and native macOS Now Playing / media key reach.
-3. Optional layout directions (`Editorial / Liner Notes` and `Compact Native`)
-   behind a simple picker once Settings is in place.
+1. Menu-bar mini player and native macOS Now Playing / media key reach.
+2. Optional layout directions (`Editorial / Liner Notes` and `Compact Native`)
+   behind a simple picker inside Cadence Settings.
 
 The wider design rationale lives in
 [player-ux-research.md](./player-ux-research.md).

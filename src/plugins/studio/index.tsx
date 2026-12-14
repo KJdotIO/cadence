@@ -26,6 +26,13 @@ export default createPlugin({
           window.webContents.send('peard:studio-open', 'menu');
         },
       },
+      {
+        label: t('plugins.studio.menu.settings'),
+        accelerator: 'CmdOrCtrl+,',
+        click() {
+          window.webContents.send('peard:studio-settings-open');
+        },
+      },
       { type: 'separator' },
       {
         label: t('plugins.studio.menu.cadence-shell'),
@@ -52,6 +59,16 @@ export default createPlugin({
         },
       },
     ];
+  },
+  backend: {
+    async start() {
+      const { startSettingsBackend } = await import('./settings-backend');
+      startSettingsBackend();
+    },
+    async stop() {
+      const { stopSettingsBackend } = await import('./settings-backend');
+      stopSettingsBackend();
+    },
   },
   renderer: {
     async start({ getConfig }) {

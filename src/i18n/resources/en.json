@@ -841,6 +841,7 @@
         "cadence-shell": "Use Cadence app shell",
         "open": "Open Now Playing",
         "persistent-transport": "Use Cadence transport bar",
+        "settings": "Settings…",
         "show-launcher": "Show Now Playing button in the navigation bar"
       },
       "name": "Cadence"

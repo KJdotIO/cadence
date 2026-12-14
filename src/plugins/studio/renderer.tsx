@@ -9,6 +9,8 @@ import {
   trackToSearchSongInfo,
   type StudioTab,
 } from './model';
+import { mountSettingsModal, type SettingsModalView } from './settings-modal';
+import settingsModalCss from './settings-modal.css?inline';
 import shellCss from './shell.css?inline';
 import { mountStudio } from './studio';
 import studioCss from './studio.css?inline';
@@ -180,10 +182,24 @@ function createStudioModule(config: StudioConfig): StudioModule {
   transportShadow.append(transportMount);
   document.body.append(transportHost);
 
+  const settingsHost = document.createElement('div');
+  settingsHost.id = 'cadence-settings-root';
+  settingsHost.style.cssText =
+    'position:fixed;inset:0;z-index:2147483200;display:block;pointer-events:none;';
+
+  const settingsShadow = settingsHost.attachShadow({ mode: 'open' });
+  const settingsStyle = document.createElement('style');
+  settingsStyle.textContent = settingsModalCss;
+  settingsShadow.append(settingsStyle);
+  const settingsMount = document.createElement('div');
+  settingsShadow.append(settingsMount);
+  document.body.append(settingsHost);
+
   ensurePageStyle(PAGE_TRANSPORT_STYLE_ID, PAGE_TRANSPORT_CSS);
   ensurePageStyle(PAGE_SHELL_STYLE_ID, shellCss);
 
   const [isOpen, setIsOpen] = createSignal(false);
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [isEntering, setIsEntering] = createSignal(false);
   const [activeTab, setActiveTab] = createSignal<StudioTab>('queue');
   const [showLauncher, setShowLauncher] = createSignal(config.showLauncher);
@@ -236,7 +252,6 @@ function createStudioModule(config: StudioConfig): StudioModule {
     if (!isOpen()) return;
     setIsEntering(true);
     setIsOpen(false);
-    document.documentElement.classList.remove(PAGE_STUDIO_OPEN_CLASS);
     player.setHighFrequency('studio-lyrics', false);
 
     if (enterTimer) {
@@ -279,7 +294,6 @@ function createStudioModule(config: StudioConfig): StudioModule {
 
     setIsEntering(animated);
     setIsOpen(true);
-    document.documentElement.classList.add(PAGE_STUDIO_OPEN_CLASS);
     player.setHighFrequency('studio-lyrics', activeTab() === 'lyrics');
 
     if (activeTab() === 'lyrics') {
@@ -387,12 +401,21 @@ function createStudioModule(config: StudioConfig): StudioModule {
     );
     lyricsAccessor = lyricsMemo;
 
-    // Sync accent CSS variable across both shadow hosts and root shell.
+    // Sync accent CSS variable across all shadow hosts and root shell.
     createEffect(() => {
       const rgb = player.accentRgb();
       studioHost.style.setProperty('--studio-accent-rgb', rgb);
       transportHost.style.setProperty('--studio-accent-rgb', rgb);
+      settingsHost.style.setProperty('--studio-accent-rgb', rgb);
       document.documentElement.style.setProperty('--studio-accent-rgb', rgb);
+    });
+
+    // Disable macOS nav-bar drag region while either modal overlay is open.
+    createEffect(() => {
+      document.documentElement.classList.toggle(
+        PAGE_STUDIO_OPEN_CLASS,
+        isOpen() || settingsOpen(),
+      );
     });
 
     // Toggle Cadence main shell theme + native player-page auto-bypass.
@@ -508,8 +531,33 @@ function createStudioModule(config: StudioConfig): StudioModule {
       player.restoreQueueItems(videoIds, insertAtIndex),
   };
 
+  const openSettings = () => {
+    setSettingsOpen(true);
+  };
+
+  const closeSettings = () => {
+    setSettingsOpen(false);
+  };
+
+  const settingsView: SettingsModalView = {
+    isOpen: settingsOpen,
+    close: closeSettings,
+    cadenceShell,
+    persistentTransport,
+    showLauncher,
+    setCadenceOption: (key, value) => {
+      if (key === 'cadenceShell') setCadenceShell(value);
+      else if (key === 'persistentTransport') setPersistentTransport(value);
+      else if (key === 'showLauncher') setShowLauncher(value);
+      window.ipcRenderer
+        .invoke('cadence:settings:set-plugin-option', 'studio', key, value)
+        .catch(() => undefined);
+    },
+  };
+
   const disposeStudio = mountStudio(studioMount, view);
   const disposeTransport = mountTransportBar(transportMount, view);
+  const disposeSettings = mountSettingsModal(settingsMount, settingsView);
 
   const handleGlobalShortcuts = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase();
@@ -517,25 +565,42 @@ function createStudioModule(config: StudioConfig): StudioModule {
       if (isOpen()) return;
       event.preventDefault();
       event.stopPropagation();
+      closeSettings();
       open(true);
+      return;
+    }
+
+    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && key === ',') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (settingsOpen()) closeSettings();
+      else openSettings();
       return;
     }
 
     if ((event.metaKey || event.ctrlKey) && !event.shiftKey && key === 'k') {
       event.preventDefault();
       event.stopPropagation();
+      if (settingsOpen()) closeSettings();
       if (isOpen()) close();
       requestAnimationFrame(() => focusSearchBox());
     }
   };
 
   const onMenuOpen = (_event: unknown, source?: string) => {
+    closeSettings();
     open(source !== 'menu');
   };
 
+  const onMenuSettingsOpen = () => {
+    openSettings();
+  };
+
   window.addEventListener('keydown', handleGlobalShortcuts, true);
-  // oxlint-disable-next-line solid/reactivity -- IPC listener is an external event source.
+  // oxlint-disable-next-line solid/reactivity -- IPC listeners are external event sources.
   window.ipcRenderer.on('peard:studio-open', onMenuOpen);
+  // oxlint-disable-next-line solid/reactivity -- IPC listeners are external event sources.
+  window.ipcRenderer.on('peard:studio-settings-open', onMenuSettingsOpen);
 
   return {
     view,
@@ -559,12 +624,14 @@ function createStudioModule(config: StudioConfig): StudioModule {
     dispose() {
       window.removeEventListener('keydown', handleGlobalShortcuts, true);
       window.ipcRenderer.off('peard:studio-open', onMenuOpen);
+      window.ipcRenderer.off('peard:studio-settings-open', onMenuSettingsOpen);
       if (launcherRetry) {
         clearInterval(launcherRetry);
         launcherRetry = null;
       }
       playerPageObserver?.disconnect();
       playerPageObserver = null;
+      closeSettings();
       close();
       removeLauncher();
       document.documentElement.classList.remove(PAGE_TRANSPORT_CLASS);
@@ -575,8 +642,10 @@ function createStudioModule(config: StudioConfig): StudioModule {
       document.getElementById(PAGE_TRANSPORT_STYLE_ID)?.remove();
       document.getElementById(PAGE_SHELL_STYLE_ID)?.remove();
       disposeEffects?.();
+      disposeSettings();
       disposeTransport();
       disposeStudio();
+      settingsHost.remove();
       transportHost.remove();
       studioHost.remove();
       releasePlayer();
