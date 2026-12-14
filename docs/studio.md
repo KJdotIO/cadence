@@ -34,18 +34,35 @@ restores the page's previous scroll lock.
   metadata from a previous track or auto-playlist reorder cannot bleed across
   surfaces. Also computes the contrast-checked album accent colour once for
   every surface.
+- **Cadence main browsing shell** (`shell.css`, toggled via **Plugins -> Cadence
+  -> Use Cadence app shell**): reshapes YouTube Music's browse, sidebar, toolbar,
+  and track-list surfaces into a calm Mac-native shell while keeping the native
+  account, catalogue, search, and playlists intact. Replaces the top toolbar
+  with a unified 52px macOS titlebar (84px traffic-light clearance, unobstructed
+  drag area, quiet `Cadence` wordmark, and `⌘K` Spotlight-style search), styles
+  both the 224px expanded sidebar and 72px collapsed icon rail, removes YouTube's
+  fullbleed Home background cutoff in favour of an album-derived top wash,
+  standardises 8px/6px cover corners while preserving circular artist avatars,
+  and automatically dismisses YouTube Music's legacy `ytmusic-player-page` so
+  playback stays inside the Cadence shell.
 - **Persistent site-wide transport bar** (`transport-bar.tsx` /
-  `transport-bar.css`): an 80px bottom bar isolated in its own shadow root,
-  hiding YouTube Music's native `ytmusic-player-bar` via `visibility: hidden`
-  and aligning `--ytmusic-player-bar-height: 80px` so DOM observers and plugin
-  hooks keep working without duplicate controls. Includes a full-width top-edge
-  seek bar, artwork/title launcher, Like button, shuffle/prev/play-pause/next/
-  repeat, always-visible tabular elapsed/remaining times, mute + volume slider
-  (with wheel support), and direct Lyrics / Up next / Now Playing shortcuts.
-- **Full-window Now Playing dialog** (`studio.tsx` / `studio.css`): large art
-  with a restrained album-colour wash, title/artist/album/year, Like toggle,
-  full transport deck, and a three-tab right rail (**Up next**, **Lyrics**,
-  **Details**).
+  `transport-bar.css`): an 80px full-width docked bottom bar isolated in its own
+  shadow root, hiding YouTube Music's native `ytmusic-player-bar` via
+  `visibility: hidden` and aligning `--ytmusic-player-bar-height: 80px` so DOM
+  observers and plugin hooks keep working without duplicate controls. Includes a
+  120fps hover-preview top-edge seek bar, artwork/title launcher, Like button,
+  shuffle/prev/play-pause/next/repeat, always-visible tabular elapsed/remaining
+  times, mute + volume slider (with wheel support), and direct Lyrics / Queue /
+  Now Playing shortcuts.
+- **Full-window Now Playing room** (`studio.tsx` / `studio.css`): cardless
+  two-column room with a 38px Tahoe titlebar aligned to macOS `hiddenInset`
+  traffic lights (`y = 19px`), unobstructed top drag strip, 8px artwork corners
+  with a silky 520ms scale-down and subtle dim overlay on pause, inline
+  title/artist/album/year/Like/seek/transport column, and a typographic right
+  column (**Queue** with continuous Previous -> Now playing -> Up next timeline,
+  **Lyrics** with GPU-scaled active line and smart auto-scroll scrollbar, and
+  **Details**). Pre-mounted with `inert` and GPU-only transitions for ~6ms
+  open latency.
 - **Synced Lyrics tab**: reuses `synced-lyrics`'s provider pipeline and cache
   (`YouTube Music`, `LRCLIB`, `Genius`) without double-fetching. Supports
   loading skeletons sized to lyric rows, synced line highlighting centred around
@@ -67,16 +84,18 @@ restores the page's previous scroll lock.
 
 | Moment | Behaviour |
 | --- | --- |
-| Open from pointer | 300ms opacity + scale(.992 -> 1) + blur materialise |
-| Open from keyboard | Immediate; no entrance animation |
-| Track change | 240ms crossfade keyed on `videoId`; no sliding or bounce |
+| Open / close | Symmetric 220ms opacity + translateY + scale transition (pre-mounted `inert`); focus restored on close |
+| Pause / resume | 520ms artwork scale (`1 -> 0.915`) with subtle dark dim overlay on pause |
+| Track change | 240ms crossfade keyed on `videoId`; fixed release-line height prevents layout shift |
+| Queue jump | Smooth scroll keeping the active row anchored cleanly inside the Queue viewport |
+| Shuffle toggle | Crisp icon pop, active dot indicator, and subtle Up next row ripple |
 | Panel / tab switch | No animation; arrow keys + Home/End move between tabs |
 | Button press | `scale(.97)` (or `.95` on icon buttons) on active, 120ms ease-out |
 | Hover | Background/colour only; gated to fine pointers |
-| Queue drag | 1:1 direct `transform` tracking on dragged item; drop hairline on target |
-| Scrub / volume | Native range input; pointer tracks 1:1, arrow keys and wheel work |
+| Queue drag | 1:1 direct `transform` tracking with live sibling displacement |
+| Scrub / volume | Native range input with 120fps direct-DOM hover time preview; arrow keys and wheel work |
 | Undo toast / resume pill | CSS `opacity` + `transform` transition (interruptible, no keyframes) |
-| Close | Immediate, focus restored |
+| Global search | `Cmd+K` / `Ctrl+K` closes Now Playing if open and focuses the toolbar search input |
 
 ## Implementation
 
@@ -94,6 +113,7 @@ src/plugins/studio/
 ├── model.ts            re-exports + lyrics resolution, queue move, formatting helpers
 ├── types.ts            plugin config and StudioView interface
 ├── studio.css          shadow-DOM styles for Now Playing
+├── shell.css           page-level Cadence main shell theme (toolbar, sidebar, browse)
 ├── transport-bar.css   shadow-DOM styles for persistent transport bar
 ├── launcher.tsx        nav-bar / floating fallback launcher
 ├── launcher.css        shadow-DOM launcher styles
@@ -116,18 +136,22 @@ pnpm exec oxlint --type-aware src/plugins/studio src/providers/player-view-model
 pnpm exec oxfmt --check src/plugins/studio src/providers/player-view-model.ts src/providers/player-view-model-model.ts src/plugins/synced-lyrics/renderer/store.ts src/plugins/synced-lyrics/providers/LRCLib.ts src/plugins/synced-lyrics/providers/YTMusic.ts src/i18n/resources/en.json
 ```
 
-The 11 unit tests cover time/count/date/pluralisation formatting, both queue
-renderer shapes, track metadata reconciliation against stale `playerResponse`
-and auto-playlist reorders, synced/plain lyrics resolution, active line
-matching, and keyboard queue move clamping.
+The 13 unit tests cover time/count/date/pluralisation formatting, both queue
+renderer shapes, track metadata reconciliation against stale `playerResponse`,
+gapless MSE video durations, and auto-playlist reorders, Previous/Current/Up
+next queue partitioning, synced/plain lyrics resolution, active line matching,
+and keyboard queue move clamping.
 
 Live verification was run against an isolated temporary copy of the app profile
-with Electron and Playwright at 1110x804 and 600x804: persistent transport bar
-rendering and hiding of `ytmusic-player-bar`, opening Now Playing from the bar,
-keyboard queue reorder (`Option+Down`/`Option+Up`), single-item removal + Undo
-restoration, queue jump state sync, live synced lyrics across all three
-providers, click-to-seek, scroll-pause + **Back to current** resume pill,
-Details tab, and Escape close. Zero console errors and zero page errors.
+with Electron and Playwright at 1200x820 and 1110x804: Cadence main shell across
+Home (collapsed 72px rail and expanded 224px sidebar) and Library, native
+`PLAYER_PAGE_OPEN` auto-dismissal to `PLAYER_BAR_ONLY`, `Cmd+K` search focus,
+persistent transport bar rendering and hiding of `ytmusic-player-bar`, Tahoe
+38px titlebar alignment (`closeCenterY = 19px`), silky pause scale + dim
+overlay, keyboard and drag queue reorder, single-item removal + Undo
+restoration, live synced lyrics across all three providers, click-to-seek,
+scroll-pause + **Back to current** resume pill, Details tab, and Escape close.
+Zero console errors and zero page errors.
 
 ## Next steps
 

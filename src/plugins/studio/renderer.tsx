@@ -9,6 +9,7 @@ import {
   trackToSearchSongInfo,
   type StudioTab,
 } from './model';
+import shellCss from './shell.css?inline';
 import { mountStudio } from './studio';
 import studioCss from './studio.css?inline';
 import { mountTransportBar } from './transport-bar';
@@ -23,6 +24,7 @@ import {
 
 import type { StudioConfig, StudioView } from './types';
 import type { MusicPlayer } from '@/types/music-player';
+import type { QueueElement } from '@/types/queue';
 
 type StudioModule = {
   view: StudioView;
@@ -33,8 +35,10 @@ type StudioModule = {
 };
 
 const PAGE_TRANSPORT_STYLE_ID = 'cadence-transport-page-style';
+const PAGE_SHELL_STYLE_ID = 'cadence-shell-page-style';
 const PAGE_TRANSPORT_CLASS = 'cadence-transport-active';
 const PAGE_STUDIO_OPEN_CLASS = 'cadence-studio-open';
+const PAGE_SHELL_CLASS = 'cadence-shell-active';
 const PAGE_TRANSPORT_CSS = `
 html.${PAGE_TRANSPORT_CLASS} {
   --ytmusic-player-bar-height: 80px !important;
@@ -82,26 +86,76 @@ function getDeepActiveElement(): HTMLElement | null {
   return active instanceof HTMLElement ? active : null;
 }
 
-function ensurePageTransportStyle(): HTMLStyleElement {
-  let style = document.getElementById(
-    PAGE_TRANSPORT_STYLE_ID,
-  ) as HTMLStyleElement | null;
+function ensurePageStyle(id: string, css: string): HTMLStyleElement {
+  let style = document.getElementById(id) as HTMLStyleElement | null;
   if (!style) {
     style = document.createElement('style');
-    style.id = PAGE_TRANSPORT_STYLE_ID;
-    style.textContent = PAGE_TRANSPORT_CSS;
+    style.id = id;
+    style.textContent = css;
     document.head.append(style);
   }
   return style;
+}
+
+let dismissPlayerPageQueued = false;
+
+function dismissNativePlayerPage(): void {
+  if (dismissPlayerPageQueued) return;
+  const layout = document.querySelector<HTMLElement>('ytmusic-app-layout');
+  if (layout?.getAttribute('player-ui-state') !== 'PLAYER_PAGE_OPEN') return;
+
+  dismissPlayerPageQueued = true;
+  queueMicrotask(() => {
+    dismissPlayerPageQueued = false;
+    const currentLayout =
+      document.querySelector<HTMLElement>('ytmusic-app-layout');
+    if (currentLayout?.getAttribute('player-ui-state') !== 'PLAYER_PAGE_OPEN') {
+      return;
+    }
+
+    // Prefer the Polymer toggle button inside ytmusic-player-bar so YouTube
+    // Music updates both ytmusic-player-page and layout[player-ui-state].
+    const toggleBtn = document.querySelector<HTMLElement>(
+      'ytmusic-player-bar .toggle-player-page-button',
+    );
+    const innerBtn = toggleBtn?.querySelector<HTMLButtonElement>('button');
+    if (innerBtn) {
+      innerBtn.click();
+    } else if (toggleBtn) {
+      toggleBtn.click();
+    }
+
+    if (currentLayout.getAttribute('player-ui-state') === 'PLAYER_PAGE_OPEN') {
+      const queueEl = document.querySelector<QueueElement>('#queue');
+      queueEl?.queue?.store?.store?.dispatch?.({
+        type: 'SET_PLAYER_PAGE_INFO',
+        payload: { open: false },
+      });
+    }
+  });
+}
+
+function focusSearchBox(): void {
+  const searchBox = document.querySelector<HTMLElement>('ytmusic-search-box');
+  if (!searchBox) return;
+  const input = searchBox.querySelector<HTMLInputElement>('input');
+  if (input) {
+    input.focus();
+    input.select();
+    return;
+  }
+  searchBox.click();
 }
 
 function createStudioModule(config: StudioConfig): StudioModule {
   const player = getPlayerViewModel();
   const releasePlayer = player.retain();
 
+  const mac = isMacPlatform();
   const studioHost = document.createElement('div');
   studioHost.id = 'pear-studio-root';
-  studioHost.dataset.platform = isMacPlatform() ? 'mac' : 'other';
+  studioHost.dataset.platform = mac ? 'mac' : 'other';
+  document.documentElement.dataset.cadencePlatform = mac ? 'mac' : 'other';
   studioHost.style.cssText =
     'position:fixed;inset:0;z-index:2147483000;display:block;pointer-events:none;';
 
@@ -126,7 +180,8 @@ function createStudioModule(config: StudioConfig): StudioModule {
   transportShadow.append(transportMount);
   document.body.append(transportHost);
 
-  ensurePageTransportStyle();
+  ensurePageStyle(PAGE_TRANSPORT_STYLE_ID, PAGE_TRANSPORT_CSS);
+  ensurePageStyle(PAGE_SHELL_STYLE_ID, shellCss);
 
   const [isOpen, setIsOpen] = createSignal(false);
   const [isEntering, setIsEntering] = createSignal(false);
@@ -134,6 +189,9 @@ function createStudioModule(config: StudioConfig): StudioModule {
   const [showLauncher, setShowLauncher] = createSignal(config.showLauncher);
   const [persistentTransport, setPersistentTransport] = createSignal(
     config.persistentTransport ?? true,
+  );
+  const [cadenceShell, setCadenceShell] = createSignal(
+    config.cadenceShell ?? true,
   );
   const [selectedLyricsProvider, setSelectedLyricsProvider] =
     createSignal<ProviderName | null>(null);
@@ -147,6 +205,7 @@ function createStudioModule(config: StudioConfig): StudioModule {
   let launcherHost: HTMLElement | null = null;
   let disposeLauncher: (() => void) | null = null;
   let launcherRetry: ReturnType<typeof setInterval> | null = null;
+  let playerPageObserver: MutationObserver | null = null;
 
   const isTransportVisible = () =>
     persistentTransport() && Boolean(player.track()) && !isOpen();
@@ -328,11 +387,36 @@ function createStudioModule(config: StudioConfig): StudioModule {
     );
     lyricsAccessor = lyricsMemo;
 
-    // Sync accent CSS variable across both shadow hosts.
+    // Sync accent CSS variable across both shadow hosts and root shell.
     createEffect(() => {
       const rgb = player.accentRgb();
       studioHost.style.setProperty('--studio-accent-rgb', rgb);
       transportHost.style.setProperty('--studio-accent-rgb', rgb);
+      document.documentElement.style.setProperty('--studio-accent-rgb', rgb);
+    });
+
+    // Toggle Cadence main shell theme + native player-page auto-bypass.
+    createEffect(() => {
+      const enabled = cadenceShell();
+      document.documentElement.classList.toggle(PAGE_SHELL_CLASS, enabled);
+
+      playerPageObserver?.disconnect();
+      playerPageObserver = null;
+
+      if (enabled) {
+        dismissNativePlayerPage();
+        const layout =
+          document.querySelector<HTMLElement>('ytmusic-app-layout');
+        if (layout) {
+          playerPageObserver = new MutationObserver(() => {
+            dismissNativePlayerPage();
+          });
+          playerPageObserver.observe(layout, {
+            attributes: true,
+            attributeFilter: ['player-ui-state'],
+          });
+        }
+      }
     });
 
     // Reset manual lyrics provider choice on track change and fetch when on Lyrics tab.
@@ -427,16 +511,21 @@ function createStudioModule(config: StudioConfig): StudioModule {
   const disposeStudio = mountStudio(studioMount, view);
   const disposeTransport = mountTransportBar(transportMount, view);
 
-  const handleStudioShortcut = (event: KeyboardEvent) => {
-    if (isOpen()) return;
-    if (
-      (event.metaKey || event.ctrlKey) &&
-      event.shiftKey &&
-      event.key.toLowerCase() === 'f'
-    ) {
+  const handleGlobalShortcuts = (event: KeyboardEvent) => {
+    const key = event.key.toLowerCase();
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && key === 'f') {
+      if (isOpen()) return;
       event.preventDefault();
       event.stopPropagation();
-      open(false);
+      open(true);
+      return;
+    }
+
+    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && key === 'k') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (isOpen()) close();
+      requestAnimationFrame(() => focusSearchBox());
     }
   };
 
@@ -444,14 +533,17 @@ function createStudioModule(config: StudioConfig): StudioModule {
     open(source !== 'menu');
   };
 
-  window.addEventListener('keydown', handleStudioShortcut, true);
+  window.addEventListener('keydown', handleGlobalShortcuts, true);
   // oxlint-disable-next-line solid/reactivity -- IPC listener is an external event source.
   window.ipcRenderer.on('peard:studio-open', onMenuOpen);
 
   return {
     view,
     open,
-    setApi: (api) => player.setApi(api),
+    setApi: (api) => {
+      player.setApi(api);
+      if (cadenceShell()) dismissNativePlayerPage();
+    },
     updateConfig: (next) => {
       if (typeof next.showLauncher === 'boolean') {
         setShowLauncher(next.showLauncher);
@@ -459,20 +551,29 @@ function createStudioModule(config: StudioConfig): StudioModule {
       if (typeof next.persistentTransport === 'boolean') {
         setPersistentTransport(next.persistentTransport);
       }
+      if (typeof next.cadenceShell === 'boolean') {
+        setCadenceShell(next.cadenceShell);
+      }
       attachLauncher();
     },
     dispose() {
-      window.removeEventListener('keydown', handleStudioShortcut, true);
+      window.removeEventListener('keydown', handleGlobalShortcuts, true);
       window.ipcRenderer.off('peard:studio-open', onMenuOpen);
       if (launcherRetry) {
         clearInterval(launcherRetry);
         launcherRetry = null;
       }
+      playerPageObserver?.disconnect();
+      playerPageObserver = null;
       close();
       removeLauncher();
       document.documentElement.classList.remove(PAGE_TRANSPORT_CLASS);
       document.documentElement.classList.remove(PAGE_STUDIO_OPEN_CLASS);
+      document.documentElement.classList.remove(PAGE_SHELL_CLASS);
+      document.documentElement.style.removeProperty('--studio-accent-rgb');
+      delete document.documentElement.dataset.cadencePlatform;
       document.getElementById(PAGE_TRANSPORT_STYLE_ID)?.remove();
+      document.getElementById(PAGE_SHELL_STYLE_ID)?.remove();
       disposeEffects?.();
       disposeTransport();
       disposeStudio();

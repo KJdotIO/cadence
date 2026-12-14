@@ -7,6 +7,7 @@ const config: StudioConfig = {
   enabled: true,
   showLauncher: true,
   persistentTransport: true,
+  cadenceShell: true,
 };
 
 export default createPlugin({
@@ -26,6 +27,14 @@ export default createPlugin({
         },
       },
       { type: 'separator' },
+      {
+        label: t('plugins.studio.menu.cadence-shell'),
+        type: 'checkbox',
+        checked: current.cadenceShell ?? true,
+        click(item) {
+          setConfig({ cadenceShell: item.checked });
+        },
+      },
       {
         label: t('plugins.studio.menu.persistent-transport'),
         type: 'checkbox',

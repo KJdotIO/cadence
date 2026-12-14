@@ -1,0 +1,552 @@
+/* Cadence Main Shell — transforms YouTube Music's browse, sidebar, toolbar,
+   and track-list surfaces into a calm, Mac-native player shell while keeping
+   YouTube Music's account, catalogue, search, and playlists intact. */
+
+html.cadence-shell-active {
+  --cadence-bg: #0b0b0e;
+  --cadence-sidebar: #0f0f13;
+  --cadence-surface: rgba(255, 255, 255, 0.055);
+  --cadence-surface-hover: rgba(255, 255, 255, 0.095);
+  --cadence-line: rgba(255, 255, 255, 0.075);
+  --cadence-ink: rgba(255, 255, 255, 0.94);
+  --cadence-ink-2: rgba(255, 255, 255, 0.62);
+  --cadence-ink-3: rgba(255, 255, 255, 0.42);
+  --cadence-ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+  --ytmusic-brand-background-solid: #0b0b0e !important;
+  --ytmusic-color-black1: #111115 !important;
+  --ytmusic-color-black2: #0f0f13 !important;
+  --ytmusic-color-black4: #0b0b0e !important;
+  --ytmusic-color-blackpure: #0b0b0e !important;
+  --ytmusic-general-background-a: #0b0b0e !important;
+  --ytmusic-general-background-b: #0f0f13 !important;
+  --ytmusic-general-background-c: #15151a !important;
+  --ytmusic-nav-bar-height: 52px !important;
+  --ytmusic-guide-width: 224px !important;
+  --yt-spec-base-background: #0b0b0e !important;
+  --yt-spec-raised-background: #141419 !important;
+  --yt-spec-menu-background: #16161c !important;
+  --yt-spec-outline: rgba(255, 255, 255, 0.08) !important;
+  --yt-spec-10-percent-layer: rgba(255, 255, 255, 0.08) !important;
+  --yt-spec-text-primary: rgba(255, 255, 255, 0.94) !important;
+  --yt-spec-text-secondary: rgba(255, 255, 255, 0.62) !important;
+
+  background: var(--cadence-bg) !important;
+  font-family:
+    system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI',
+    sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+html.cadence-shell-active body,
+html.cadence-shell-active ytmusic-app,
+html.cadence-shell-active ytmusic-app-layout#layout,
+html.cadence-shell-active #search-page {
+  background-color: var(--cadence-bg) !important;
+  font-family:
+    system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI',
+    sans-serif !important;
+}
+
+/* Seamless album-derived ambient wash directly on #browse-page (no cutoff line) */
+html.cadence-shell-active #browse-page {
+  background-color: var(--cadence-bg) !important;
+  background-image: radial-gradient(
+    72% 460px at 32% 0%,
+    rgb(var(--studio-accent-rgb, 255 59 92) / 0.1),
+    transparent 100%
+  ) !important;
+  background-repeat: no-repeat !important;
+  padding-bottom: 104px !important;
+}
+
+/* Override YouTube Music's Roboto font variables globally */
+html.cadence-shell-active ytmusic-app,
+html.cadence-shell-active ytmusic-app-layout {
+  --ytmusic-font-family:
+    system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif !important;
+  --yt-sans-font-family:
+    system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif !important;
+  --yt-spec-font-family-sans:
+    system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif !important;
+}
+
+html.cadence-shell-active yt-formatted-string,
+html.cadence-shell-active h1,
+html.cadence-shell-active h2,
+html.cadence-shell-active h3,
+html.cadence-shell-active input,
+html.cadence-shell-active button {
+  font-family:
+    system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI',
+    sans-serif !important;
+}
+
+/* Remove YouTube Music's muddy fullbleed Home background image and gradient
+   overlay WITHOUT touching opacity on .background-gradient (which wraps page content). */
+html.cadence-shell-active
+  ytmusic-browse-response
+  > .background-gradient.ytmusic-browse-response {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+html.cadence-shell-active
+  ytmusic-browse-response#browse-page
+  > #background.immersive-background {
+  display: none !important;
+}
+
+/* Unified 52px Mac-native toolbar — unobstructed drag region, clears traffic lights */
+html.cadence-shell-active ytmusic-app-layout#layout,
+html.cadence-shell-active[data-cadence-platform='mac']
+  ytmusic-app-layout#layout {
+  --ytmusic-nav-bar-offset: 0px !important;
+  --ytmusic-nav-bar-height: 52px !important;
+}
+
+html.cadence-shell-active #nav-bar-background {
+  height: var(--ytmusic-nav-bar-height) !important;
+  background: rgba(11, 11, 14, 0.86) !important;
+  backdrop-filter: blur(22px) saturate(140%) !important;
+  border-bottom: 1px solid var(--cadence-line) !important;
+}
+
+html.cadence-shell-active #nav-bar-divider {
+  display: none !important;
+}
+
+html.cadence-shell-active ytmusic-nav-bar {
+  height: var(--ytmusic-nav-bar-height) !important;
+  padding-top: 0 !important;
+  align-items: center !important;
+}
+
+html.cadence-shell-active ytmusic-nav-bar .left-content {
+  width: auto !important;
+  min-width: max-content !important;
+  padding-left: 14px !important;
+  gap: 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+html.cadence-shell-active[data-cadence-platform='mac']
+  ytmusic-nav-bar
+  .left-content {
+  padding-left: 84px !important;
+}
+
+/* Quiet Cadence wordmark on the native Home logo (replaces loud red YT logo) */
+html.cadence-shell-active ytmusic-nav-bar ytmusic-logo {
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 28px !important;
+  padding: 0 4px !important;
+  cursor: pointer;
+}
+
+html.cadence-shell-active ytmusic-nav-bar ytmusic-logo img,
+html.cadence-shell-active ytmusic-nav-bar ytmusic-logo picture,
+html.cadence-shell-active ytmusic-nav-bar ytmusic-logo svg {
+  display: none !important;
+}
+
+html.cadence-shell-active ytmusic-nav-bar ytmusic-logo::after {
+  content: 'Cadence';
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: rgba(255, 255, 255, 0.9);
+  transition: color 140ms ease;
+}
+
+html.cadence-shell-active ytmusic-nav-bar ytmusic-logo:hover::after {
+  color: #fff;
+}
+
+/* Sleek Spotlight-style search bar */
+html.cadence-shell-active ytmusic-search-box {
+  --ytmusic-search-box-height: 34px !important;
+  max-width: 420px !important;
+}
+
+html.cadence-shell-active ytmusic-search-box .search-box.ytmusic-search-box {
+  position: relative;
+  height: 34px !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 9px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+html.cadence-shell-active[data-cadence-platform='mac']
+  ytmusic-search-box:not([opened]):not([has-query])
+  .search-box.ytmusic-search-box::after {
+  content: '⌘K';
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--cadence-ink-3);
+  pointer-events: none;
+}
+
+html.cadence-shell-active
+  ytmusic-search-box[opened]
+  .search-box.ytmusic-search-box,
+html.cadence-shell-active
+  ytmusic-search-box
+  .search-box.ytmusic-search-box:focus-within {
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  background: rgba(24, 24, 30, 0.96) !important;
+}
+
+html.cadence-shell-active ytmusic-search-box input.ytmusic-search-box {
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  color: var(--cadence-ink) !important;
+}
+
+html.cadence-shell-active
+  ytmusic-search-box
+  input.ytmusic-search-box::placeholder {
+  color: var(--cadence-ink-3) !important;
+}
+
+html.cadence-shell-active ytmusic-search-suggestions-section {
+  background: rgba(20, 20, 25, 0.98) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-top: 0 !important;
+  border-radius: 0 0 12px 12px !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.52) !important;
+}
+
+/* Calm Mac-native Sidebar — expanded (#guide) and collapsed (#mini-guide) */
+html.cadence-shell-active #guide-wrapper,
+html.cadence-shell-active #mini-guide,
+html.cadence-shell-active #mini-guide-background {
+  background: var(--cadence-sidebar) !important;
+  border-right: 1px solid var(--cadence-line) !important;
+}
+
+html.cadence-shell-active #guide-wrapper {
+  padding-top: 8px !important;
+}
+
+/* Remove duplicate "X Music" drawer header inside expanded sidebar (nav bar
+   already keeps the sidebar toggle and Cadence wordmark visible at the top) */
+html.cadence-shell-active #guide-wrapper .guide-nav.ytmusic-guide-renderer {
+  display: none !important;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-renderer:not([is-collapsed])
+  ytmusic-guide-section-renderer
+  #items {
+  padding: 0 10px !important;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-renderer:not([is-collapsed])
+  ytmusic-guide-entry-renderer {
+  margin-bottom: 2px !important;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-renderer:not([is-collapsed])
+  tp-yt-paper-item.ytmusic-guide-entry-renderer {
+  min-height: 36px !important;
+  height: auto !important;
+  padding: 7px 10px !important;
+  border-radius: 8px !important;
+  color: var(--cadence-ink-2) !important;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-renderer:not([is-collapsed])
+  .title.ytmusic-guide-entry-renderer {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.005em !important;
+  line-height: 1.3 !important;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-renderer:not([is-collapsed])
+  .subtitle.ytmusic-guide-entry-renderer {
+  font-size: 11px !important;
+  line-height: 1.3 !important;
+  color: var(--cadence-ink-3) !important;
+}
+
+/* Collapsed 72px icon rail (#mini-guide) — centered icons, zero label clipping */
+html.cadence-shell-active
+  ytmusic-guide-renderer[is-collapsed]
+  ytmusic-guide-section-renderer
+  #items {
+  padding: 8px 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-renderer[is-collapsed]
+  ytmusic-guide-entry-renderer {
+  width: 100% !important;
+  display: block !important;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-renderer[is-collapsed]
+  tp-yt-paper-item.ytmusic-guide-entry-renderer {
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  width: 56px !important;
+  max-width: 100% !important;
+  min-height: 54px !important;
+  height: auto !important;
+  margin: 0 auto 4px !important;
+  padding: 8px 4px !important;
+  border-radius: 9px !important;
+  color: var(--cadence-ink-2) !important;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-renderer[is-collapsed]
+  .guide-icon.ytmusic-guide-entry-renderer {
+  margin: 0 !important;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-renderer[is-collapsed]
+  .title.ytmusic-guide-entry-renderer {
+  margin: 0 !important;
+  font-size: 10.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.15 !important;
+  text-align: center !important;
+  letter-spacing: 0 !important;
+}
+
+/* Shared sidebar hover & active states */
+html.cadence-shell-active tp-yt-paper-item.ytmusic-guide-entry-renderer:hover {
+  background: rgba(255, 255, 255, 0.065) !important;
+  color: var(--cadence-ink) !important;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-entry-renderer[active]
+  tp-yt-paper-item.ytmusic-guide-entry-renderer {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #fff !important;
+}
+
+html.cadence-shell-active #divider.ytmusic-guide-section-renderer {
+  margin: 10px 14px !important;
+  border-top-color: var(--cadence-line) !important;
+}
+
+/* Refine "New playlist" button */
+html.cadence-shell-active
+  ytmusic-guide-section-renderer
+  #buttons
+  yt-button-renderer
+  button,
+html.cadence-shell-active
+  ytmusic-guide-section-renderer
+  .yt-spec-button-shape-next {
+  height: 32px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: var(--cadence-ink) !important;
+}
+
+html.cadence-shell-active
+  ytmusic-guide-section-renderer
+  .yt-spec-button-shape-next:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Filter chips (Podcasts, Relax, Workout, etc.) */
+html.cadence-shell-active
+  ytmusic-chip-cloud-chip-renderer
+  a.ytmusic-chip-cloud-chip-renderer {
+  height: 30px !important;
+  padding: 0 12px !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: rgba(255, 255, 255, 0.78) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+html.cadence-shell-active
+  ytmusic-chip-cloud-chip-renderer
+  a.ytmusic-chip-cloud-chip-renderer:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #fff !important;
+}
+
+html.cadence-shell-active
+  ytmusic-chip-cloud-chip-renderer[is-selected]
+  a.ytmusic-chip-cloud-chip-renderer {
+  background: #f5f5f7 !important;
+  border-color: #f5f5f7 !important;
+  color: #0b0b0e !important;
+}
+
+/* Section titles & editorial hierarchy */
+html.cadence-shell-active
+  ytmusic-carousel-shelf-basic-header-renderer
+  .title.ytmusic-carousel-shelf-basic-header-renderer,
+html.cadence-shell-active ytmusic-shelf-renderer .title.ytmusic-shelf-renderer,
+html.cadence-shell-active
+  ytmusic-responsive-header-renderer
+  .title.ytmusic-responsive-header-renderer {
+  font-weight: 600 !important;
+  letter-spacing: -0.022em !important;
+  color: var(--cadence-ink) !important;
+}
+
+html.cadence-shell-active
+  ytmusic-carousel-shelf-basic-header-renderer
+  .strapline.ytmusic-carousel-shelf-basic-header-renderer {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.06em !important;
+  color: var(--cadence-ink-3) !important;
+}
+
+/* Album & Playlist grid covers — crisp 8px corners matching Cadence Now Playing */
+html.cadence-shell-active
+  ytmusic-two-row-item-renderer
+  .image-wrapper.ytmusic-two-row-item-renderer,
+html.cadence-shell-active
+  ytmusic-two-row-item-renderer
+  ytmusic-thumbnail-renderer:not(
+    [thumbnail-crop='MUSIC_THUMBNAIL_CROP_CIRCLE']
+  ) {
+  border-radius: 8px !important;
+  overflow: hidden !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  transition: transform 180ms var(--cadence-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html.cadence-shell-active
+    ytmusic-two-row-item-renderer:hover
+    .image-wrapper.ytmusic-two-row-item-renderer {
+    transform: translateY(-2px);
+  }
+}
+
+html.cadence-shell-active
+  ytmusic-two-row-item-renderer
+  .title.ytmusic-two-row-item-renderer {
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.008em !important;
+  line-height: 1.32 !important;
+  color: var(--cadence-ink) !important;
+}
+
+html.cadence-shell-active
+  ytmusic-two-row-item-renderer
+  .subtitle.ytmusic-two-row-item-renderer {
+  font-size: 12px !important;
+  color: var(--cadence-ink-2) !important;
+}
+
+/* Track list rows — clean 52px Mac density, 6px thumbnails, tabular durations */
+html.cadence-shell-active ytmusic-responsive-list-item-renderer {
+  min-height: 52px !important;
+  padding: 5px 10px !important;
+  border-radius: 8px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045) !important;
+  transition: background-color 120ms ease;
+}
+
+html.cadence-shell-active ytmusic-responsive-list-item-renderer:hover {
+  background: rgba(255, 255, 255, 0.055) !important;
+}
+
+html.cadence-shell-active
+  ytmusic-responsive-list-item-renderer
+  ytmusic-thumbnail-renderer:not(
+    [thumbnail-crop='MUSIC_THUMBNAIL_CROP_CIRCLE']
+  ) {
+  border-radius: 6px !important;
+  overflow: hidden !important;
+}
+
+html.cadence-shell-active
+  ytmusic-responsive-list-item-renderer
+  .title.ytmusic-responsive-list-item-renderer {
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  color: var(--cadence-ink) !important;
+}
+
+html.cadence-shell-active
+  ytmusic-responsive-list-item-renderer
+  .fixed-column.ytmusic-responsive-list-item-renderer {
+  font-variant-numeric: tabular-nums !important;
+  font-size: 12px !important;
+  color: var(--cadence-ink-3) !important;
+}
+
+/* Quiet scrollbars everywhere in the browse shell */
+html.cadence-shell-active ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+html.cadence-shell-active ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html.cadence-shell-active ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  background-clip: padding-box;
+}
+
+html.cadence-shell-active ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+  background-clip: padding-box;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html.cadence-shell-active #nav-bar-background {
+    background: #0f0f13 !important;
+    backdrop-filter: none !important;
+  }
+}

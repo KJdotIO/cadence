@@ -838,6 +838,7 @@
     "studio": {
       "description": "A calm, player-first Mac experience with a persistent transport bar, full-window Now Playing, synced lyrics, and an editable queue.",
       "menu": {
+        "cadence-shell": "Use Cadence app shell",
         "open": "Open Now Playing",
         "persistent-transport": "Use Cadence transport bar",
         "show-launcher": "Show Now Playing button in the navigation bar"

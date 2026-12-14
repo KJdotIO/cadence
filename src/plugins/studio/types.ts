@@ -12,6 +12,7 @@ export interface StudioConfig {
   enabled: boolean;
   showLauncher: boolean;
   persistentTransport: boolean;
+  cadenceShell: boolean;
 }
 
 export interface StudioView {
