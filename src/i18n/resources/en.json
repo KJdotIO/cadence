@@ -835,6 +835,14 @@
       "description": "Automatically Skips non-music parts like intro/outro or parts of music videos where the song isn't playing",
       "name": "SponsorBlock"
     },
+    "studio": {
+      "description": "A calm, full-window Now Playing view with large artwork, queue, details, and a proper transport deck.",
+      "menu": {
+        "open": "Open Now Playing",
+        "show-launcher": "Show Now Playing button in the navigation bar"
+      },
+      "name": "Pear Studio"
+    },
     "synced-lyrics": {
       "description": "Provides synced lyrics to songs, using providers like LRClib.",
       "errors": {
