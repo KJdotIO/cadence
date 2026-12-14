@@ -105,34 +105,38 @@ button:disabled {
   outline-offset: 2px;
 }
 
-/* Pure top macOS drag strip for moving or double-click zooming the window */
-.studio-dragbar {
-  height: 36px;
-  flex: 0 0 auto;
-  -webkit-app-region: drag;
-}
-
-/* Sub-header directly below the traffic lights */
-.studio-subbar {
+/* Native macOS Tahoe titlebar: 38px height puts controls on exact y=19px
+   centerline with macOS hiddenInset traffic lights (12px tall, centered at 19px). */
+.studio-titlebar {
   display: flex;
-  height: 32px;
+  height: 38px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  padding: 0 clamp(28px, 4.5vw, 56px);
-  -webkit-app-region: no-drag;
+  padding: 0 18px;
+  -webkit-app-region: drag;
+}
+
+:host([data-platform='mac']) .studio-titlebar {
+  padding-left: 82px;
+}
+
+.studio-titlebar__drag {
+  flex: 1 1 auto;
+  height: 100%;
+  -webkit-app-region: drag;
 }
 
 .studio-close {
   display: inline-grid;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 26px;
   place-items: center;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 999px;
-  color: rgba(255, 255, 255, 0.78);
-  background: rgba(255, 255, 255, 0.065);
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.075);
   transition:
     color 140ms ease,
     background-color 140ms ease,
@@ -142,7 +146,7 @@ button:disabled {
 @media (hover: hover) and (pointer: fine) {
   .studio-close:hover {
     color: #fff;
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.15);
   }
 }
 
@@ -152,13 +156,13 @@ button:disabled {
 
 .studio-volume-pill {
   display: inline-flex;
-  height: 30px;
+  height: 26px;
   align-items: center;
   gap: 7px;
-  padding: 0 11px 0 7px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0 10px 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.055);
+  background: rgba(255, 255, 255, 0.065);
   -webkit-app-region: no-drag;
 }
 
@@ -275,12 +279,13 @@ button:disabled {
   position: relative;
   width: 100%;
   isolation: isolate;
-  transform: scale(1);
-  transition: transform 300ms var(--studio-ease);
+  transform: scale(1) translate3d(0, 0, 0);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
 .studio-cover-wrap--paused {
-  transform: scale(0.955);
+  transform: scale(0.915) translate3d(0, 0, 0);
 }
 
 /* Soft zero-blur radial aura behind cover (GPU-free compared to filter: blur) */
@@ -295,26 +300,55 @@ button:disabled {
     transparent 72%
   );
   content: '';
-  opacity: 0.9;
+  opacity: 0.92;
   pointer-events: none;
-  transition: opacity 300ms ease;
+  transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .studio-cover-wrap--paused::before {
-  opacity: 0.48;
+  opacity: 0.38;
+}
+
+.studio-cover-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 30px 68px rgba(0, 0, 0, 0.58),
+    0 6px 18px rgba(0, 0, 0, 0.34);
+  transition: box-shadow 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.studio-cover-wrap--paused .studio-cover-frame {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 16px 36px rgba(0, 0, 0, 0.44),
+    0 4px 12px rgba(0, 0, 0, 0.28);
+}
+
+.studio-cover-frame::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgba(0, 0, 0, 0.22);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.studio-cover-wrap--paused .studio-cover-frame::after {
+  opacity: 1;
 }
 
 .studio-cover {
   display: block;
   width: 100%;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: 8px;
+  height: 100%;
   object-fit: cover;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
-    0 28px 64px rgba(0, 0, 0, 0.56),
-    0 6px 18px rgba(0, 0, 0, 0.34);
   -webkit-user-drag: none;
 }
 
@@ -1589,9 +1623,13 @@ button:disabled {
 }
 
 @media (max-width: 620px) {
-  .studio-subbar {
-    padding-right: 16px;
-    padding-left: 16px;
+  .studio-titlebar {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  :host([data-platform='mac']) .studio-titlebar {
+    padding-left: 78px;
   }
 
   .studio-range--volume {

@@ -1002,22 +1002,24 @@ function PlayerColumn(props: {
           class="studio-cover-wrap"
           classList={{ 'studio-cover-wrap--paused': !m.isPlaying() }}
         >
-          <Show
-            fallback={
-              <div class="studio-cover studio-cover--empty">
-                <MusicIcon size={52} />
-              </div>
-            }
-            when={props.track.artwork}
-          >
-            <img
-              alt=""
-              class="studio-cover"
-              decoding="async"
-              draggable={false}
-              src={props.track.artwork ?? ''}
-            />
-          </Show>
+          <div class="studio-cover-frame">
+            <Show
+              fallback={
+                <div class="studio-cover studio-cover--empty">
+                  <MusicIcon size={52} />
+                </div>
+              }
+              when={props.track.artwork}
+            >
+              <img
+                alt=""
+                class="studio-cover"
+                decoding="async"
+                draggable={false}
+                src={props.track.artwork ?? ''}
+              />
+            </Show>
+          </div>
         </div>
 
         <div class="studio-meta">
@@ -1396,9 +1398,7 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
       role="dialog"
       tabIndex={-1}
     >
-      <div aria-hidden="true" class="studio-dragbar" />
-
-      <header class="studio-subbar">
+      <header class="studio-titlebar">
         <button
           aria-label="Close Now Playing"
           class="studio-close"
@@ -1406,8 +1406,10 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
           title="Close Now Playing (Esc)"
           type="button"
         >
-          <ChevronDownIcon size={17} />
+          <ChevronDownIcon size={16} />
         </button>
+
+        <div aria-hidden="true" class="studio-titlebar__drag" />
 
         <div class="studio-volume-pill" onWheel={handleVolumeWheel}>
           <button
