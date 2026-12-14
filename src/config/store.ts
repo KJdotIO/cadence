@@ -8,6 +8,21 @@ import type { SyncedLyricsPluginConfig } from '@/plugins/synced-lyrics/types';
 
 // HACK: electron-store is ESM, but rolldown has a bug that prevents it from being imported properly in CommonJS context, so we have to use require here
 /* oxlint-disable typescript/no-require-imports */
+// Keep the existing YouTube Music userData directory (sign-in, cookies, plugins,
+// and Atoll API Server token) when packaged as Cadence.app, unless an explicit
+// --user-data-dir override was passed on the command line.
+if (
+  process.type === 'browser' &&
+  !process.argv.some((arg) => arg.startsWith('--user-data-dir'))
+) {
+  const { app } = require('electron') as typeof import('electron');
+  const nodePath = require('node:path') as typeof import('node:path');
+  app.setPath(
+    'userData',
+    nodePath.join(app.getPath('appData'), 'YouTube Music'),
+  );
+}
+
 const Store = (
   require('electron-store') as {
     default: typeof import('electron-store').default;
@@ -30,7 +45,9 @@ const migrations = {
     }
   },
   '>=3.12.0'(store: IStore) {
-    const blockerConfig = store.get('plugins.adblocker') as TrackerBlockerConfig;
+    const blockerConfig = store.get(
+      'plugins.adblocker',
+    ) as TrackerBlockerConfig;
     if (blockerConfig) {
       if (!Object.values(blockers).includes(blockerConfig.blocker)) {
         blockerConfig.blocker = blockers.InPlayer;

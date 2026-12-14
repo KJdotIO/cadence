@@ -58,11 +58,14 @@ export const buildDiscordButtons = (
     config[
       'playOn\u0059\u006f\u0075\u0054\u0075\u0062\u0065\u004d\u0075\u0073\u0069\u0063'
     ] &&
-    songInfo.url
+    (songInfo.videoId || songInfo.url)
   ) {
+    const cleanUrl = songInfo.videoId
+      ? `https://music.youtube.com/watch?v=${songInfo.videoId}`
+      : songInfo.url!;
     buttons.push({
       label: `Play on ${APPLICATION_NAME}`,
-      url: songInfo.url,
+      url: cleanUrl,
     });
   }
   if (!config.hideGitHubButton) {

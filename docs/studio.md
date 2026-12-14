@@ -9,6 +9,20 @@ It ships as a built-in plugin under `src/plugins/studio/`, enabled by default
 on this branch. Toggle it or its persistent transport bar from
 **Plugins -> Cadence**.
 
+- **Discord Rich Presence pause fix** (`src/plugins/discord/`): clears Discord
+  activity immediately on pause (`clearOnPause: true`, matching Spotify) so
+  Discord never displays a ticking elapsed clock while paused, restores the live
+  progress bar immediately on resume, and strips tracking/playlist parameters
+  from the "Play on YouTube Music" button URL.
+- **Atoll Dynamic Island & macOS packaging** (`electron-builder.yml`,
+  `src/config/store.ts`, `src/plugins/api-server/config.ts`,
+  `assets/generated/icons/mac/icon.icns`): packages as `Cadence.app` with a
+  native macOS squircle icon while keeping `CFBundleIdentifier` set to
+  `com.github.th-ch.youtube-music`, `userData` pinned to `YouTube Music`, and
+  the local `api-server` enabled on `127.0.0.1:26538` so Atoll connects out of
+  the box and existing sign-in state stays intact. Build an arm64 DMG with
+  `pnpm dist:mac:arm64`.
+
 ## Opening Cadence
 
 - Click the artwork, title, Lyrics, Up next, or expand button in the persistent

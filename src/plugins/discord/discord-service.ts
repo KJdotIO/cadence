@@ -33,6 +33,10 @@ export class DiscordService {
    */
   autoReconnect = true;
   /**
+   * Tracks whether Discord currently has a live activity set by this service.
+   */
+  activityActive = false;
+  /**
    * Cached song information from the last activity update.
    */
   lastSongInfo?: SongInfo;
@@ -136,10 +140,12 @@ export class DiscordService {
       songInfo.songDuration > 0 &&
       typeof songInfo.elapsedSeconds === 'number'
     ) {
-      const songStartTime = Date.now() - (songInfo.elapsedSeconds * 1000);
+      const elapsedMs = songInfo.elapsedSeconds * 1000;
+      const durationMs = songInfo.songDuration * 1000;
+      const songStartTime = Date.now() - elapsedMs;
       activityInfo.startTimestamp = Math.floor(songStartTime / 1000);
       activityInfo.endTimestamp = Math.floor(
-        (songStartTime + (songInfo.songDuration * 1000)) / 1000,
+        (songStartTime + durationMs) / 1000,
       );
     }
 
@@ -174,6 +180,7 @@ export class DiscordService {
    */
   private resetInfo() {
     this.ready = false;
+    this.activityActive = false;
     this.lastSongInfo = undefined;
     this.lastProgressUpdate = 0;
     this.timerManager.clearAll();
@@ -306,6 +313,17 @@ export class DiscordService {
       return;
     }
 
+    // Discord displays a ticking `created_at` elapsed clock whenever an
+    // ActivityType.Listening card has no timestamps. Clear presence on pause
+    // (matching Spotify) so paused tracks never tick upward.
+    if (songInfo.isPaused && this.config.clearOnPause !== false) {
+      this.timerManager.clear(TimerKey.UpdateTimeout);
+      if (this.activityActive || this.lastSongInfo !== undefined) {
+        this.clearActivity();
+      }
+      return;
+    }
+
     const now = Date.now();
     const elapsedSeconds = songInfo.elapsedSeconds ?? 0;
 
@@ -324,6 +342,9 @@ export class DiscordService {
       const activityInfo = this.buildActivityInfo(songInfo, this.config);
       this.rpc.user
         ?.setActivity(activityInfo)
+        .then(() => {
+          this.activityActive = true;
+        })
         .catch((err) =>
           console.error(LoggerPrefix, 'Failed to set activity:', err),
         );
@@ -340,6 +361,9 @@ export class DiscordService {
       const activityInfo = this.buildActivityInfo(songInfo, this.config);
       this.rpc.user
         ?.setActivity(activityInfo)
+        .then(() => {
+          this.activityActive = true;
+        })
         .catch((err) =>
           console.error(LoggerPrefix, 'Failed to set throttled activity:', err),
         );
@@ -363,7 +387,12 @@ export class DiscordService {
               songInfoSnapshot,
               this.config,
             );
-            this.rpc.user?.setActivity(activityInfo);
+            this.rpc.user
+              ?.setActivity(activityInfo)
+              .then(() => {
+                this.activityActive = true;
+              })
+              .catch(() => undefined);
             this.lastProgressUpdate = Date.now();
             this.lastSongInfo.elapsedSeconds =
               songInfoSnapshot.elapsedSeconds ?? 0;
@@ -383,6 +412,7 @@ export class DiscordService {
     if (this.rpc.isConnected && this.ready) {
       this.rpc.user?.clearActivity();
     }
+    this.activityActive = false;
     this.lastProgressUpdate = 0;
     this.lastSongInfo = undefined;
     this.timerManager.clear(TimerKey.ClearActivity);
