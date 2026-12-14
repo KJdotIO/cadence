@@ -1,311 +1,81 @@
 <div align="center">
 
-# :pear: Pear Desktop
+<img src="assets/icon.png" alt="Cadence" width="112" height="112" />
 
-[![GitHub release](https://img.shields.io/github/release/pear-devs/pear-desktop.svg?style=for-the-badge)](https://github.com/pear-devs/pear-desktop/releases/)
-[![GitHub license](https://img.shields.io/github/license/pear-devs/pear-desktop.svg?style=for-the-badge)](https://github.com/pear-devs/pear-desktop/blob/master/license)
-[![eslint code style](https://img.shields.io/badge/code_style-eslint-5ed9c7.svg?style=for-the-badge)](https://github.com/pear-devs/pear-desktop/blob/master/eslint.config.mjs)
-[![Build status](https://img.shields.io/github/actions/workflow/status/pear-devs/pear-desktop/build.yml?branch=master&style=for-the-badge)](https://GitHub.com/pear-devs/pear-desktop/releases/)
-[![GitHub All Releases](https://img.shields.io/github/downloads/pear-devs/pear-desktop/total?style=for-the-badge)](https://GitHub.com/pear-devs/pear-desktop/releases/)
-<!--[![AUR](https://img.shields.io/aur/version/pear-desktop-bin?color=blueviolet&style=for-the-badge)](https://aur.archlinux.org/packages/pear-desktop-bin)-->
-[![Known Vulnerabilities](https://snyk.io/test/github/pear-devs/pear-desktop/badge.svg)](https://snyk.io/test/github/pear-devs/pear-desktop)
+# Cadence
+
+A calm, player-first macOS desktop app for YouTube Music.
+
+[![Latest Release](https://img.shields.io/github/v/release/KJdotIO/cadence?include_prereleases&style=for-the-badge&color=ff375f)](https://github.com/KJdotIO/cadence/releases/latest)
+[![License](https://img.shields.io/github/license/KJdotIO/cadence?style=for-the-badge)](https://github.com/KJdotIO/cadence/blob/master/license)
 
 </div>
 
-<!--![Screenshot](web/screenshot.png "Screenshot")-->
+Cadence keeps YouTube Music as the catalogue, account, and playback engine while rebuilding the listening experience around it into a fast, quiet Mac app. It is a fork of [pear-devs/pear-desktop](https://github.com/pear-devs/pear-desktop) and preserves the existing plugin ecosystem and `YouTube Music` user profile so sign-in state, playlists, and integrations carry straight over.
 
-- Native look & feel extension
+## What makes Cadence different
 
-> [!IMPORTANT]
-> ⚠️ Disclaimer
->
-> **No Affiliation**
->
-> This project, and its contributors, are not affiliated with, authorized by, endorsed by, or in any way officially connected with Google LLC, YouTube, or any of their subsidiaries or affiliates. **This is an independent, non-profit, and unofficial extension developed by a team of volunteers with the goal of providing a desktop experience.**
->
-> **Trademarks**
->
-> The names "Google" and "YouTube Music", as well as related names, marks, emblems, and images, are registered trademarks of their respective owners. Any use of these trademarks is for identification and reference purposes only and does not imply any association with the trademark holder. We have no intention of infringing upon these trademarks or causing harm to the trademark holders.
->
-> **Limitation of Liability**
->
-> This application (extension) is provided "AS IS", and you use it at your own risk. In no event shall the developers or contributors be liable for any claim, damages, or other liability, including any legal consequences, arising from, out of, or in connection with the software or the use or other dealings in the software. The responsibility for any and all outcomes of using this software rests entirely with the user.
+- **Full-window Now Playing room** (`⌘⇧F`): cardless Tahoe-inspired layout with album-derived ambient wash, silky pause transition, continuous Previous -> Now playing -> Up next queue timeline, drag-to-reorder and keyboard queue editing (`⌥↑` / `⌥↓`, remove with Undo), GPU-scaled synced lyrics (YouTube Music, LRCLIB, Genius) with click-to-seek and smart auto-scroll, optional in-place video mirror mode (defaulting to audio artwork), one-click clean share links (stripped of `list`, `index`, and `si` tracking params), and right-click / `•••` track menus.
+- **Persistent 80px transport deck**: full-width docked bottom bar with a 120fps hover-preview top-edge scrubber, always-visible tabular elapsed/remaining times, Like, shuffle/repeat, volume with scroll support, and direct Queue / Lyrics / Now Playing triggers.
+- **Mac-native browsing shell**: unified 52px macOS titlebar clearing the traffic lights, SF-style sidebar icons, `⌘K` Spotlight-style search with a clean frosted popover, calm horizontal Explore tiles and monochrome Moods & genres, circular artist portraits, pinned playlist filter chips, single-border glass context menus that close on a second click, and an instant top-edge navigation progress bar.
+- **Searchable two-pane Settings** (`⌘,` or toolbar gear): filter and toggle all installed plugins live, configure plugin options, and manage Cadence and desktop preferences without digging through nested OS menus.
+- **Atoll Dynamic Island ready**: keeps bundle identifier `com.github.th-ch.youtube-music` and runs the local API server on `127.0.0.1:26538` out of the box so [Atoll](https://github.com/ebullioscopic/atoll) detects and controls playback automatically.
+- **Discord Rich Presence pause fix**: clears Discord presence immediately on pause (`clearOnPause: true`) so Discord does not show a ticking elapsed clock while paused, and restores the live progress bar on resume.
 
-## Content
+## Install on macOS
 
-- [Features](#features)
-- [Translation](#translation)
-- [Download](#download)
-  - [Arch Linux](#arch-linux)
-  - [Solus](#solus)
-  - [MacOS](#macos)
-  - [Windows](#windows)
-    - [How to install without a network connection? (in Windows)](#how-to-install-without-a-network-connection-in-windows)
-- [Themes](#themes)
-- [Dev](#dev)
-- [Build your own plugins](#build-your-own-plugins)
-  - [Creating a plugin](#creating-a-plugin)
-  - [Common use cases](#common-use-cases)
-- [Build](#build)
-- [Production Preview](#production-preview)
-- [Tests](#tests)
-- [License](#license)
-- [FAQ](#faq)
-
-## Translation
-
-You can help with translation on [Hosted Weblate](https://bit.ly/48n5YF7).
-
-<a href="https://bit.ly/48n5YF7">
-  <img src="https://bit.ly/4q83L6S" alt="translation status" />
-  <img src="https://bit.ly/4h3zBxo" alt="translation status 2" />
-</a>
-
-## Download
-
-You can check out the [latest release](https://github.com/pear-devs/pear-desktop/releases/latest) to quickly find the
-latest version.
-
-### Arch Linux
-
-Install the [`pear-desktop`](https://aur.archlinux.org/packages/pear-desktop) package from the AUR. For AUR installation instructions, take a look at
-this [wiki page](https://wiki.archlinux.org/index.php/Arch_User_Repository#Installing_packages).
-
-### [Solus](https://getsol.us/)
+1. Download the latest `Cadence-*-arm64.dmg` from [Releases](https://github.com/KJdotIO/cadence/releases/latest).
+2. Open the DMG and drag **Cadence.app** into `/Applications`.
+3. Because builds are ad-hoc signed, if macOS reports that Cadence is damaged or from an unidentified developer, clear the quarantine flag once:
 
 ```bash
-sudo eopkg install pear-desktop
+xattr -cr /Applications/Cadence.app
 ```
 
-### macOS
+Your existing `~/Library/Application Support/YouTube Music` profile (sign-in, playlists, plugin settings, and Atoll token) is reused automatically.
 
-You can install the app using Homebrew (see the [cask definition](https://github.com/pear-devs/homebrew-pear)):
+## Keyboard shortcuts
 
-```bash
-brew install pear-devs/pear/pear-desktop
-```
+| Action | Shortcut |
+| --- | --- |
+| Open Now Playing | `⌘⇧F` (`Ctrl+Shift+F`) |
+| Focus search | `⌘K` (`Ctrl+K`) |
+| Open Settings | `⌘,` (`Ctrl+,`) |
+| Play / Pause (in Now Playing) | `Space` |
+| Seek 5 seconds (in Now Playing) | `←` / `→` |
+| Reorder Up next row | `⌥↑` / `⌥↓` |
+| Close overlay or menu | `Esc` |
 
-If you install the app manually and get an error "is damaged and can’t be opened." when launching the app, run the following in the Terminal:
+## Development and building
 
-```bash
-/usr/bin/xattr -cr /Applications/Pear\ Desktop.app
-```
-
-### Windows
-
-You can use the [Scoop package manager](https://scoop.sh) to install the `pear-desktop` package from
-the [`extras` bucket](https://github.com/ScoopInstaller/Extras).
-
-```bash
-scoop bucket add extras
-scoop install extras/pear-desktop
-```
-
-Alternately you can use [Winget](https://learn.microsoft.com/en-us/windows/package-manager/winget/), Windows 11s
-official CLI package manager to install the `pear-devs.pear-desktop` package.
-
-*Note: Microsoft Defender SmartScreen might block the installation since it is from an "unknown publisher". This is also
-true for the manual installation when trying to run the executable(.exe) after a manual download here on github (same
-file).*
+Requires Node 22+ and `pnpm`.
 
 ```bash
-winget install pear-devs.pear-desktop
-```
-
-#### How to install without a network connection? (in Windows)
-
-- Download the `*.nsis.7z` file for _your device architecture_ in [release page](https://github.com/pear-devs/pear-desktop/releases/latest).
-  - `x64` for 64-bit Windows
-  - `arm64` for ARM64 Windows
-- Download installer in release page. (`*-Setup.exe`)
-- Place them in the **same directory**.
-- Run the installer.
-
-## Themes
-
-You can load CSS files to change the look of the application (Options > Visual Tweaks > Themes).
-
-Some predefined themes are available in https://github.com/kerichdev/themes-for-ytmdesktop-player.
-
-## Dev
-
-```bash
-git clone https://github.com/pear-devs/pear-desktop
-cd pear-desktop
+git clone https://github.com/KJdotIO/cadence.git
+cd cadence
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Instead of installing pnpm on your system, you can also use [devcontainers](https://containers.dev/). You can use devcontainers either as a development environment in VS Code, or as a way to easily build the project without installing dependencies on your host system.
-
-Note that this has it's own limitations (for example, GUI doesn't work on, at least some, Linux hosts).
-
-## Build your own plugins
-
-Using plugins, you can:
-
-- manipulate the app - the `BrowserWindow` from electron is passed to the plugin handler
-- change the front by manipulating the HTML/CSS
-
-### Creating a plugin
-
-Create a folder in `src/plugins/YOUR-PLUGIN-NAME`:
-
-- `index.ts`: the main file of the plugin
-```typescript
-import style from './style.css?inline'; // import style as inline
-
-import { createPlugin } from '@/utils';
-
-export default createPlugin({
-  name: 'Plugin Label',
-  restartNeeded: true, // if value is true, ytmusic show restart dialog
-  config: {
-    enabled: false,
-  }, // your custom config
-  stylesheets: [style], // your custom style,
-  menu: async ({ getConfig, setConfig }) => {
-    // All *Config methods are wrapped Promise<T>
-    const config = await getConfig();
-    return [
-      {
-        label: 'menu',
-        submenu: [1, 2, 3].map((value) => ({
-          label: `value ${value}`,
-          type: 'radio',
-          checked: config.value === value,
-          click() {
-            setConfig({ value });
-          },
-        })),
-      },
-    ];
-  },
-  backend: {
-    start({ window, ipc }) {
-      window.maximize();
-
-      // you can communicate with renderer plugin
-      ipc.handle('some-event', () => {
-        return 'hello';
-      });
-    },
-    // it fired when config changed
-    onConfigChange(newConfig) { /* ... */ },
-    // it fired when plugin disabled
-    stop(context) { /* ... */ },
-  },
-  renderer: {
-    async start(context) {
-      console.log(await context.ipc.invoke('some-event'));
-    },
-    // Only renderer available hook
-    onPlayerApiReady(api, context) {
-      // set plugin config easily
-      context.setConfig({ myConfig: api.getVolume() });
-    },
-    onConfigChange(newConfig) { /* ... */ },
-    stop(_context) { /* ... */ },
-  },
-  preload: {
-    async start({ getConfig }) {
-      const config = await getConfig();
-    },
-    onConfigChange(newConfig) {},
-    stop(_context) {},
-  },
-});
-```
-
-### Common use cases
-
-- injecting custom CSS: create a `style.css` file in the same folder then:
-
-```typescript
-// index.ts
-import style from './style.css?inline'; // import style as inline
-
-import { createPlugin } from '@/utils';
-
-export default createPlugin({
-  name: 'Plugin Label',
-  restartNeeded: true, // if value is true, pear-desktop will show a restart dialog
-  config: {
-    enabled: false,
-  }, // your custom config
-  stylesheets: [style], // your custom style
-  renderer() {} // define renderer hook
-});
-```
-
-- If you want to change the HTML:
-
-```typescript
-import { createPlugin } from '@/utils';
-
-export default createPlugin({
-  name: 'Plugin Label',
-  restartNeeded: true, // if value is true, ytmusic will show the restart dialog
-  config: {
-    enabled: false,
-  }, // your custom config
-  renderer() {
-    console.log('hello from renderer');
-  } // define renderer hook
-});
-```
-
-- communicating between the front and back: can be done using the ipcMain module from electron. See `index.ts` file and
-  example in `sponsorblock` plugin.
-
-## Build
-
-1. Clone the repo
-2. Follow [this guide](https://pnpm.io/installation) to install `pnpm`
-3. Run `pnpm install --frozen-lockfile` to install dependencies
-4. Run `pnpm build:OS`
-
-- `pnpm dist:win` - Windows
-- `pnpm dist:linux` - Linux (amd64)
-- `pnpm dist:linux:deb-arm64` - Linux (arm64 for Debian)
-- `pnpm dist:linux:rpm-arm64` - Linux (arm64 for Fedora)
-- `pnpm dist:mac` - macOS (amd64)
-- `pnpm dist:mac:arm64` - macOS (arm64)
-
-Builds the app for macOS, Linux, and Windows,
-using [electron-builder](https://github.com/electron-userland/electron-builder).
-
-### Building in devcontainer
-
-1. Clone the repo;
-2. Open the folder in VS Code;
-3. Reopen in container when prompted;
-4. Run `pnpm build` as above (choosing the desired target);
-5. Collect the built files from the `dist` folder.
-
-Since devcontainer uses a mount for the workspace, the built files will be available on the host system as well.
-
-## Production Preview
+Build a production macOS Apple Silicon DMG locally (output written to `pack/`):
 
 ```bash
-pnpm start
+pnpm dist:mac:arm64
 ```
 
-## Tests
+Run scoped Cadence checks and unit tests:
 
 ```bash
-pnpm test
+pnpm typecheck
+pnpm build
+pnpm exec playwright test src/plugins/studio/model.test.ts --reporter=line
+pnpm exec oxlint --type-aware src/plugins/studio src/providers/player-view-model.ts
 ```
 
-Uses [Playwright](https://playwright.dev/) to test the app.
+For architecture notes, interaction rules, and design rationale, see [docs/studio.md](docs/studio.md) and [docs/player-ux-research.md](docs/player-ux-research.md).
 
-## License
+## Disclaimer and credits
 
-MIT © [pear-devs](https://github.com/pear-devs/pear-desktop)
+Cadence is an independent, unofficial desktop client built on [pear-devs/pear-desktop](https://github.com/pear-devs/pear-desktop). It is not affiliated with, authorised by, or endorsed by Google LLC or YouTube. "YouTube Music" and related marks belong to their respective owners.
 
-## FAQ
-
-### Why apps menu isn't showing up?
-
-If `Hide Menu` option is on - you can show the menu with the <kbd>alt</kbd> key (or <kbd>\`</kbd> [backtick] if using
-the in-app-menu plugin)
+Licensed under the [MIT License](license).
