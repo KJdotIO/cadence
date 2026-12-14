@@ -103,12 +103,14 @@ html.cadence-navigating #cadence-nav-progress::after {
 
 /* Seamless album-derived ambient wash directly on #browse-page (no cutoff line) */
 html.cadence-shell-active #browse-page {
+  min-height: 100vh !important;
   background-color: var(--cadence-bg) !important;
   background-image: radial-gradient(
     72% 460px at 32% 0%,
     rgb(var(--studio-accent-rgb, 255 59 92) / 0.095),
     transparent 100%
   ) !important;
+  background-size: 100% 520px !important;
   background-repeat: no-repeat !important;
   padding-bottom: 108px !important;
   transition: opacity 120ms ease;
@@ -943,7 +945,7 @@ html.cadence-shell-active
 html.cadence-shell-active
   ytmusic-two-column-browse-results-renderer
   ytmusic-responsive-header-renderer
-  ytmusic-thumbnail-renderer {
+  ytmusic-thumbnail-renderer.thumbnail {
   max-width: 212px !important;
   max-height: 212px !important;
   margin-inline: auto !important;
@@ -952,6 +954,29 @@ html.cadence-shell-active
   box-shadow:
     0 24px 56px rgba(0, 0, 0, 0.56),
     inset 0 0 0 1px rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Keep the artist/author avatar flush beside the artist name, centered over the album cover */
+html.cadence-shell-active
+  ytmusic-responsive-header-renderer
+  .strapline.ytmusic-responsive-header-renderer {
+  display: flex !important;
+  width: 100% !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
+
+html.cadence-shell-active
+  ytmusic-responsive-header-renderer
+  ytmusic-thumbnail-renderer.strapline-thumbnail {
+  width: 20px !important;
+  height: 20px !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+  box-shadow: none !important;
 }
 
 html.cadence-shell-active
@@ -1031,12 +1056,21 @@ html.cadence-shell-active
   fill: #0b0b0e !important;
 }
 
-/* Keep playlist filter chips & Sort bar pinned flush under the 52px toolbar */
+/* Keep playlist filter chips & Sort bar pinned flush under the 52px toolbar;
+   collapse completely when empty (e.g. album pages with no filter chips). */
 html.cadence-shell-active
   ytmusic-two-column-browse-results-renderer
   #secondary
   ytmusic-section-list-renderer
-  > #header {
+  > #header:empty {
+  display: none !important;
+}
+
+html.cadence-shell-active
+  ytmusic-two-column-browse-results-renderer
+  #secondary
+  ytmusic-section-list-renderer
+  > #header:not(:empty) {
   position: sticky !important;
   top: var(--ytmusic-nav-bar-height) !important;
   z-index: 4 !important;
