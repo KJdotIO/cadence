@@ -87,16 +87,18 @@ function createPlayerViewModel(): PlayerViewModel {
 
   let api: MusicPlayer | null = null;
   let latestSongInfo: Partial<SongInfo> | null = null;
+  let lastRawQueueItems: unknown = null;
   let queueSignature = '';
   let accentRequest = 0;
   let lastArtworkForAccent: string | null = null;
   let pendingTrackSwitchId: string | null = null;
   let pendingTrackSwitchAt = 0;
   let staleTimeBeforeSwitch = 0;
+  let reduxSyncQueued = false;
 
   let refCount = 0;
   let attached = false;
-  let highFreqConsumers = new Set<string>();
+  const highFreqConsumers = new Set<string>();
   let fastTimer: ReturnType<typeof setInterval> | null = null;
   let slowTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -104,11 +106,31 @@ function createPlayerViewModel(): PlayerViewModel {
   let barObserver: MutationObserver | null = null;
   let likeObserver: MutationObserver | null = null;
   let queueUnsubscribe: (() => void) | null = null;
-  let observedBar: HTMLElement | null = null;
+  let observedBar: PlayerBarElement | null = null;
   let observedLike: HTMLElement | null = null;
   let observedQueueEl: QueueElement | null = null;
 
   const fastAverageColor = new FastAverageColor();
+
+  const getVideo = (): HTMLVideoElement | null => {
+    if (observedVideo?.isConnected) return observedVideo;
+    return document.querySelector<HTMLVideoElement>('video');
+  };
+
+  const getPlayerBar = (): PlayerBarElement | null => {
+    if (observedBar?.isConnected) return observedBar;
+    return document.querySelector<PlayerBarElement>('ytmusic-player-bar');
+  };
+
+  const getLikeEl = (): HTMLElement | null => {
+    if (observedLike?.isConnected) return observedLike;
+    return document.querySelector<HTMLElement>('#like-button-renderer');
+  };
+
+  const getQueueEl = (): QueueElement | null => {
+    if (observedQueueEl?.isConnected) return observedQueueEl;
+    return document.querySelector<QueueElement>('#queue');
+  };
 
   const duration: Accessor<number> = () => track()?.durationSeconds ?? 0;
   const previousQueue: Accessor<PlayerQueueEntry[]> = () =>
@@ -129,7 +151,10 @@ function createPlayerViewModel(): PlayerViewModel {
     }
 
     try {
-      const average = await fastAverageColor.getColorAsync(artwork);
+      const average = await fastAverageColor.getColorAsync(artwork, {
+        mode: 'speed',
+        step: 4,
+      });
       if (request !== accentRequest) return;
 
       let accent = Color(average.hex);
@@ -147,8 +172,12 @@ function createPlayerViewModel(): PlayerViewModel {
   };
 
   const syncQueue = (): PlayerQueueEntry[] => {
-    const queueElement = document.querySelector<QueueElement>('#queue');
+    const queueElement = getQueueEl();
     const items = queueElement?.queue?.getItems?.();
+    if (items === lastRawQueueItems) {
+      return queue();
+    }
+    lastRawQueueItems = items ?? null;
     const next = parseQueueItems(items);
     const signature = next
       .map((item) => `${item.index}:${item.videoId}:${item.selected ? 1 : 0}`)
@@ -164,7 +193,7 @@ function createPlayerViewModel(): PlayerViewModel {
   const syncTrack = (currentQueue?: PlayerQueueEntry[]) => {
     const entries = currentQueue ?? queue();
     const selectedQueueItem = entries.find((item) => item.selected) ?? null;
-    const video = document.querySelector<HTMLVideoElement>('video');
+    const video = getVideo();
     const globalSongInfo = getSongInfo();
     const songInfo = latestSongInfo?.videoId
       ? latestSongInfo
@@ -177,17 +206,35 @@ function createPlayerViewModel(): PlayerViewModel {
       null;
     let apiDuration: number | null = null;
 
+    const previous = track();
+
     if (api) {
       try {
         videoData = api.getVideoData?.() ?? null;
       } catch {
         videoData = null;
       }
-      try {
-        playerResponse = api.getPlayerResponse?.() ?? null;
-      } catch {
-        playerResponse = null;
+
+      const incomingId =
+        videoData?.video_id ||
+        selectedQueueItem?.videoId ||
+        songInfo?.videoId ||
+        null;
+      const needsRichMetadata =
+        !previous ||
+        previous.videoId !== incomingId ||
+        !previous.uploadDate ||
+        previous.views === null ||
+        previous.durationSeconds <= 0;
+
+      if (needsRichMetadata) {
+        try {
+          playerResponse = api.getPlayerResponse?.() ?? null;
+        } catch {
+          playerResponse = null;
+        }
       }
+
       try {
         apiDuration = api.getDuration?.() ?? null;
       } catch {
@@ -195,7 +242,6 @@ function createPlayerViewModel(): PlayerViewModel {
       }
     }
 
-    const previous = track();
     const reconciled = reconcileTrack({
       videoData,
       playerResponse,
@@ -240,7 +286,7 @@ function createPlayerViewModel(): PlayerViewModel {
   };
 
   const syncPlaybackClock = () => {
-    const video = document.querySelector<HTMLVideoElement>('video');
+    const video = getVideo();
     let apiTime: number | null = null;
     try {
       const value = api?.getCurrentTime?.();
@@ -296,8 +342,8 @@ function createPlayerViewModel(): PlayerViewModel {
   };
 
   const syncControls = () => {
-    const bar = document.querySelector<PlayerBarElement>('ytmusic-player-bar');
-    const likeEl = document.querySelector<HTMLElement>('#like-button-renderer');
+    const bar = getPlayerBar();
+    const likeEl = getLikeEl();
 
     const nextVolume = api?.getVolume?.();
     if (typeof nextVolume === 'number' && Number.isFinite(nextVolume)) {
@@ -344,7 +390,7 @@ function createPlayerViewModel(): PlayerViewModel {
       video.addEventListener('volumechange', syncControls);
     }
 
-    const bar = document.querySelector<HTMLElement>('ytmusic-player-bar');
+    const bar = document.querySelector<PlayerBarElement>('ytmusic-player-bar');
     if (bar && bar !== observedBar) {
       barObserver?.disconnect();
       observedBar = bar;
@@ -378,11 +424,19 @@ function createPlayerViewModel(): PlayerViewModel {
     ) {
       queueUnsubscribe?.();
       observedQueueEl = queueEl;
+      // Coalesce rapid YouTube Redux bursts into a single microtask sync.
       // oxlint-disable-next-line solid/reactivity -- Redux subscription is an external event source.
       const unsub = queueEl.queue.store.store.subscribe(() => {
-        const entries = syncQueue();
-        syncTrack(entries);
-        syncControls();
+        if (reduxSyncQueued) return;
+        reduxSyncQueued = true;
+        // oxlint-disable-next-line solid/reactivity -- Microtask coalesces external Redux updates.
+        queueMicrotask(() => {
+          reduxSyncQueued = false;
+          if (!attached) return;
+          const entries = syncQueue();
+          syncTrack(entries);
+          syncControls();
+        });
       });
       queueUnsubscribe =
         typeof unsub === 'function' ? (unsub as () => void) : null;
@@ -449,7 +503,7 @@ function createPlayerViewModel(): PlayerViewModel {
     // oxlint-disable-next-line solid/reactivity -- IPC listener is an external event source.
     window.ipcRenderer.on('peard:update-song-info', onUpdateSongInfo);
     refresh();
-    slowTimer = setInterval(refresh, 1000);
+    slowTimer = setInterval(refresh, 2500);
     updateTimers();
   };
 

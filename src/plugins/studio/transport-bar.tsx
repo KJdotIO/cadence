@@ -32,6 +32,9 @@ function TransportBarContent(props: { model: StudioView }): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
   const [scrubTime, setScrubTime] = createSignal<number | null>(null);
+  let seekWrapRef: HTMLDivElement | undefined;
+  let seekTooltipRef: HTMLSpanElement | undefined;
+  let seekGhostRef: HTMLSpanElement | undefined;
   let lastVideoId = '';
 
   createEffect(() => {
@@ -47,16 +50,46 @@ function TransportBarContent(props: { model: StudioView }): JSX.Element {
     return Math.max(0, Math.min(value, Math.max(m.duration(), 0)));
   });
 
-  const remaining = createMemo(() => Math.max(m.duration() - displayTime(), 0));
+  const elapsedSec = createMemo(() => Math.floor(displayTime()));
+  const remainingSec = createMemo(() =>
+    Math.max(Math.floor(m.duration()) - elapsedSec(), 0),
+  );
 
-  const progressPercent = createMemo(() => {
-    if (m.duration() <= 0) return 0;
-    return Math.max(0, Math.min(100, (displayTime() / m.duration()) * 100));
+  const progressFraction = createMemo(() => {
+    const dur = m.duration();
+    if (dur <= 0) return 0;
+    return Math.max(0, Math.min(1, displayTime() / dur));
   });
 
   const volumePercent = createMemo(() =>
     m.muted() ? 0 : Math.max(0, Math.min(100, m.volume())),
   );
+
+  const updateSeekHover = (clientX: number) => {
+    if (!seekWrapRef || !seekTooltipRef || !seekGhostRef) return;
+    const rect = seekWrapRef.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const fraction = Math.max(
+      0,
+      Math.min(1, (clientX - rect.left) / rect.width),
+    );
+    const clampedX = Math.max(
+      24,
+      Math.min(rect.width - 24, fraction * rect.width),
+    );
+    const seconds = fraction * Math.max(m.duration(), 0);
+
+    seekTooltipRef.textContent = formatTime(seconds);
+    seekTooltipRef.style.transform = `translate3d(${clampedX}px, 0, 0) translateX(-50%)`;
+    seekTooltipRef.dataset.visible = 'true';
+    seekGhostRef.style.transform = `scaleX(${fraction})`;
+    seekGhostRef.dataset.visible = 'true';
+  };
+
+  const hideSeekHover = () => {
+    if (seekTooltipRef) seekTooltipRef.dataset.visible = 'false';
+    if (seekGhostRef) seekGhostRef.dataset.visible = 'false';
+  };
 
   const seekValue = (value: string | number) => {
     const seconds = Number(value);
@@ -77,10 +110,40 @@ function TransportBarContent(props: { model: StudioView }): JSX.Element {
     <Show when={!m.isOpen() ? m.track() : null}>
       {(track) => (
         <section aria-label="Cadence playback bar" class="cadence-bar">
-          <div class="cadence-bar__seek-wrap">
+          <div
+            class="cadence-bar__seek-wrap"
+            onPointerLeave={hideSeekHover}
+            onPointerMove={(event) => updateSeekHover(event.clientX)}
+            ref={(el) => {
+              seekWrapRef = el;
+            }}
+          >
+            <span
+              aria-hidden="true"
+              class="cadence-bar__seek-tooltip"
+              data-visible="false"
+              ref={(el) => {
+                seekTooltipRef = el;
+              }}
+            >
+              0:00
+            </span>
+            <span aria-hidden="true" class="cadence-bar__seek-rail">
+              <span
+                class="cadence-bar__seek-ghost"
+                data-visible="false"
+                ref={(el) => {
+                  seekGhostRef = el;
+                }}
+              />
+              <span
+                class="cadence-bar__seek-fill"
+                style={{ transform: `scaleX(${progressFraction()})` }}
+              />
+            </span>
             <input
               aria-label="Seek"
-              aria-valuetext={`${formatTime(displayTime())} of ${formatTime(m.duration())}`}
+              aria-valuetext={`${formatTime(elapsedSec())} of ${formatTime(m.duration())}`}
               class="cadence-bar__seek"
               max={Math.max(m.duration(), 0.1)}
               min="0"
@@ -89,7 +152,6 @@ function TransportBarContent(props: { model: StudioView }): JSX.Element {
                 setScrubTime(Number(event.currentTarget.value));
               }}
               step="0.1"
-              style={{ '--cadence-progress': `${progressPercent()}%` }}
               type="range"
               value={displayTime()}
             />
@@ -216,11 +278,13 @@ function TransportBarContent(props: { model: StudioView }): JSX.Element {
             </div>
 
             <div class="cadence-bar__times">
-              <span class="cadence-bar__time">{formatTime(displayTime())}</span>
+              <span class="cadence-bar__time">{formatTime(elapsedSec())}</span>
               <span aria-hidden="true" class="cadence-bar__time-sep">
                 /
               </span>
-              <span class="cadence-bar__time">−{formatTime(remaining())}</span>
+              <span class="cadence-bar__time">
+                −{formatTime(remainingSec())}
+              </span>
             </div>
           </div>
 

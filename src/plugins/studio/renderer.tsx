@@ -178,7 +178,7 @@ function createStudioModule(config: StudioConfig): StudioModule {
     setIsOpen(false);
     setIsEntering(false);
     document.documentElement.classList.remove(PAGE_STUDIO_OPEN_CLASS);
-    player.setHighFrequency('studio-dialog', false);
+    player.setHighFrequency('studio-lyrics', false);
 
     if (enterTimer) {
       clearTimeout(enterTimer);
@@ -218,7 +218,7 @@ function createStudioModule(config: StudioConfig): StudioModule {
     setIsEntering(animated);
     setIsOpen(true);
     document.documentElement.classList.add(PAGE_STUDIO_OPEN_CLASS);
-    player.setHighFrequency('studio-dialog', true);
+    player.setHighFrequency('studio-lyrics', activeTab() === 'lyrics');
 
     if (activeTab() === 'lyrics') {
       requestLyricsForCurrentTrack();
@@ -226,7 +226,7 @@ function createStudioModule(config: StudioConfig): StudioModule {
 
     if (animated) {
       if (enterTimer) clearTimeout(enterTimer);
-      enterTimer = setTimeout(() => setIsEntering(false), 320);
+      enterTimer = setTimeout(() => setIsEntering(false), 220);
     }
   };
 
@@ -348,7 +348,22 @@ function createStudioModule(config: StudioConfig): StudioModule {
       const active = persistentTransport() && Boolean(player.track());
       document.documentElement.classList.toggle(PAGE_TRANSPORT_CLASS, active);
       transportHost.style.display = active ? 'block' : 'none';
+      const needsLauncherRetry = showLauncher() && !active;
+      if (needsLauncherRetry && !launcherRetry) {
+        launcherRetry = setInterval(attachLauncher, 1200);
+      } else if (!needsLauncherRetry && launcherRetry) {
+        clearInterval(launcherRetry);
+        launcherRetry = null;
+      }
       attachLauncher();
+    });
+
+    // High-frequency 100ms clock is only needed while synced lyrics are visible.
+    createEffect(() => {
+      player.setHighFrequency(
+        'studio-lyrics',
+        isOpen() && activeTab() === 'lyrics',
+      );
     });
   });
 
@@ -426,11 +441,6 @@ function createStudioModule(config: StudioConfig): StudioModule {
   window.addEventListener('keydown', handleStudioShortcut, true);
   // oxlint-disable-next-line solid/reactivity -- IPC listener is an external event source.
   window.ipcRenderer.on('peard:studio-open', onMenuOpen);
-
-  // oxlint-disable-next-line solid/reactivity -- timer is an external event source.
-  launcherRetry = setInterval(attachLauncher, 1200);
-  // oxlint-disable-next-line solid/reactivity -- DOM placement is an external side effect.
-  attachLauncher();
 
   return {
     view,

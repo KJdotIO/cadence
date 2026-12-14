@@ -176,13 +176,19 @@ export function findActiveLyricIndex(
   currentTimeMs: number,
 ): number {
   if (lines.length === 0 || !Number.isFinite(currentTimeMs)) return -1;
+  if (currentTimeMs < lines[0].timeInMs) return -1;
 
+  let low = 0;
+  let high = lines.length - 1;
   let active = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (lines[i].timeInMs <= currentTimeMs) {
-      active = i;
+
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    if (lines[mid].timeInMs <= currentTimeMs) {
+      active = mid;
+      low = mid + 1;
     } else {
-      break;
+      high = mid - 1;
     }
   }
   return active;
