@@ -12,6 +12,7 @@ import { render } from 'solid-js/web';
 
 import {
   ArrowDownCenterIcon,
+  CheckIcon,
   ChevronDownIcon,
   CloseIcon,
   GripIcon,
@@ -27,11 +28,14 @@ import {
   RefreshIcon,
   RepeatIcon,
   RepeatOneIcon,
+  ShareIcon,
   ShuffleIcon,
+  VideoIcon,
   VolumeIcon,
   VolumeMuteIcon,
 } from './icons';
 import {
+  buildCleanShareUrl,
   computeQueueMove,
   findActiveLyricIndex,
   formatCount,
@@ -973,12 +977,92 @@ function PlayerColumn(props: {
   track: StudioTrack;
   model: StudioView;
   onShuffle: () => void;
+  onNotify: (message: string) => void;
 }): JSX.Element {
   // oxlint-disable-next-line solid/reactivity -- StudioView is a stable facade over signals.
   const m = props.model;
   const [shuffleBurst, setShuffleBurst] = createSignal(false);
+  const [copiedLink, setCopiedLink] = createSignal(false);
+  const [videoMode, setVideoMode] = createSignal(false);
   let burstTimer: ReturnType<typeof setTimeout> | null = null;
+  let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+  let mirrorVideoRef: HTMLVideoElement | undefined;
   const release = () => releaseLine(props.track);
+
+  const canWatchVideo = () => {
+    const source = document.querySelector<HTMLVideoElement>('video');
+    const av = document.querySelector<HTMLElement>('ytmusic-av-toggle');
+    const hasCounterpart = av?.hasAttribute('selected-item-has-video');
+    return Boolean(hasCounterpart || (source && source.videoWidth > 0));
+  };
+
+  // Mirror the active <video> visual track into Now Playing without moving
+  // YouTube's player element or interrupting audio playback.
+  createEffect(() => {
+    const active = videoMode() && m.isOpen();
+    const mirror = mirrorVideoRef;
+    if (!mirror) return;
+    if (!active) {
+      mirror.srcObject = null;
+      return;
+    }
+
+    const attachStream = () => {
+      const source = document.querySelector<
+        HTMLVideoElement & { captureStream?: () => MediaStream }
+      >('video');
+      if (!source || typeof source.captureStream !== 'function') return;
+      try {
+        const stream = source.captureStream();
+        const videoTracks = stream.getVideoTracks();
+        if (videoTracks.length > 0) {
+          mirror.srcObject = new MediaStream(videoTracks);
+          mirror.play().catch(() => undefined);
+        }
+      } catch {
+        // Ignore unready or cross-origin captureStream errors.
+      }
+    };
+
+    attachStream();
+    const retry = setTimeout(attachStream, 350);
+    onCleanup(() => {
+      clearTimeout(retry);
+      mirror.srcObject = null;
+    });
+  });
+
+  const handleToggleVideo = () => {
+    const next = !videoMode();
+    setVideoMode(next);
+    const av = document.querySelector<HTMLElement>('ytmusic-av-toggle');
+    if (av) {
+      const targetSelector = next ? '.video-button' : '.song-button';
+      const attr = next
+        ? 'is-video-playback-mode-selected'
+        : 'is-audio-playback-mode-selected';
+      if (av.getAttribute(attr) !== 'true') {
+        av.querySelector<HTMLElement>(targetSelector)?.click();
+      }
+    }
+  };
+
+  const handleShare = () => {
+    const cleanUrl = buildCleanShareUrl(props.track.videoId);
+    if (!cleanUrl) return;
+    navigator.clipboard
+      ?.writeText(cleanUrl)
+      .then(() => {
+        setCopiedLink(true);
+        props.onNotify('Copied clean link');
+        if (copiedTimer) clearTimeout(copiedTimer);
+        copiedTimer = setTimeout(() => {
+          setCopiedLink(false);
+          copiedTimer = null;
+        }, 1600);
+      })
+      .catch(() => undefined);
+  };
 
   const handleShuffleClick = () => {
     setShuffleBurst(true);
@@ -993,6 +1077,7 @@ function PlayerColumn(props: {
 
   onCleanup(() => {
     if (burstTimer) clearTimeout(burstTimer);
+    if (copiedTimer) clearTimeout(copiedTimer);
   });
 
   return (
@@ -1000,7 +1085,9 @@ function PlayerColumn(props: {
       <div class="studio-player__stage">
         <div
           class="studio-cover-wrap"
-          classList={{ 'studio-cover-wrap--paused': !m.isPlaying() }}
+          classList={{
+            'studio-cover-wrap--paused': !m.isPlaying() && !videoMode(),
+          }}
         >
           <div class="studio-cover-frame">
             <Show
@@ -1019,6 +1106,17 @@ function PlayerColumn(props: {
                 src={props.track.artwork ?? ''}
               />
             </Show>
+            <Show when={videoMode()}>
+              <video
+                autoplay
+                class="studio-video-mirror"
+                muted
+                playsinline
+                ref={(el) => {
+                  mirrorVideoRef = el;
+                }}
+              />
+            </Show>
           </div>
         </div>
 
@@ -1033,19 +1131,48 @@ function PlayerColumn(props: {
               </p>
             </div>
 
-            <button
-              aria-label={m.liked() ? 'Unlike song' : 'Like song'}
-              aria-pressed={m.liked()}
-              class="studio-like-icon"
-              classList={{ 'studio-like-icon--active': m.liked() }}
-              onClick={() => m.toggleLike()}
-              title={m.liked() ? 'Liked' : 'Like'}
-              type="button"
-            >
-              <Show fallback={<HeartIcon size={17} />} when={m.liked()}>
-                <HeartFilledIcon size={17} />
+            <div class="studio-meta__actions">
+              <Show when={canWatchVideo()}>
+                <button
+                  aria-label={videoMode() ? 'Show artwork' : 'Watch video'}
+                  aria-pressed={videoMode()}
+                  class="studio-action-icon"
+                  classList={{ 'studio-action-icon--active': videoMode() }}
+                  onClick={handleToggleVideo}
+                  title={videoMode() ? 'Back to audio artwork' : 'Watch video'}
+                  type="button"
+                >
+                  <VideoIcon size={16} />
+                </button>
               </Show>
-            </button>
+
+              <button
+                aria-label="Copy clean share link"
+                class="studio-action-icon"
+                classList={{ 'studio-action-icon--copied': copiedLink() }}
+                onClick={handleShare}
+                title={copiedLink() ? 'Copied clean link' : 'Copy clean link'}
+                type="button"
+              >
+                <Show fallback={<ShareIcon size={15} />} when={copiedLink()}>
+                  <CheckIcon size={16} />
+                </Show>
+              </button>
+
+              <button
+                aria-label={m.liked() ? 'Unlike song' : 'Like song'}
+                aria-pressed={m.liked()}
+                class="studio-like-icon"
+                classList={{ 'studio-like-icon--active': m.liked() }}
+                onClick={() => m.toggleLike()}
+                title={m.liked() ? 'Liked' : 'Like'}
+                type="button"
+              >
+                <Show fallback={<HeartIcon size={17} />} when={m.liked()}>
+                  <HeartFilledIcon size={17} />
+                </Show>
+              </button>
+            </div>
           </div>
           <p
             aria-hidden={!release()}
@@ -1451,6 +1578,13 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
                     <div class="studio-track">
                       <PlayerColumn
                         model={m}
+                        onNotify={(label) =>
+                          showUndoToast({
+                            label,
+                            videoIds: [],
+                            insertIndex: 0,
+                          })
+                        }
                         onShuffle={() => setShufflePulse((n) => n + 1)}
                         track={track()}
                       />
@@ -1582,16 +1716,18 @@ function StudioApp(props: { model: StudioView }): JSX.Element {
                 {(toast) => (
                   <>
                     <span class="studio-toast__label">{toast().label}</span>
-                    <button
-                      class="studio-toast__undo"
-                      disabled={undoBusy()}
-                      onClick={() => {
-                        triggerUndo().catch(() => undefined);
-                      }}
-                      type="button"
-                    >
-                      {undoBusy() ? 'Restoring…' : 'Undo'}
-                    </button>
+                    <Show when={toast().videoIds.length > 0}>
+                      <button
+                        class="studio-toast__undo"
+                        disabled={undoBusy()}
+                        onClick={() => {
+                          triggerUndo().catch(() => undefined);
+                        }}
+                        type="button"
+                      >
+                        {undoBusy() ? 'Restoring…' : 'Undo'}
+                      </button>
+                    </Show>
                     <button
                       aria-label="Dismiss notification"
                       class="studio-toast__close"

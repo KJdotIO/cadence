@@ -35,26 +35,27 @@ restores the page's previous scroll lock.
   surfaces. Also computes the contrast-checked album accent colour once for
   every surface.
 - **Searchable two-pane Cadence Settings** (`settings-modal.tsx`,
-  `settings-modal.css`, `settings-backend.ts`): press **Cmd+,** (`Ctrl+,`) or
-  use **Plugins -> Cadence -> Settings…** to search and toggle all installed
-  plugins (`All` / `Enabled` filter), edit plugin options, toggle Cadence shell
-  options, and manage desktop preferences without navigating nested OS menus.
-  Backed by main-process IPC (`cadence:settings:*`) that writes directly through
-  Pear Desktop's native `config` store for live hot-loading.
+  `settings-modal.css`, `settings-backend.ts`): press **Cmd+,** (`Ctrl+,`),
+  click the toolbar Settings gear button, or use **Plugins -> Cadence ->
+  Settings…** to search and toggle all installed plugins (`All` / `Enabled`
+  filter), edit plugin options, toggle Cadence shell options (without being able
+  to self-disable the Settings UI), and manage desktop preferences. Backed by
+  main-process IPC (`cadence:settings:*`) writing through Pear Desktop's native
+  `config` store for live hot-loading.
 - **Cadence main browsing shell** (`shell.css`, toggled via **Plugins -> Cadence
   -> Use Cadence app shell**): reshapes YouTube Music's browse, sidebar, toolbar,
-  Explore, menus, album, history, and track-list surfaces into a calm Mac-native
-  shell while keeping the native account, catalogue, search, and playlists
-  intact. Features a unified 52px macOS toolbar (zero GPU scroll blur, 84px
-  traffic-light clearance, quiet `Cadence` wordmark, tamed `< >` navigation
-  buttons, `⌘K` Spotlight search with detached frosted suggestions), a sidebar
-  positioned cleanly below the toolbar (no top-left overlap, Mac section
-  eyebrows, active accent indicator, centred 72px icon rail), calm horizontal
-  Explore category tiles and monochrome Moods & genres (no neon left stripes),
-  rounded glass context menus and sort dropdowns, true circular artist/profile
-  portraits with no square outlines, hidden overlapping carousel scrollbars,
-  editorial Album headers, `content-visibility: auto` tracklists, and automatic
-  dismissal of YouTube Music's legacy `ytmusic-player-page`.
+  Explore, menus, search, album, playlist, history, and track-list surfaces into
+  a calm Mac-native shell while keeping the native account, catalogue, search,
+  and playlists intact. Features a unified 52px macOS toolbar (zero GPU scroll
+  blur, 84px traffic-light clearance, quiet `Cadence` wordmark, tamed `< >`
+  navigation buttons, toolbar Settings gear, `⌘K` Spotlight search with a
+  single-border frosted popover, and an instant 2px navigation shimmer bar),
+  sleek SF-style sidebar icons below the toolbar, calm horizontal Explore tiles
+  and monochrome Moods & genres, single-border aligned context menus that clamp
+  above the 80px transport bar and close on second trigger click, true circular
+  artist portraits, Tahoe sticky playlist headers with pinned filter chips and
+  quieted Liked Music thumbs, `content-visibility: auto` tracklists, and
+  automatic dismissal of YouTube Music's legacy `ytmusic-player-page`.
 - **Persistent site-wide transport bar** (`transport-bar.tsx` /
   `transport-bar.css`): an 80px full-width docked bottom bar isolated in its own
   shadow root, hiding YouTube Music's native `ytmusic-player-bar` via
@@ -65,14 +66,16 @@ restores the page's previous scroll lock.
   times, mute + volume slider (with wheel support), and direct Lyrics / Queue /
   Now Playing shortcuts.
 - **Full-window Now Playing room** (`studio.tsx` / `studio.css`): cardless
-  two-column room with a 38px Tahoe titlebar aligned to macOS `hiddenInset`
-  traffic lights (`y = 19px`), unobstructed top drag strip, 8px artwork corners
-  with a silky 520ms scale-down and subtle dim overlay on pause, inline
-  title/artist/album/year/Like/seek/transport column, and a typographic right
-  column (**Queue** with continuous Previous -> Now playing -> Up next timeline,
-  **Lyrics** with GPU-scaled active line and smart auto-scroll scrollbar, and
-  **Details**). Pre-mounted with `inert` and GPU-only transitions for ~6ms
-  open latency.
+  two-column room with a 44px Tahoe titlebar (smooth pill close and right-aligned
+  speaker volume controls), unobstructed top drag strip, 8px artwork corners
+  with a silky 520ms scale-down and subtle dim overlay on pause, optional
+  in-place **Video** mirror toggle (defaulting to audio artwork), one-click
+  clean **Share** link copy (stripping `list`, `index`, and `si` tracking
+  params), inline title/artist/album/year/Like/seek/transport column, and a
+  typographic right column (**Queue** with continuous Previous -> Now playing
+  -> Up next timeline, **Lyrics** with GPU-scaled active line and smart
+  auto-scroll scrollbar, and **Details**). Pre-mounted with `inert` and
+  GPU-only transitions for ~6ms open latency.
 - **Synced Lyrics tab**: reuses `synced-lyrics`'s provider pipeline and cache
   (`YouTube Music`, `LRCLIB`, `Genius`) without double-fetching. Supports
   loading skeletons sized to lyric rows, synced line highlighting centred around
@@ -149,11 +152,11 @@ pnpm exec oxlint --type-aware src/plugins/studio src/providers/player-view-model
 pnpm exec oxfmt --check src/plugins/studio src/providers/player-view-model.ts src/providers/player-view-model-model.ts src/plugins/synced-lyrics/renderer/store.ts src/plugins/synced-lyrics/providers/LRCLib.ts src/plugins/synced-lyrics/providers/YTMusic.ts src/i18n/resources/en.json
 ```
 
-The 13 unit tests cover time/count/date/pluralisation formatting, both queue
+The 14 unit tests cover time/count/date/pluralisation formatting, both queue
 renderer shapes, track metadata reconciliation against stale `playerResponse`,
 gapless MSE video durations, and auto-playlist reorders, Previous/Current/Up
-next queue partitioning, synced/plain lyrics resolution, active line matching,
-and keyboard queue move clamping.
+next queue partitioning, clean share URL stripping, synced/plain lyrics
+resolution, active line matching, and keyboard queue move clamping.
 
 Live verification was run against an isolated temporary copy of the app profile
 with Electron and Playwright at 1200x820 and 1110x804: Cadence main shell across

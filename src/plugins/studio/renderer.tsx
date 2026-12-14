@@ -41,6 +41,9 @@ const PAGE_SHELL_STYLE_ID = 'cadence-shell-page-style';
 const PAGE_TRANSPORT_CLASS = 'cadence-transport-active';
 const PAGE_STUDIO_OPEN_CLASS = 'cadence-studio-open';
 const PAGE_SHELL_CLASS = 'cadence-shell-active';
+const PAGE_NAVIGATING_CLASS = 'cadence-navigating';
+const SETTINGS_BTN_ID = 'cadence-settings-btn';
+const NAV_PROGRESS_ID = 'cadence-nav-progress';
 const PAGE_TRANSPORT_CSS = `
 html.${PAGE_TRANSPORT_CLASS} {
   --ytmusic-player-bar-height: 80px !important;
@@ -559,6 +562,163 @@ function createStudioModule(config: StudioConfig): StudioModule {
   const disposeTransport = mountTransportBar(transportMount, view);
   const disposeSettings = mountSettingsModal(settingsMount, settingsView);
 
+  // Top-edge 2px navigation shimmer bar for immediate feedback on route changes.
+  let navProgressEl = document.getElementById(NAV_PROGRESS_ID);
+  if (!navProgressEl) {
+    navProgressEl = document.createElement('div');
+    navProgressEl.id = NAV_PROGRESS_ID;
+    navProgressEl.setAttribute('aria-hidden', 'true');
+    document.body.append(navProgressEl);
+  }
+
+  let navFinishTimer: ReturnType<typeof setTimeout> | null = null;
+  const startNavFeedback = () => {
+    document.documentElement.classList.add(PAGE_NAVIGATING_CLASS);
+    if (navFinishTimer) clearTimeout(navFinishTimer);
+    navFinishTimer = setTimeout(() => {
+      document.documentElement.classList.remove(PAGE_NAVIGATING_CLASS);
+      navFinishTimer = null;
+    }, 3500);
+  };
+  const endNavFeedback = () => {
+    if (navFinishTimer) {
+      clearTimeout(navFinishTimer);
+      navFinishTimer = null;
+    }
+    document.documentElement.classList.remove(PAGE_NAVIGATING_CLASS);
+  };
+
+  // Mount a quiet Settings gear icon in the top-right toolbar so Settings
+  // stays one click away alongside Cmd+,.
+  const ensureToolbarSettingsButton = () => {
+    const rightContent = document.querySelector<HTMLElement>(
+      'ytmusic-nav-bar #right-content',
+    );
+    if (!rightContent) return;
+    let button = document.getElementById(
+      SETTINGS_BTN_ID,
+    ) as HTMLButtonElement | null;
+    if (!button) {
+      button = document.createElement('button');
+      button.id = SETTINGS_BTN_ID;
+      button.type = 'button';
+      button.title = 'Cadence Settings (⌘,)';
+      button.setAttribute('aria-label', 'Cadence Settings');
+      button.innerHTML =
+        '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>';
+      button.addEventListener('click', () => {
+        if (settingsOpen()) closeSettings();
+        else openSettings();
+      });
+    }
+    if (button.parentElement !== rightContent) {
+      const profile = rightContent.querySelector(
+        'ytmusic-settings-button, #avatar-btn',
+      );
+      if (profile) rightContent.insertBefore(button, profile);
+      else rightContent.append(button);
+    }
+  };
+  ensureToolbarSettingsButton();
+  const settingsBtnTimer = setInterval(ensureToolbarSettingsButton, 2500);
+
+  // Clamp open Polymer dropdowns above the 80px transport bar and support
+  // clicking an active dropdown trigger a second time to close it cleanly.
+  type IronDropdownEl = HTMLElement & { opened?: boolean; close?: () => void };
+  let lastDropdownTrigger: HTMLElement | null = null;
+  let suppressNextTriggerClick: HTMLElement | null = null;
+
+  const findOpenDropdown = (): IronDropdownEl | null => {
+    const candidates = document.querySelectorAll<IronDropdownEl>(
+      'tp-yt-iron-dropdown',
+    );
+    for (const dd of candidates) {
+      if (dd.opened || getComputedStyle(dd).display !== 'none') {
+        const rect = dd.getBoundingClientRect();
+        if (rect.width > 10 && rect.height > 10) return dd;
+      }
+    }
+    return null;
+  };
+
+  const clampOpenDropdowns = () => {
+    const maxBottom = window.innerHeight - 92;
+    const candidates = document.querySelectorAll<IronDropdownEl>(
+      'tp-yt-iron-dropdown',
+    );
+    for (const dd of candidates) {
+      if (getComputedStyle(dd).display === 'none') continue;
+      const rect = dd.getBoundingClientRect();
+      if (rect.height <= 0 || rect.bottom <= maxBottom) continue;
+      const overflow = rect.bottom - maxBottom;
+      const nextTop = Math.max(60, Math.round(rect.top - overflow));
+      dd.style.top = `${nextTop}px`;
+    }
+  };
+
+  const popupObserver = new MutationObserver(() => {
+    requestAnimationFrame(clampOpenDropdowns);
+  });
+  const popupContainer =
+    document.querySelector('ytmusic-popup-container') ?? document.body;
+  popupObserver.observe(popupContainer, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['style', 'aria-hidden'],
+    childList: true,
+  });
+
+  const handleDocumentPointerDown = (event: PointerEvent) => {
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (!target) return;
+
+    // Immediate navigation visual feedback on sidebar / browse links.
+    if (
+      target.closest(
+        'ytmusic-guide-entry-renderer, ytmusic-logo, ytmusic-navigation-button-renderer',
+      )
+    ) {
+      startNavFeedback();
+    }
+
+    const trigger = target.closest<HTMLElement>(
+      'ytmusic-menu-renderer, ytmusic-dropdown-renderer .dropdown-trigger-button, ytmusic-settings-button',
+    );
+    if (!trigger) {
+      lastDropdownTrigger = null;
+      return;
+    }
+
+    const openDropdown = findOpenDropdown();
+    if (openDropdown && lastDropdownTrigger === trigger) {
+      openDropdown.close?.();
+      openDropdown.style.display = 'none';
+      suppressNextTriggerClick = trigger;
+      lastDropdownTrigger = null;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+
+    lastDropdownTrigger = trigger;
+    requestAnimationFrame(clampOpenDropdowns);
+  };
+
+  const handleDocumentClickCapture = (event: MouseEvent) => {
+    if (!suppressNextTriggerClick) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target && suppressNextTriggerClick.contains(target)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    suppressNextTriggerClick = null;
+  };
+
+  window.addEventListener('yt-navigate-start', startNavFeedback);
+  window.addEventListener('yt-navigate-finish', endNavFeedback);
+  document.addEventListener('pointerdown', handleDocumentPointerDown, true);
+  document.addEventListener('click', handleDocumentClickCapture, true);
+
   const handleGlobalShortcuts = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase();
     if ((event.metaKey || event.ctrlKey) && event.shiftKey && key === 'f') {
@@ -623,17 +783,34 @@ function createStudioModule(config: StudioConfig): StudioModule {
     },
     dispose() {
       window.removeEventListener('keydown', handleGlobalShortcuts, true);
+      window.removeEventListener('yt-navigate-start', startNavFeedback);
+      window.removeEventListener('yt-navigate-finish', endNavFeedback);
+      document.removeEventListener(
+        'pointerdown',
+        handleDocumentPointerDown,
+        true,
+      );
+      document.removeEventListener('click', handleDocumentClickCapture, true);
       window.ipcRenderer.off('peard:studio-open', onMenuOpen);
       window.ipcRenderer.off('peard:studio-settings-open', onMenuSettingsOpen);
+      clearInterval(settingsBtnTimer);
+      if (navFinishTimer) {
+        clearTimeout(navFinishTimer);
+        navFinishTimer = null;
+      }
       if (launcherRetry) {
         clearInterval(launcherRetry);
         launcherRetry = null;
       }
+      popupObserver.disconnect();
       playerPageObserver?.disconnect();
       playerPageObserver = null;
       closeSettings();
       close();
       removeLauncher();
+      document.getElementById(SETTINGS_BTN_ID)?.remove();
+      document.getElementById(NAV_PROGRESS_ID)?.remove();
+      document.documentElement.classList.remove(PAGE_NAVIGATING_CLASS);
       document.documentElement.classList.remove(PAGE_TRANSPORT_CLASS);
       document.documentElement.classList.remove(PAGE_STUDIO_OPEN_CLASS);
       document.documentElement.classList.remove(PAGE_SHELL_CLASS);

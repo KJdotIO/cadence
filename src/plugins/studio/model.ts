@@ -118,6 +118,36 @@ export function formatDate(value: string | null | undefined): string | null {
   }).format(date);
 }
 
+/**
+ * Build a clean canonical track link with no playlist (`list=`), queue
+ * (`index=`), or tracking (`si=`, `feature=`) parameters.
+ */
+export function buildCleanShareUrl(
+  videoIdOrUrl: string | null | undefined,
+): string | null {
+  const raw = videoIdOrUrl?.trim();
+  if (!raw) return null;
+
+  let videoId = raw;
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const parsed = new URL(raw);
+      const fromQuery = parsed.searchParams.get('v');
+      if (fromQuery) {
+        videoId = fromQuery;
+      } else if (parsed.hostname.endsWith('youtu.be')) {
+        videoId = parsed.pathname.replace(/^\//, '').split('/')[0] ?? '';
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  const cleanId = videoId.replace(/[^A-Za-z0-9_-]/g, '');
+  if (!cleanId) return null;
+  return `https://music.youtube.com/watch?v=${cleanId}`;
+}
+
 export function mediaTypeLabel(
   value: string | null | undefined,
 ): string | null {

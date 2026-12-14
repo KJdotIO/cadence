@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import {
+  buildCleanShareUrl,
   computeQueueMove,
   findActiveLyricIndex,
   formatCount,
@@ -528,4 +529,19 @@ test('getPreviousEntries and getCurrentQueueEntry split queue around playing ite
   expect(getUpNextEntries(queue, 'now').map((item) => item.videoId)).toEqual([
     'next-1',
   ]);
+});
+
+test('buildCleanShareUrl strips playlist, index, and tracking parameters', () => {
+  expect(buildCleanShareUrl('dQw4w9WgXcQ')).toBe(
+    'https://music.youtube.com/watch?v=dQw4w9WgXcQ',
+  );
+  expect(
+    buildCleanShareUrl(
+      'https://music.youtube.com/watch?v=abc_123-XYZ&list=RDAMVMabc&index=4&si=trackme',
+    ),
+  ).toBe('https://music.youtube.com/watch?v=abc_123-XYZ');
+  expect(buildCleanShareUrl('https://youtu.be/xyz987?si=foo&t=32')).toBe(
+    'https://music.youtube.com/watch?v=xyz987',
+  );
+  expect(buildCleanShareUrl('')).toBeNull();
 });

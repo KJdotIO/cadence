@@ -147,8 +147,12 @@ function SettingsApp(props: { view: SettingsModalView }): JSX.Element {
     }
   });
 
+  const externalPlugins = createMemo(() =>
+    (snapshot()?.plugins ?? []).filter((plugin) => plugin.id !== 'studio'),
+  );
+
   const filteredPlugins = createMemo(() => {
-    const list = snapshot()?.plugins ?? [];
+    const list = externalPlugins();
     const mode = filterMode();
     const q = query().trim().toLowerCase();
     return list.filter((plugin) => {
@@ -265,7 +269,7 @@ function SettingsApp(props: { view: SettingsModalView }): JSX.Element {
               role="tab"
               type="button"
             >
-              All ({snapshot()?.plugins.length ?? 0})
+              All ({externalPlugins().length})
             </button>
             <button
               aria-selected={filterMode() === 'enabled'}
@@ -277,8 +281,8 @@ function SettingsApp(props: { view: SettingsModalView }): JSX.Element {
               role="tab"
               type="button"
             >
-              Enabled (
-              {snapshot()?.plugins.filter((item) => item.enabled).length ?? 0})
+              Enabled ({externalPlugins().filter((item) => item.enabled).length}
+              )
             </button>
           </div>
 
