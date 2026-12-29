@@ -34,6 +34,10 @@ pnpm test:app
 
 CI runs `pnpm check` and `pnpm test:app` on `macos-latest` for every pull request and push to `main`.
 
+## Releases
+
+A version change in `package.json` that merges into `main` publishes a release. See [AGENTS.md](AGENTS.md#releases) for how to number it.
+
 ## How the code is arranged
 
 - `src/engine` holds the queue, playback, library, search, settings, activity and lyrics rules. It has no Electron or UI imports.
