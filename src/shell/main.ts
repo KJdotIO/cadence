@@ -153,7 +153,7 @@ function run() {
     nativeTheme.themeSource = settings.look;
     app.dock?.setIcon(settings.icon === 'light' ? lightIcon : darkIcon);
     menuBar.turn(settings.menuBar);
-    updater.turn(settings.checkUpdates);
+    updater.turn(settings.checkUpdates, settings.betaUpdates);
   };
   follow(engine.snapshot().settings);
 

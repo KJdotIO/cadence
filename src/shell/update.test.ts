@@ -209,3 +209,51 @@ test('remembers dismissed versions, opens the release URL, and stops when turned
 
   updater.close();
 });
+
+const release = (tag: string, extra: Record<string, unknown> = {}) => ({
+  tag_name: tag,
+  html_url: `https://github.com/KJdotIO/cadence/releases/tag/${tag}`,
+  ...extra,
+});
+
+test('offers the highest version, betas included, only when betas are wanted', async () => {
+  const asked: string[] = [];
+  const updater = createUpdater({
+    current: '1.0.0',
+    store: memoryStore(),
+    open: () => {},
+    onUpdate: () => {},
+    fetch: async (input) => {
+      asked.push(input);
+      const all = [
+        release('v1.0.1'),
+        release('v1.2.0-beta.1', { draft: true }),
+        release('v1.1.0-beta.2', { prerelease: true }),
+        release('v1.1.0-beta.1', { prerelease: true }),
+      ];
+      return {
+        ok: true,
+        json: async () => (input.endsWith('/latest') ? all[0] : all),
+      };
+    },
+    firstDelay: 5,
+    interval: 60_000,
+  });
+
+  updater.turn(true, false);
+  await expect.poll(() => updater.current()?.version).toBe('1.0.1');
+
+  updater.turn(true, true);
+  await expect.poll(() => updater.current()?.version).toBe('1.1.0-beta.2');
+
+  // Turning betas off takes the beta notice away.
+  updater.turn(true, false);
+  expect(updater.current()).toBeNull();
+  await expect.poll(() => updater.current()?.version).toBe('1.0.1');
+  expect(asked).toEqual([
+    'https://api.github.com/repos/KJdotIO/cadence/releases/latest',
+    'https://api.github.com/repos/KJdotIO/cadence/releases?per_page=20',
+    'https://api.github.com/repos/KJdotIO/cadence/releases/latest',
+  ]);
+  updater.close();
+});

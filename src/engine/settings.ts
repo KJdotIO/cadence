@@ -32,6 +32,8 @@ export type Settings = {
   discordPaused: boolean;
   /** Checks GitHub for newer releases, once a day. */
   checkUpdates: boolean;
+  /** The check tells about betas too. */
+  betaUpdates: boolean;
 };
 
 /** Every choice there is. The first one holds until somebody changes it. */
@@ -54,6 +56,7 @@ const choices: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   discordGet: [true, false],
   discordPaused: [false, true],
   checkUpdates: [true, false],
+  betaUpdates: [false, true],
 };
 
 export const isChoice = (name: string, value: unknown): boolean =>
