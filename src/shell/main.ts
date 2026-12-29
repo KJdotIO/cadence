@@ -1,5 +1,7 @@
 import { join } from 'node:path';
 
+import betaLightIcon from '@assets/icon/beta-light.png?asset';
+import betaIcon from '@assets/icon/beta.png?asset';
 import darkIcon from '@assets/icon/dark.png?asset';
 import lightIcon from '@assets/icon/light.png?asset';
 import {
@@ -41,7 +43,11 @@ const folder = import.meta.dirname;
 const LONG_PAUSE = 5 * 60_000;
 
 // A beta is a second app, with data of its own.
-const name = version.includes('-') ? 'Cadence Beta' : 'Cadence';
+const beta = version.includes('-');
+const name = beta ? 'Cadence Beta' : 'Cadence';
+const dockIcons = beta
+  ? { dark: betaIcon, light: betaLightIcon }
+  : { dark: darkIcon, light: lightIcon };
 app.setName(name);
 // Its own folder, apart from the one that Cadence 3 used.
 if (!app.commandLine.hasSwitch('user-data-dir')) {
@@ -153,7 +159,7 @@ function run() {
   /** Does what the settings say about everything outside the page. */
   const follow = (settings: Settings) => {
     nativeTheme.themeSource = settings.look;
-    app.dock?.setIcon(settings.icon === 'light' ? lightIcon : darkIcon);
+    app.dock?.setIcon(dockIcons[settings.icon]);
     menuBar.turn(settings.menuBar);
     updater.turn(settings.checkUpdates);
   };

@@ -16,6 +16,8 @@ import { Mark } from './mark';
 import { Page } from './page';
 import { Group, Toggle, Words } from './settings-parts';
 
+import betaLightIcon from '../../../assets/icon/beta-light.png';
+import betaIcon from '../../../assets/icon/beta.png';
 import {
   choose,
   player,
@@ -100,6 +102,9 @@ const icons = [
   { value: 'light', title: 'White' },
 ] as const;
 
+/** Cadence Beta has waves behind its mark. */
+const betaIcons = { dark: betaIcon, light: betaLightIcon };
+
 function AppIcon(): JSX.Element {
   const id = createUniqueId();
   return (
@@ -120,7 +125,9 @@ function AppIcon(): JSX.Element {
               type="radio"
             />
             <span aria-hidden="true" data-icon={icon.value}>
-              <Mark />
+              <Show fallback={<Mark />} when={version().includes('-')}>
+                <img alt="" src={betaIcons[icon.value]} />
+              </Show>
             </span>
           </label>
         )}

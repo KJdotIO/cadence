@@ -18,7 +18,7 @@ module.exports = {
     identity: '-',
     hardenedRuntime: false,
     category: 'public.app-category.music',
-    icon: 'assets/icon/icon.icns',
+    icon: beta ? 'assets/icon/beta.icns' : 'assets/icon/icon.icns',
     // No version in the name, so the website can link to the newest download.
     artifactName: beta ? 'Cadence-Beta-${arch}.${ext}' : 'Cadence-${arch}.${ext}',
     target: [{ target: 'dmg', arch: 'arm64' }],
