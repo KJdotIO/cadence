@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cadence | YouTube Music for Mac</title>
+  <meta name="description" content="A free YouTube Music player for the Mac.">
+
+  <!--
+    Base URL (https://kjdotio.github.io/cadence/) appears only on these 4 lines
+    so moving to a custom domain later is a single find-and-replace:
+      1. <link rel="canonical">
+      2. <meta property="og:url">
+      3. <meta property="og:image">
+      4. <meta name="twitter:image">
+    All other paths on the page are relative.
+  -->
+  <meta name="google-site-verification" content="zC5zDac49XJ7IBA8_b_UI_v4IfixWsYAcGsdE1eLjAs">
+  <link rel="canonical" href="https://kjdotio.github.io/cadence/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Cadence">
+  <meta property="og:description" content="A free YouTube Music player for the Mac.">
+  <meta property="og:url" content="https://kjdotio.github.io/cadence/">
+  <meta property="og:image" content="https://kjdotio.github.io/cadence/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Cadence, YouTube Music in an app of its own for the Mac, beside monochrome record sleeves">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Cadence">
+  <meta name="twitter:description" content="A free YouTube Music player for the Mac.">
+  <meta name="twitter:image" content="https://kjdotio.github.io/cadence/assets/og.png">
+  <meta name="twitter:image:alt" content="Cadence, YouTube Music in an app of its own for the Mac, beside monochrome record sleeves">
+
+  <meta name="theme-color" content="#0b0b0e" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="color-scheme" content="dark light">
+
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" sizes="180x180">
+
+  <link rel="preload" href="assets/fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
+  <noscript><style>.drag-hint { display: none; }</style></noscript>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <!-- 1. OPENING -->
+    <section class="opening" aria-label="Introduction">
+      <div class="opening-text">
+        <div class="opening-inner">
+          <h1 class="wordmark">
+            <svg aria-hidden="true" fill="currentColor" viewBox="0 0 883.88 100" width="884" height="100">
+              <path d="M60.77 100Q40.47 100 26.96 94.31Q13.44 88.62 6.72 77.48Q0 66.35 0 49.97Q0 26 15.56 13Q31.12 0 60.86 0Q77.47 0 90.1 4.98Q102.73 9.96 109.83 19.02Q116.94 28.08 116.94 40.37H89.05Q89.05 34.41 85.46 30.12Q81.87 25.83 75.44 23.52Q69 21.21 60.36 21.21Q50.34 21.21 43.42 24.6Q36.49 27.99 32.95 34.05Q29.41 40.11 29.41 48.14V51.65Q29.41 59.59 32.95 65.72Q36.49 71.85 43.33 75.32Q50.18 78.79 60.04 78.79Q69.34 78.79 75.99 76.59Q82.65 74.38 86.25 70.17Q89.84 65.96 89.84 60.07H117.01Q117.01 72 110.16 81.02Q103.31 90.04 90.72 95.02Q78.12 100 60.77 100ZM128.07 98.31 175.57 1.69H207.38L254.89 98.31H223.93L216.63 82.83H164.78L157.55 98.31ZM174.36 61.88H207.05L198.26 42.24Q197.71 40.92 196.71 38.51Q195.72 36.1 194.65 33.36Q193.59 30.62 192.69 28.26Q191.78 25.9 191.34 24.77H190.29Q189.25 27.35 187.91 30.7Q186.56 34.05 185.31 37.19Q184.06 40.33 183.16 42.3ZM266.81 98.31V1.69H320.84Q338.7 1.69 351.61 7.28Q364.52 12.87 371.45 23.65Q378.38 34.44 378.38 50.03Q378.38 65.56 371.45 76.35Q364.52 87.13 351.61 92.72Q338.7 98.31 320.84 98.31ZM295.43 77.1H319.18Q325.84 77.1 331.27 75.35Q336.7 73.6 340.67 70.32Q344.64 67.05 346.78 62.32Q348.91 57.6 348.91 51.58V48.27Q348.91 42.25 346.78 37.56Q344.64 32.88 340.67 29.6Q336.7 26.32 331.27 24.61Q325.84 22.9 319.18 22.9H295.43ZM395.82 98.31V1.69H496.55V22.9H424.52V39.13H487.59V59.65H424.52V77.1H497.68V98.31ZM515 98.31V1.69H540.6L590.69 46.77Q591.98 47.86 593.98 49.84Q595.97 51.82 598.14 53.95Q600.31 56.07 601.97 57.78H603.25Q603.18 55.3 603.09 51.49Q602.99 47.67 602.99 44.71V1.69H630.08V98.31H604.83L555.97 54.2Q552.63 51.23 548.94 47.6Q545.26 43.98 543.03 41.77H541.9Q541.96 43.67 542.02 47.7Q542.09 51.74 542.09 56.42V98.31ZM708.38 100Q688.08 100 674.56 94.31Q661.05 88.62 654.33 77.48Q647.61 66.35 647.61 49.97Q647.61 26 663.17 13Q678.73 0 708.47 0Q725.07 0 737.7 4.98Q750.33 9.96 757.44 19.02Q764.55 28.08 764.55 40.37H736.66Q736.66 34.41 733.07 30.12Q729.47 25.83 723.04 23.52Q716.61 21.21 707.97 21.21Q697.95 21.21 691.02 24.6Q684.1 27.99 680.56 34.05Q677.02 40.11 677.02 48.14V51.65Q677.02 59.59 680.56 65.72Q684.1 71.85 690.94 75.32Q697.78 78.79 707.65 78.79Q716.94 78.79 723.6 76.59Q730.25 74.38 733.85 70.17Q737.45 65.96 737.45 60.07H764.61Q764.61 72 757.77 81.02Q750.92 90.04 738.32 95.02Q725.72 100 708.38 100ZM782.03 98.31V1.69H882.76V22.9H810.72V39.13H873.79V59.65H810.72V77.1H883.88V98.31Z"/>
+            </svg>
+            <span class="sr-only">Cadence</span>
+          </h1>
+          <p class="opening-lead">A free, open-source player for YouTube Music on your Mac.</p>
+          <div class="opening-actions">
+            <span class="coming-soon">Coming soon</span>
+            <a class="opening-link" href="https://github.com/KJdotIO/cadence">View on GitHub</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="wall" id="wall" aria-hidden="true">
+        <div class="wall-columns">
+          <!-- Column 1: grooves, mark, ribbon, eclipse, roll -->
+          <div class="wall-column">
+            <div class="wall-track" data-dir="-1" data-stagger="0.56">
+              <div class="wall-run">
+                <div class="sleeve"><img src="assets/sleeves/grooves.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/mark.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/ribbon.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/eclipse.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve sleeve-paper"><img src="assets/sleeves/roll.svg" alt="" width="240" height="240"></div>
+              </div>
+              <div class="wall-run">
+                <div class="sleeve"><img src="assets/sleeves/grooves.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/mark.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/ribbon.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/eclipse.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve sleeve-paper"><img src="assets/sleeves/roll.svg" alt="" width="240" height="240"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Column 2: strings, grid, cut, contours, stack -->
+          <div class="wall-column">
+            <div class="wall-track" data-dir="1" data-stagger="0.14">
+              <div class="wall-run">
+                <div class="sleeve"><img src="assets/sleeves/strings.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve sleeve-paper"><img src="assets/sleeves/grid.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/cut.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/contours.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/stack.svg" alt="" width="240" height="240"></div>
+              </div>
+              <div class="wall-run">
+                <div class="sleeve"><img src="assets/sleeves/strings.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve sleeve-paper"><img src="assets/sleeves/grid.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/cut.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/contours.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/stack.svg" alt="" width="240" height="240"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Column 3: arcs, split, field, fan, dots -->
+          <div class="wall-column">
+            <div class="wall-track" data-dir="-1" data-stagger="0.72">
+              <div class="wall-run">
+                <div class="sleeve"><img src="assets/sleeves/arcs.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/split.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/field.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/fan.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve sleeve-paper"><img src="assets/sleeves/dots.svg" alt="" width="240" height="240"></div>
+              </div>
+              <div class="wall-run">
+                <div class="sleeve"><img src="assets/sleeves/arcs.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/split.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/field.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve"><img src="assets/sleeves/fan.svg" alt="" width="240" height="240"></div>
+                <div class="sleeve sleeve-paper"><img src="assets/sleeves/dots.svg" alt="" width="240" height="240"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button class="motion-toggle wall-toggle" id="wall-toggle" type="button" aria-label="Pause wall animation" hidden>
+        <svg class="icon-pause" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+          <rect x="3" y="2.5" width="3.5" height="11" rx="0.8"/>
+          <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.8"/>
+        </svg>
+        <svg class="icon-play" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+          <path d="M4 2.8v10.4L13 8 4 2.8Z"/>
+        </svg>
+      </button>
+    </section>
+
+    <section class="grid-shell feature playing" aria-labelledby="playing-title">
+      <picture>
+        <source media="(max-width: 680px)" srcset="assets/img/playing-phone.webp" width="1372" height="1666">
+        <img src="assets/img/playing-1440.webp"
+          srcset="assets/img/playing-1440.webp 1440w, assets/img/playing-2880.webp 2880w"
+          sizes="(min-width: 1440px) 1344px, (min-width: 1200px) calc(100vw - 96px), 92vw"
+          width="2880" height="1798" loading="lazy" decoding="async"
+          alt="Now Playing with the red cat cover of calvera by fyodor and Apéro above the playback controls.">
+      </picture>
+      <h2 class="display-xl" id="playing-title">Now Playing</h2>
+      <p>The background takes its colour from the cover. Start a radio from any song, and drag the queue into the order you want.</p>
+    </section>
+
+    <div class="grid-shell feature catalogue">
+      <section aria-labelledby="search">
+        <h2 class="display-md" id="search">Search</h2>
+        <p>Press <kbd><span aria-hidden="true">⌘K</span><span class="sr-only">Command K</span></kbd> and start typing.</p>
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/img/search-light.webp">
+          <img src="assets/img/search-dark.webp" width="930" height="768" loading="lazy"
+            alt="A search for Daft Punk shows the duo as the top result.">
+        </picture>
+      </section>
+      <section aria-labelledby="playlists">
+        <h2 class="display-md" id="playlists">Playlists</h2>
+        <p>Make a playlist and fill it without leaving the page. It’s saved to YouTube Music, so it’s on your phone too.</p>
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="assets/img/playlist-light.webp">
+          <img src="assets/img/playlist-dark.webp" width="1096" height="905" loading="lazy"
+            alt="A playlist called Smoke and brass, with four songs and buttons to play, shuffle and add more.">
+        </picture>
+      </section>
+    </div>
+
+    <section class="feature divider-section" aria-labelledby="divider-heading">
+      <div class="grid-shell divider-header">
+        <h2 id="divider-heading" class="display-xl">Light or dark</h2>
+        <p class="divider-caption"><span class="drag-hint">Drag the line to compare. </span>Follow your Mac, or pick one.</p>
+      </div>
+
+      <div class="grid-shell">
+        <div class="compare" id="compare">
+          <picture>
+            <source media="(max-width: 680px)" srcset="assets/img/divider-light-phone.webp" width="1392" height="1060">
+            <img
+              class="compare-img compare-base"
+              src="assets/img/divider-light-1440.webp"
+              srcset="assets/img/divider-light-1440.webp 1440w, assets/img/divider-light-2880.webp 2880w"
+              sizes="(min-width: 1440px) 1344px, (min-width: 1200px) calc(100vw - 96px), 92vw"
+              width="2880"
+              height="1798"
+              loading="lazy"
+              decoding="async"
+              alt="Moses Yoofee Trio artist page in Cadence light mode"
+            >
+          </picture>
+          <div class="compare-overlay">
+            <picture>
+              <source media="(max-width: 680px)" srcset="assets/img/divider-dark-phone.webp" width="1392" height="1060">
+              <img
+                class="compare-img"
+                src="assets/img/divider-dark-1440.webp"
+                srcset="assets/img/divider-dark-1440.webp 1440w, assets/img/divider-dark-2880.webp 2880w"
+                sizes="(min-width: 1440px) 1344px, (min-width: 1200px) calc(100vw - 96px), 92vw"
+                width="2880"
+                height="1798"
+                loading="lazy"
+                decoding="async"
+                alt="Moses Yoofee Trio artist page in Cadence dark mode"
+              >
+            </picture>
+          </div>
+          <div class="compare-line" aria-hidden="true">
+            <span class="compare-handle">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7.5 6 3.5 10l4 4"/>
+                <path d="M12.5 6l4 4-4 4"/>
+              </svg>
+            </span>
+          </div>
+          <label class="sr-only" for="compare-range">Compare dark and light appearance</label>
+          <input
+            id="compare-range"
+            class="compare-range"
+            type="range"
+            min="0"
+            max="100"
+            value="63"
+            step="1"
+          >
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-shell feature notes" aria-label="Playback">
+      <div>
+        <h2 class="display-sm">Lyrics</h2>
+        <p>Timed lyrics follow the song. Click a line to jump to it.</p>
+      </div>
+      <div>
+        <h2 class="display-sm">Menu bar</h2>
+        <p>Close the window and the music keeps playing. The controls are in the menu bar.</p>
+      </div>
+      <div>
+        <h2 class="display-sm">Discord</h2>
+        <p>Show what’s playing on your profile. It’s off until you turn it on.</p>
+      </div>
+    </section>
+
+    <section class="grid-shell feature faq-section" aria-labelledby="questions">
+      <h2 class="display-md" id="questions">Questions</h2>
+      <dl class="faq-list">
+        <div class="faq-row">
+          <dt class="faq-q">Do I need YouTube Premium?</dt>
+          <dd class="faq-a">Yes, for now. Free accounts haven’t been tested.</dd>
+        </div>
+
+        <div class="faq-row">
+          <dt class="faq-q">How do I sign in?</dt>
+          <dd class="faq-a">With your Google account, in Google’s own window. Cadence doesn’t read your password. The sign-in stays on your Mac, in cookies that aren’t encrypted. The <a href="https://github.com/KJdotIO/cadence/blob/main/PRIVACY.md">privacy page</a> has the details.</dd>
+        </div>
+
+        <div class="faq-row">
+          <dt class="faq-q">Why does macOS show a warning?</dt>
+          <dd class="faq-a">Cadence isn’t signed with a paid Apple certificate, so macOS blocks it the first time. Go to System Settings, then Privacy &amp; Security, and click Open Anyway.</dd>
+        </div>
+
+
+        <div class="faq-row">
+          <dt class="faq-q">Is it made by YouTube?</dt>
+          <dd class="faq-a">No. It isn’t affiliated with YouTube or Google.</dd>
+        </div>
+      </dl>
+    </section>
+  </main>
+
+  <footer class="closing">
+    <div class="grid-shell closing-bar">
+      <span class="coming-soon">Cadence for Mac. Coming soon.</span>
+      <nav class="closing-links" aria-label="Footer">
+        <a href="https://github.com/KJdotIO/cadence">GitHub</a>
+        <a href="https://github.com/KJdotIO/cadence/blob/main/PRIVACY.md">Privacy</a>
+        <a href="https://github.com/KJdotIO/cadence/blob/main/CREDITS.md">Credits</a>
+        <a href="https://github.com/KJdotIO/cadence/blob/main/LICENSE">MIT licence</a>
+      </nav>
+    </div>
+
+    <div class="closing-mark" aria-hidden="true">
+      <svg class="closing-c" fill="currentColor" viewBox="0 0 128 128" width="128" height="128">
+        <path d="M66.27 114Q45.97 114 32.45 108.31Q18.94 102.62 12.22 91.48Q5.5 80.35 5.5 63.97Q5.5 40 21.06 27Q36.62 14 66.36 14Q82.96 14 95.59 18.98Q108.22 23.96 115.33 33.02Q122.44 42.08 122.44 54.37H94.55Q94.55 48.41 90.96 44.12Q87.36 39.83 80.93 37.52Q74.5 35.21 65.86 35.21Q55.84 35.21 48.91 38.6Q41.99 41.99 38.45 48.05Q34.91 54.11 34.91 62.14V65.65Q34.91 73.59 38.45 79.72Q41.99 85.85 48.83 89.32Q55.67 92.79 65.54 92.79Q74.83 92.79 81.49 90.59Q88.14 88.38 91.74 84.17Q95.34 79.96 95.34 74.07H122.5Q122.5 86 115.66 95.02Q108.81 104.04 96.21 109.02Q83.61 114 66.27 114Z"/>
+      </svg>
+    </div>
+  </footer>
+
+  <script src="main.js" defer></script>
+</body>
+</html>
