@@ -468,13 +468,6 @@ function About(): JSX.Element {
         name="checkUpdates"
         title="Check for updates"
       />
-      <Show when={settings().checkUpdates}>
-        <Toggle
-          about="Early versions, which may have faults."
-          name="betaUpdates"
-          title="Get beta updates"
-        />
-      </Show>
     </Group>
   );
 }

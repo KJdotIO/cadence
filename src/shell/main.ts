@@ -40,10 +40,12 @@ const folder = import.meta.dirname;
 /** How long a pause lasts before YouTube's page is opened afresh. */
 const LONG_PAUSE = 5 * 60_000;
 
-app.setName('Cadence');
+// A beta is a second app, with data of its own.
+const name = version.includes('-') ? 'Cadence Beta' : 'Cadence';
+app.setName(name);
 // Its own folder, apart from the one that Cadence 3 used.
 if (!app.commandLine.hasSwitch('user-data-dir')) {
-  app.setPath('userData', join(app.getPath('appData'), 'Cadence'));
+  app.setPath('userData', join(app.getPath('appData'), name));
 }
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 limitMemory(app);
@@ -153,7 +155,7 @@ function run() {
     nativeTheme.themeSource = settings.look;
     app.dock?.setIcon(settings.icon === 'light' ? lightIcon : darkIcon);
     menuBar.turn(settings.menuBar);
-    updater.turn(settings.checkUpdates, settings.betaUpdates);
+    updater.turn(settings.checkUpdates);
   };
   follow(engine.snapshot().settings);
 

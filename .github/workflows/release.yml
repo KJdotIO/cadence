@@ -51,13 +51,13 @@ jobs:
           pnpm check
           pnpm test:app
           pnpm dist
-          codesign --verify --deep --strict pack/mac-arm64/Cadence.app
+          codesign --verify --deep --strict pack/mac-arm64/*.app
 
       - if: steps.version.outputs.new
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: dmg
-          path: pack/Cadence-arm64.dmg
+          path: pack/*.dmg
           if-no-files-found: error
 
   # Can write releases, so it runs no code from this repository.
@@ -85,6 +85,6 @@ jobs:
           if [[ -n "$previous" ]]; then
             flags+=(--notes-start-tag "$previous")
           fi
-          gh release create "v$VERSION" Cadence-arm64.dmg \
+          gh release create "v$VERSION" ./*.dmg \
             --target "$GITHUB_SHA" --title "Cadence $VERSION" \
             --generate-notes "${flags[@]}"

@@ -70,6 +70,9 @@ const comparePre = (a: string[], b: string[]): number => {
   return 0;
 };
 
+const isBeta = (version: string): boolean =>
+  (parseVersion(version)?.pre.length ?? 0) > 0;
+
 /** True only when `latest` is a valid version strictly higher than `current`. */
 export const isNewerVersion = (latest: string, current: string): boolean => {
   const next = parseVersion(latest);
@@ -104,7 +107,6 @@ export const isReleaseUrl = (value: unknown): value is string => {
 export const parseRelease = (
   body: unknown,
   current: string,
-  betas = false,
 ): Release | null => {
   if (!body || typeof body !== 'object') return null;
   const { tag_name, html_url, draft, prerelease } = body as {
@@ -113,19 +115,20 @@ export const parseRelease = (
     draft?: unknown;
     prerelease?: unknown;
   };
-  if (draft === true || (prerelease === true && !betas)) return null;
+  // Cadence takes full releases, and Cadence Beta takes betas.
+  if (draft === true || (prerelease === true) !== isBeta(current)) return null;
   if (typeof tag_name !== 'string' || !isReleaseUrl(html_url)) return null;
   if (!isNewerVersion(tag_name, current)) return null;
   return { version: tag_name.trim().replace(/^v/i, ''), url: html_url };
 };
 
-/** The highest newer version in a list of releases, betas included. */
+/** The highest newer beta in a list of releases. */
 const highest = (body: unknown, current: string): Release | null => {
   if (!Array.isArray(body)) return null;
   let best: Release | null = null;
   for (const item of body) {
     const since: string = best ? best.version : current;
-    const newer: Release | null = parseRelease(item, since, true);
+    const newer: Release | null = parseRelease(item, since);
     if (newer) best = newer;
   }
   return best;
@@ -136,12 +139,12 @@ export const checkRelease = async (
   current: string,
   fetch: FetchLike,
   signal?: AbortSignal,
-  betas = false,
 ): Promise<Release | null> => {
   const timeout = AbortSignal.timeout(TIMEOUT);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const beta = isBeta(current);
   try {
-    const reply = await fetch(betas ? RECENT_URL : LATEST_URL, {
+    const reply = await fetch(beta ? RECENT_URL : LATEST_URL, {
       signal: combined,
       headers: {
         'user-agent': 'Cadence',
@@ -151,7 +154,7 @@ export const checkRelease = async (
     });
     if (!reply.ok) return null;
     const body: unknown = await reply.json();
-    return betas ? highest(body, current) : parseRelease(body, current);
+    return beta ? highest(body, current) : parseRelease(body, current);
   } catch {
     return null;
   }
@@ -178,7 +181,6 @@ export const createUpdater = ({
   interval = CHECK_EVERY,
 }: Options) => {
   let enabled = false;
-  let beta = false;
   let closed = false;
   let found: Update | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -216,7 +218,7 @@ export const createUpdater = ({
     active?.abort();
     const controller = new AbortController();
     active = controller;
-    const release = await checkRelease(current, fetch, controller.signal, beta);
+    const release = await checkRelease(current, fetch, controller.signal);
     // A check that was stopped must not set the time of the next one.
     if (controller.signal.aborted) return;
     active = null;
@@ -230,15 +232,15 @@ export const createUpdater = ({
 
   return {
     current: (): Update | null => found,
-    turn: (on: boolean, betas = false) => {
-      if (closed || (on === enabled && betas === beta)) return;
-      const starting = on && !enabled;
+    turn: (on: boolean) => {
+      if (closed || on === enabled) return;
       enabled = on;
-      beta = betas;
-      stop();
-      publish(null);
-      // Somebody who changes which releases they want is waiting to see.
-      if (on) schedule(starting ? firstDelay : 0);
+      if (!on) {
+        stop();
+        publish(null);
+        return;
+      }
+      schedule(firstDelay);
     },
     dismiss: () => {
       if (!found || found.dismissed) return;

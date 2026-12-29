@@ -23,7 +23,7 @@
     "format:check": "oxfmt --check src tests",
     "typecheck": "tsc --noEmit",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
-    "dist": "electron-vite build && electron-builder --mac -p never"
+    "dist": "electron-vite build && electron-builder --config electron-builder.config.cjs --mac -p never"
   },
   "engines": {
     "node": ">=22",

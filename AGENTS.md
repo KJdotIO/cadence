@@ -16,7 +16,7 @@ A change goes out in three stages. The user decides when it moves to the next on
 2. Publish a beta when the change works for the user and they want others to try it.
 3. Publish a full release when the user has used the beta for a few days without faults.
 
-A beta is public. GitHub marks it as a pre-release. Only people with **Get beta updates** turned on are told about it.
+A beta is public. GitHub marks it as a pre-release. It builds **Cadence Beta**, a second app with its own data. Only Cadence Beta is told about newer betas.
 
 Every build comes from `main`, so a release includes all merged changes. Do not merge unfinished work.
 
@@ -31,7 +31,5 @@ Choose the number from the changes since the last full release:
 To make a beta, add `-beta.1` to that number. For each later beta, increase the last number.
 
 To make a full release from a beta, remove `-beta` and its number.
-
-A beta must not change saved data in a way that the last full release cannot read. Then a tester can go back.
 
 Do not create tags or releases by hand.
