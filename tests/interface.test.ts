@@ -1016,3 +1016,25 @@ test('an expired account with empty library keeps the account switcher reachable
     page.getByRole('button', { name: 'Sign in to YouTube Music' }),
   ).toHaveCount(0);
 });
+
+test('Review 3 #3: failed cookie cleanup notice stays visible on the welcome screen after removing the last account', async ({
+  address,
+  page,
+}) => {
+  await page.goto(`${address}?state=cleanup-fail`);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const group = page.getByRole('region', { name: 'Accounts' });
+  const dialog = page.getByRole('alertdialog');
+
+  await group.getByRole('button', { name: 'Remove Oda Finch' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await group.getByRole('button', { name: 'Remove Maren Vale' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+
+  await expect(
+    page.getByRole('button', { name: 'Sign in to YouTube Music' }),
+  ).toBeVisible();
+  await expect(page.locator('.toast')).toContainText(
+    'Couldn’t finish clearing sign-in data',
+  );
+});

@@ -618,7 +618,8 @@
   padding-right: 10px;
 }
 
-body:has(.room[data-state='open']) :is(.toast, .again) {
+body:has(.room[data-state='open']) :is(.toast, .again),
+body:has(.welcome) .toast {
   left: 50%;
   bottom: 24px;
 }

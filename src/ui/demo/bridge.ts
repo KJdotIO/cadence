@@ -563,6 +563,12 @@ export const createDemo = (state: string | null): Bridge => {
             accounts = { active: 'default', list: [] };
             engine.switchStore(storeFor('default'), 'signed-out', false);
             hear({ type: 'switched', snapshot: buildSnapshot() });
+            if (state === 'cleanup-fail') {
+              hear({
+                type: 'notice',
+                text: 'Couldn’t finish clearing sign-in data. Cadence will retry next time it opens.',
+              });
+            }
             return;
           }
           accounts = { active: list[0].id, list };

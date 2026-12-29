@@ -382,8 +382,8 @@ export function App(): JSX.Element {
         <PlaylistForm />
         <DeletePlaylist />
         <RemoveAccount />
-        <Toast />
       </Show>
+      <Toast />
     </Show>
   );
 }
