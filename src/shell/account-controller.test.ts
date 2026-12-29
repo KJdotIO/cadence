@@ -531,3 +531,56 @@ test('Defect 7: failed partition cleanup is recorded, notifies the user, is neve
   second.close();
   rootStore.close();
 });
+
+test('Review 3 #1: sign-in without DATASYNC_ID opens gate and becomes ready after retries exhaust', async () => {
+  const rootStore = openStore(file);
+  rootStore.writeAccount('accounts', {
+    active: DEFAULT_ACCOUNT,
+    list: [{ id: DEFAULT_ACCOUNT, name: 'Account A', hash: 'hash-a' }],
+  });
+  scopeStore(rootStore, DEFAULT_ACCOUNT).write('heard', ['song-a']);
+
+  const gate = createGate();
+  const sessions: string[] = [];
+  const part = partitionFor(DEFAULT_ACCOUNT);
+  let opens = 0;
+
+  const controller = createAccountController({
+    rootStore,
+    retryDelayMs: 5,
+    engine: () => ({
+      pause: () => undefined,
+      remember: () => undefined,
+      setSession: (s) => void sessions.push(s),
+      switchStore: () => undefined,
+    }),
+    youtube: () => ({
+      open: () => {
+        opens++;
+        gate.close();
+        // Real app: hidden page reloads and fires signedIn(null, part) again.
+        queueMicrotask(() => void controller.onSignedIn(null, part));
+      },
+      stop: () => gate.drop(),
+      drop: () => gate.drop(),
+      ready: () => gate.open(),
+      switchPartition: () => gate.drop(),
+      clearPartition: async () => undefined,
+      signIn: () => undefined,
+      signInNew: () => undefined,
+    }),
+    onSwitched: () => undefined,
+    onAccounts: () => undefined,
+    onNotice: () => undefined,
+  });
+
+  await controller.onSignedIn(null, part);
+  await expect.poll(() => gate.isOpen(), { timeout: 2000 }).toBe(true);
+  expect(opens).toBe(3);
+  expect(sessions.at(-1)).toBe('ready');
+  expect(scopeStore(rootStore, DEFAULT_ACCOUNT).read('heard')?.value).toEqual([
+    'song-a',
+  ]);
+  controller.close();
+  rootStore.close();
+});

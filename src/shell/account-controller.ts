@@ -379,7 +379,13 @@ export const createAccountController = (ports: Ports) => {
             identityRetries++;
             const delay = ports.retryDelayMs ?? 1500;
             retryTimer = setTimeout(() => ports.youtube().open(), delay);
+            return;
           }
+          // Retries exhausted: carry on without erasing local data so the app
+          // never hangs with a closed gate.
+          identityRetries = 0;
+          ports.youtube().ready?.();
+          ports.engine().setSession('ready');
           return;
         }
 
