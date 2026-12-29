@@ -820,3 +820,31 @@ test('search puts Artists and Albums side by side when wide and stacked when nar
     })
     .toBe(true);
 });
+
+test('shows a dismissible update notice and lists the release in Settings', async ({
+  address,
+  page,
+}) => {
+  await page.goto(`${address}?state=update`);
+  const notice = page.locator('.update-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Cadence 1.3.0 is available.');
+  await expect(
+    notice.getByRole('button', { name: 'View release' }),
+  ).toBeVisible();
+
+  await notice.getByRole('button', { name: 'Dismiss update notice' }).click();
+  await expect(notice).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByText('Cadence 1.3.0 is available')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'View release' }),
+  ).toBeVisible();
+
+  const toggle = page.getByRole('switch', { name: /Check for updates/ });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(page.getByText('Cadence 1.3.0 is available')).toHaveCount(0);
+});

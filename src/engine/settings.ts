@@ -30,6 +30,8 @@ export type Settings = {
   discordGet: boolean;
   /** It stays while the song is paused. */
   discordPaused: boolean;
+  /** Checks GitHub for newer releases, once a day. */
+  checkUpdates: boolean;
 };
 
 /** Every choice there is. The first one holds until somebody changes it. */
@@ -51,6 +53,7 @@ const choices: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   discordListen: [true, false],
   discordGet: [true, false],
   discordPaused: [false, true],
+  checkUpdates: [true, false],
 };
 
 export const isChoice = (name: string, value: unknown): boolean =>

@@ -19,7 +19,6 @@ You can clear your listening history and recent searches in Settings. Signing ou
 - Better Lyrics (`api.betterlyrics.org`) receives the title, first artist, album and length of a song when Cadence looks for its lyrics.
 - LRCLIB (`lrclib.net`) receives the title and first artist if Better Lyrics doesn't have the song.
 - Discord receives what you're playing if you turn that on in Settings. It's off by default, and you choose what it shows. Cadence passes this to the Discord app on your Mac, which sends it on.
+- GitHub (`api.github.com`) is asked once a day whether a newer release of Cadence is available. It receives no account details, no identifiers and no cookies. You can turn this off in Settings.
 
 The lyrics services receive no account details and no cookies. To stop using them, set the lyrics source to YouTube Music in Settings.
-
-Cadence doesn't check for updates.

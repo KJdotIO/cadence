@@ -23,6 +23,7 @@ import {
   send,
   session,
   settings,
+  update,
   version,
 } from '../client';
 
@@ -443,6 +444,30 @@ function About(): JSX.Element {
           View on GitHub
         </button>
       </div>
+      <Show when={update()}>
+        {(available) => (
+          <div class="settings-row">
+            <Words
+              about="Download the new release from GitHub."
+              title={`Cadence ${available().version} is available`}
+            />
+            <button
+              class="button settings-button"
+              data-main
+              data-plain
+              onClick={() => void send('openUpdate')}
+              type="button"
+            >
+              View release
+            </button>
+          </div>
+        )}
+      </Show>
+      <Toggle
+        about="Asks GitHub once a day. Sends no account details."
+        name="checkUpdates"
+        title="Check for updates"
+      />
     </Group>
   );
 }

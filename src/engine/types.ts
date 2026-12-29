@@ -280,6 +280,15 @@ export type SidebarChoice = {
   order: string[];
 };
 
+export type Update = {
+  /** Version number without leading `v`, e.g. `1.0.1`. */
+  version: string;
+  /** Release page on GitHub. */
+  url: string;
+  /** Whether the floating notice for this version has been dismissed. */
+  dismissed: boolean;
+};
+
 export type Snapshot = {
   /** By playlist. A list that is not here has its own order. */
   sorts: Record<string, Sort>;
@@ -294,6 +303,8 @@ export type Snapshot = {
   /** What stood beside the picture in Now Playing last. Also the shell's. */
   panel?: 'lyrics' | 'queue' | null;
   version?: string;
+  /** Newer release found by the shell, if any. */
+  update?: Update | null;
 };
 
 /** How much is remembered about what somebody did. */

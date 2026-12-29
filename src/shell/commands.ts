@@ -1,12 +1,20 @@
 import type { SidePage } from '@/engine/sidebar';
-import type { Card, PlaylistWords, Repeat, Song, Sort } from '@/engine/types';
+import type {
+  Card,
+  PlaylistWords,
+  Repeat,
+  Song,
+  Sort,
+  Update,
+} from '@/engine/types';
 
 /** What the shell asks of the interface. */
 export type ShellEvent =
   | { type: 'show'; panel: 'lyrics' | 'queue' | 'art' }
   | { type: 'go'; place: string }
   | { type: 'step'; by: number }
-  | { type: 'refresh' };
+  | { type: 'refresh' }
+  | { type: 'update'; update: Update | null };
 
 /**
  * Everything the interface can ask for. Messages are checked on arrival: the
@@ -90,6 +98,10 @@ export type Commands = {
   forgetHeard: () => void;
   /** Opens the page of this project, in the browser. */
   project: () => void;
+  /** Opens the newer release page on GitHub, in the browser. */
+  openUpdate: () => void;
+  /** Dismisses the floating notice for the current newer version. */
+  dismissUpdate: () => void;
   /** Copies the address of something on YouTube Music. */
   copy: (link: string) => void;
   sort: (id: string, by: Sort['by'], down: boolean) => void;
@@ -211,6 +223,8 @@ const checks: Record<keyof Commands, Check[]> = {
   kept: [],
   forgetHeard: [],
   project: [],
+  openUpdate: [],
+  dismissUpdate: [],
   copy: [
     (value) =>
       address(value) &&

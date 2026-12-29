@@ -11,4 +11,7 @@ test('takes only songs and cards that the engine can use', () => {
   const card = { id: 'a', title: 'Album', kind: 'album' };
   expect(isCommand('save', [card, true])).toBe(true);
   expect(isCommand('save', [{ ...card, kind: 'toString' }, true])).toBe(false);
+  expect(isCommand('openUpdate', [])).toBe(true);
+  expect(isCommand('openUpdate', ['https://evil.example'])).toBe(false);
+  expect(isCommand('dismissUpdate', [])).toBe(true);
 });

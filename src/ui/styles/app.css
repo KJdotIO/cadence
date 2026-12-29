@@ -516,13 +516,18 @@
   flex: none;
 }
 
+.update-notice {
+  gap: 12px;
+  padding-right: 10px;
+}
+
 body:has(.room[data-state='open']) :is(.toast, .again) {
   left: 50%;
   bottom: 24px;
 }
 
 /* It makes room for the time under the pointer. */
-body:has(.bar .seek-tip) .toast {
+body:has(.bar .seek-tip) :is(.toast, .again) {
   bottom: calc(var(--bar) + var(--bar-gap) * 2 + 44px);
 }
 

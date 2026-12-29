@@ -8,6 +8,7 @@ import {
   clipboard,
   ipcMain,
   nativeTheme,
+  net,
   powerMonitor,
   shell,
 } from 'electron';
@@ -25,6 +26,7 @@ import { limitMemory } from './memory';
 import { setMenu } from './menu';
 import { createMenuBar } from './menu-bar';
 import { openStore } from './store';
+import { createUpdater } from './update';
 import { createMainWindow } from './window';
 
 import { version } from '../../package.json';
@@ -130,6 +132,13 @@ function run() {
     },
   });
   const menuBar = createMenuBar(() => engine, window.open);
+  const updater = createUpdater({
+    current: app.getVersion(),
+    fetch: (input, init) => net.fetch(input, init),
+    store,
+    open: (url) => void shell.openExternal(url),
+    onUpdate: (update) => window.send({ type: 'update', update }),
+  });
 
   const engine: Engine = new Engine({
     player: youtube.player,
@@ -144,6 +153,7 @@ function run() {
     nativeTheme.themeSource = settings.look;
     app.dock?.setIcon(settings.icon === 'light' ? lightIcon : darkIcon);
     menuBar.turn(settings.menuBar);
+    updater.turn(settings.checkUpdates);
   };
   follow(engine.snapshot().settings);
 
@@ -168,6 +178,7 @@ function run() {
       place: store.read<string>('place')?.value,
       panel: store.read<'lyrics' | 'queue' | null>('panel')?.value,
       version,
+      update: updater.current(),
     }),
     opened: window.opened,
     openPlaylist: (id) => engine.pages.openPlaylist(id),
@@ -230,6 +241,8 @@ function run() {
     kept: () => engine.kept(),
     forgetHeard: () => engine.forgetHeard(),
     project: openProject,
+    openUpdate: () => updater.open(),
+    dismissUpdate: () => updater.dismiss(),
     copy: (link) => clipboard.writeText(link),
     showWindow: (panel) => {
       menuBar.hideMini();
@@ -285,6 +298,7 @@ function run() {
     const opened = window.get();
     if (opened) store.write('window', opened.getNormalBounds());
     youtube.close();
+    updater.close();
     menuBar.turn(false);
   });
   app.on('will-quit', () => {
