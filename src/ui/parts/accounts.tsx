@@ -2,12 +2,10 @@ import * as Dialog from '@kobalte/core/dialog';
 import * as Menu from '@kobalte/core/dropdown-menu';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
-import { settingsPlace } from '@/engine/places';
-
 import { artAddress } from './art';
 import { Icon } from './icons';
 
-import { accounts, send, show } from '../client';
+import { accounts, openAccountsSettings, send } from '../client';
 
 import type { Account } from '@/engine/types';
 
@@ -55,6 +53,8 @@ export function AccountAvatar(props: {
 /** Switches accounts or adds another, from the bottom of the sidebar. */
 export function AccountSwitcher(): JSX.Element {
   const [open, setOpen] = createSignal(false);
+  let trigger: HTMLButtonElement | undefined;
+  let after: (() => void) | null = null;
   const active = createMemo(() => {
     const { active: id, list } = accounts();
     return list.find((account) => account.id === id) ?? list[0] ?? null;
@@ -73,6 +73,7 @@ export function AccountSwitcher(): JSX.Element {
             aria-label={`Account: ${current().name}`}
             class="place account-trigger"
             data-tip
+            ref={trigger}
             type="button"
           >
             <span class="place-icon">
@@ -84,7 +85,17 @@ export function AccountSwitcher(): JSX.Element {
             </span>
           </Menu.Trigger>
           <Menu.Portal>
-            <Menu.Content aria-label="Accounts" class="menu account-menu">
+            <Menu.Content
+              aria-label="Accounts"
+              class="menu account-menu"
+              onCloseAutoFocus={(event) => {
+                if (!after) return;
+                event.preventDefault();
+                const run = after;
+                after = null;
+                queueMicrotask(run);
+              }}
+            >
               <Menu.RadioGroup
                 onChange={(id) => {
                   setOpen(false);
@@ -125,9 +136,25 @@ export function AccountSwitcher(): JSX.Element {
                 <Icon name="plus" size={16} />
                 <span class="clip">Add account…</span>
               </Menu.Item>
-              <Menu.Item class="menu-item" onSelect={() => show(settingsPlace)}>
+              <Menu.Item
+                class="menu-item"
+                onSelect={() => {
+                  after = () => openAccountsSettings();
+                }}
+              >
                 <Icon name="settings" size={16} />
                 <span class="clip">Manage accounts…</span>
+              </Menu.Item>
+              <Menu.Item
+                class="menu-item"
+                onSelect={() => {
+                  const account = current();
+                  after = () =>
+                    setRemoving({ account, focus: trigger ?? null });
+                }}
+              >
+                <Icon name="bin" size={16} />
+                <span class="clip">Remove account…</span>
               </Menu.Item>
             </Menu.Content>
           </Menu.Portal>

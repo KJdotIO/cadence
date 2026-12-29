@@ -77,15 +77,29 @@
 .sidebar-end {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  gap: 4px;
   flex: none;
   min-width: 0;
   padding: 8px var(--side) 12px;
 }
 
 .account-trigger {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
+}
+
+.side-settings {
+  flex: none;
+  width: 38px;
+  height: 40px;
+  justify-content: center;
+  padding: 0;
+}
+
+.side-settings .place-icon {
+  width: 28px;
 }
 
 .account-avatar {
@@ -639,6 +653,25 @@ body:has(.bar .seek-tip) :is(.toast, .again) {
 
   .sidebar :is(h2, .place > .clip, .place-words, .account-chevron) {
     opacity: 0;
+  }
+
+  .sidebar-end {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+
+  .account-trigger {
+    flex: none;
+  }
+
+  .side-settings {
+    width: 100%;
+    padding: 0 8px;
+  }
+
+  .side-settings .place-icon {
+    width: 36px;
   }
 
   .sidebar-head {

@@ -22,6 +22,7 @@ import betaLightIcon from '../../../assets/icon/beta-light.png';
 import betaIcon from '../../../assets/icon/beta.png';
 import {
   accounts,
+  accountsFocus,
   choose,
   player,
   say,
@@ -31,6 +32,7 @@ import {
   update,
   version,
 } from '../client';
+import { calm } from '../motion';
 
 import type { Kept } from '@/engine/types';
 
@@ -309,19 +311,46 @@ const count = (many: number, one: string, more: string) =>
   `${many.toLocaleString('en-GB')} ${many === 1 ? one : more}`;
 
 function Accounts(): JSX.Element {
+  let heading: HTMLHeadingElement | undefined;
   const list = () => accounts().list;
   const activeId = () => accounts().active;
-  const subtitle = (id: string, handle?: string) => {
-    const status =
-      id === activeId()
-        ? session() === 'signed-out'
-          ? 'Signed out'
-          : 'Active'
-        : 'Signed in';
+  const subtitle = (id: string, handle?: string): string | undefined => {
+    if (id !== activeId()) return handle;
+    const status = session() === 'signed-out' ? 'Signed out' : 'Active';
     return handle ? `${handle} · ${status}` : status;
   };
+  let handledFocus = 0;
+  createEffect(
+    on(accountsFocus, (count) => {
+      if (count === 0 || count === handledFocus) return;
+      handledFocus = count;
+      requestAnimationFrame(() => {
+        if (!heading?.isConnected) return;
+        heading.scrollIntoView({
+          block: 'start',
+          behavior: calm() ? 'instant' : 'smooth',
+        });
+        heading.focus({ preventScroll: true });
+      });
+    }),
+  );
+  // Switching from Settings removes the clicked "Switch" button. Move focus
+  // to the Accounts heading so focus never falls back to document.body.
+  createEffect(
+    on(activeId, (_, before) => {
+      if (before === undefined || !heading) return;
+      queueMicrotask(() => {
+        if (
+          document.activeElement === document.body ||
+          document.activeElement === null
+        ) {
+          heading?.focus({ preventScroll: true });
+        }
+      });
+    }),
+  );
   return (
-    <Group title="Accounts">
+    <Group headingRef={(el) => (heading = el)} title="Accounts">
       <Show
         fallback={
           <div class="settings-row">

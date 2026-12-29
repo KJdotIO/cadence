@@ -21,6 +21,7 @@ import { setForming } from './playlist-form';
 import { createReorder, type Reorder } from './reorder';
 
 import {
+  accounts,
   arrange,
   arranged,
   editing,
@@ -541,14 +542,34 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
         </p>
       </Show>
       <div class="sidebar-end">
-        <AccountSwitcher />
-        <Place
-          hint="⌘,"
-          icon="settings"
-          name="Settings"
-          onOpen={() => show(settingsPlace)}
-          open={props.open === settingsPlace}
-        />
+        <Show
+          fallback={
+            <Place
+              hint="⌘,"
+              icon="settings"
+              name="Settings"
+              onOpen={() => show(settingsPlace)}
+              open={props.open === settingsPlace}
+            />
+          }
+          when={accounts().list.length > 0}
+        >
+          <AccountSwitcher />
+          <button
+            aria-current={props.open === settingsPlace ? 'page' : undefined}
+            aria-label="Settings"
+            class="place side-settings"
+            data-hint="⌘,"
+            data-tip="Settings"
+            onClick={() => show(settingsPlace)}
+            type="button"
+          >
+            <span class="place-icon" data-icon="settings">
+              <Icon name="settings" size={18} />
+            </span>
+            <span class="unseen">Settings</span>
+          </button>
+        </Show>
       </div>
       {/* The buttons have these names already. */}
       <Show when={tip()}>

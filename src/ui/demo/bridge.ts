@@ -219,7 +219,7 @@ export const createDemo = (state: string | null): Bridge => {
     return mine;
   };
 
-  if (state !== 'empty') {
+  if (state !== 'empty' && state !== 'expired') {
     const played: Card[] = [
       {
         kind: 'playlist',
@@ -335,6 +335,7 @@ export const createDemo = (state: string | null): Bridge => {
         await wait(state === 'loading' ? 1e9 : 60);
         if (state === 'error') throw new Error('no');
         if (state === 'partly' && part === 'artists') throw new Error('no');
+        if (state === 'expired') return [];
         if (part !== 'playlists') {
           if (state === 'empty') return [];
           const all = library[part];
@@ -470,7 +471,7 @@ export const createDemo = (state: string | null): Bridge => {
   }, 200);
 
   engine.setSession(
-    state === 'signed-out'
+    state === 'signed-out' || state === 'expired'
       ? 'signed-out'
       : state === 'offline'
         ? 'offline'

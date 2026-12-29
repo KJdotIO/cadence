@@ -6,12 +6,19 @@ import type { Settings } from '@/engine/settings';
 
 export function Group(props: {
   title: string;
+  headingRef?: (el: HTMLHeadingElement) => void;
   children: JSX.Element;
 }): JSX.Element {
   const id = createUniqueId();
   return (
     <section aria-labelledby={id} class="settings-group">
-      <h2 id={id}>{props.title}</h2>
+      <h2
+        id={id}
+        ref={props.headingRef}
+        tabIndex={props.headingRef ? -1 : undefined}
+      >
+        {props.title}
+      </h2>
       <div class="settings-card">{props.children}</div>
     </section>
   );
