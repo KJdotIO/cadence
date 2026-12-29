@@ -76,10 +76,16 @@
 
 .sidebar-end {
   position: relative;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 3px;
   flex: none;
+  min-width: 0;
   padding: 8px var(--side) 12px;
+}
+
+.account-trigger {
+  overflow: hidden;
 }
 
 .account-avatar {

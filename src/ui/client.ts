@@ -537,7 +537,8 @@ export const connect = async (to: Bridge): Promise<void> => {
       case 'accounts':
         setAccounts(event.accounts);
         break;
-      case 'switched':
+      case 'switched': {
+        const stayInSettings = place() === settingsPlace;
         batch(() => {
           scrolls.clear();
           sides.clear();
@@ -547,13 +548,16 @@ export const connect = async (to: Bridge): Promise<void> => {
           setLikes(new Map<string, boolean>());
           setNotice(null);
           setPath(
-            event.snapshot.place
-              ? { steps: [event.snapshot.place], at: 0 }
-              : { steps: [], at: -1 },
+            stayInSettings
+              ? { steps: [settingsPlace], at: 0 }
+              : event.snapshot.place
+                ? { steps: [event.snapshot.place], at: 0 }
+                : { steps: [], at: -1 },
           );
           take(event.snapshot);
         });
         break;
+      }
       case 'refresh':
         void reload();
         break;

@@ -268,6 +268,7 @@ export function App(): JSX.Element {
   const release = () =>
     queueMicrotask(() => {
       const focused = document.activeElement as HTMLElement | null;
+      if (focused?.closest('[role="dialog"], [role="alertdialog"]')) return;
       if (
         focused?.matches(
           ':is(button, [type="checkbox"], [type="radio"]):not(:focus-visible)',

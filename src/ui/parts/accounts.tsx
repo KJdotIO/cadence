@@ -54,6 +54,7 @@ export function AccountAvatar(props: {
 
 /** Switches accounts or adds another, from the bottom of the sidebar. */
 export function AccountSwitcher(): JSX.Element {
+  const [open, setOpen] = createSignal(false);
   const active = createMemo(() => {
     const { active: id, list } = accounts();
     return list.find((account) => account.id === id) ?? list[0] ?? null;
@@ -62,7 +63,12 @@ export function AccountSwitcher(): JSX.Element {
   return (
     <Show when={active()}>
       {(current) => (
-        <Menu.Root gutter={6} placement="top-start">
+        <Menu.Root
+          gutter={6}
+          onOpenChange={setOpen}
+          open={open()}
+          placement="top-start"
+        >
           <Menu.Trigger
             aria-label={`Account: ${current().name}`}
             class="place account-trigger"
@@ -80,13 +86,17 @@ export function AccountSwitcher(): JSX.Element {
           <Menu.Portal>
             <Menu.Content aria-label="Accounts" class="menu account-menu">
               <Menu.RadioGroup
-                onChange={(id) => void send('switchAccount', id)}
+                onChange={(id) => {
+                  setOpen(false);
+                  void send('switchAccount', id);
+                }}
                 value={accounts().active}
               >
                 <For each={accounts().list}>
                   {(account) => (
                     <Menu.RadioItem
                       class="menu-item account-item"
+                      closeOnSelect
                       value={account.id}
                     >
                       <AccountAvatar account={account} size={22} />
