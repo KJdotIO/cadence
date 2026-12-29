@@ -2,7 +2,7 @@ import type { Settings } from './settings';
 import type { PlayerState } from './types';
 
 const YOUTUBE = 'https://music.youtube.com';
-const PROJECT = 'https://github.com/KJdotIO/cadence';
+const PROJECT = 'https://kjdotio.github.io/cadence/';
 
 /** What Discord shows on a profile, in its own words. */
 export type Activity = {
