@@ -14,6 +14,8 @@ Cadence isn't signed with a paid Apple certificate, so macOS blocks it the first
 2. Go to System Settings > Privacy & Security.
 3. Click Open Anyway.
 
+If Google offers a passkey when you sign in, choose Try another way. Passkeys don't work in the sign-in window.
+
 ## Build it yourself
 
 You need Node.js 22 and pnpm 12, or later.
@@ -33,4 +35,4 @@ pnpm start
 
 ## Licence
 
-[MIT](LICENSE). [CREDITS.md](CREDITS.md) lists the work Cadence relies on. It isn't affiliated with YouTube or Google.
+[MIT](LICENSE). [CREDITS.md](CREDITS.md) lists the work Cadence relies on. Cadence isn't affiliated with YouTube or Google.

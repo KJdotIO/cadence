@@ -18,25 +18,23 @@ You must never wait for something that Cadence could already have known. This pa
 
 ## Where the memory goes
 
-The figure is `footprint`, which is what Activity Monitor calls Memory, added up over Cadence's processes. With a real library on an M3 Pro, Cadence takes about 630 to 660 MB while it plays, and 370 to 410 MB with the window closed.
+Measure memory the way Activity Monitor does, with `footprint`, added up over all of Cadence's processes. Most of it belongs to Chromium's drawing and YouTube's page. These keep it down:
 
-**Pictures of pages you have left.** Chromium keeps decoded pictures ready in case they come back, and its own limit is so high that browsing never reached it. A page needs 30 to 55 MB of them, and we found about 400. `src/shell/memory.ts` sets the limit to 32 MB. Pictures on screen are not affected.
+**Decoded pictures.** Chromium keeps them in case you come back to a page, with a limit so high that browsing never reaches it. `src/shell/memory.ts` lowers it. Pictures on screen are not affected.
 
-**Buffers for frosted glass and round corners.** Drawing these takes some 200 MB that Chromium frees only after a full second in which nothing at all is drawn. The seek bar moves four times a second, so that second never came. While you work in another app, the seek bar now moves every five seconds and the small bars rest. Both are right again the moment you come back. Lyrics keep exact time, because you may have them open beside your work.
+**Buffers for frosted glass and round corners.** Chromium frees these only after a full second in which nothing is drawn. While you work in another app, the seek bar moves every five seconds and the small bars rest. Lyrics keep exact time, because you may have them open beside your work.
 
-**Fewer effects, by choice.** With "Reduce effects" on, surfaces are solid, the small bars rest and the seek bar moves once a second. In the demo, with a song playing, it took the drawing process from 350 to 207 MB and all of Cadence's interface from 3% to 0.2% of a core.
+**Fewer effects, by choice.** With "Reduce effects" on, surfaces are solid, the small bars rest and the seek bar moves once a second.
 
-**V8's spare room.** `--optimize-for-size` takes about 100 MB off our page and 90 MB off YouTube's. In 54 song changes with it and 54 without, sound started after about 345 ms either way.
+**V8's spare room.** `--optimize-for-size` saves memory in both pages without slowing the start of a song.
 
-**Processes nobody needs.** YouTube installs a script that runs in a process of its own, for offline pages and notifications, and it looks for cameras, which starts another. `src/youtube/preload.ts` hides both features from the page. That saves about 35 MB, from the second launch on.
-
-**Pages held by mistake.** The last menu kept the page that it was opened on, some 640 elements and their pictures. The engine kept every playlist you opened instead of the last eight.
+**Processes nobody needs.** YouTube installs a service worker and looks for cameras, and each starts a process. `src/youtube/preload.ts` hides both features from the page.
 
 After five minutes paused, Cadence opens YouTube's page afresh and keeps the song and the place.
 
 ## Rules for new pages
 
-1. Run `pnpm memory` before a change to the interface is merged. It takes half a minute, needs macOS, and fails when one of the causes above returns.
+1. Run `pnpm memory` before a change to the interface is merged. It takes half a minute, needs macOS, and fails when memory use goes back up.
 2. Anything that moves by itself stops when `attended()` is false, unless it has to keep time. Then it calls `keepTime()`.
 3. A cache has a limit. So has a `Map` that grows with what you open.
 4. Something kept outside a page, such as a menu or a drag, lets go of the page's elements when it ends.
@@ -45,10 +43,10 @@ After five minutes paused, Cadence opens YouTube's page afresh and keeps the son
 
 ## Tried, and left out
 
-- A lower limit for the page itself (`force-gpu-mem-available-mb`) saves another 170 MB at 128 MB. Parts of the page can then stay blank: Chromium ran out of tiles in a full-screen window on a laptop, and even 256 MB is too little at 5K.
-- Turning off Skia Graphite saves most, but this Electron build then draws in software. A frame while scrolling goes from 8 ms to 37 ms. If you try it again, check `app.getGPUFeatureStatus()` before you believe the memory figure.
-- Two window buffers instead of three saves 15 MB, and leaves less room for a late frame.
-- Blocking images in YouTube's page, removing its elements, or making its window smaller saves nothing we can measure.
+- A lower graphics memory limit for the page (`force-gpu-mem-available-mb`) saves memory, but parts of the page can stay blank on large screens.
+- Turning off Skia Graphite saves more, but Electron may then draw in software, and scrolling stutters. Check `app.getGPUFeatureStatus()` before you trust the memory figure.
+- Two window buffers instead of three saves little, and leaves less room for a late frame.
+- Blocking images in YouTube's page, removing its elements or shrinking its window saves nothing measurable.
 - Handling video capture in the main process made Cadence quit.
 
 ## Measure it

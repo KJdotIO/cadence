@@ -19,7 +19,7 @@ flowchart TB
 
 An interface inside YouTube's page can't show anything until YouTube has loaded, and any change to that page can break it. With two pages, ours opens at once from saved data and the design is our own. Only the YouTube adapter knows how YouTube works, so there is one place to fix.
 
-YouTube's own player makes the sound because it handles the protection on its streams. Projects that fetch the streams themselves report songs that stop after about a minute.
+YouTube's own player makes the sound because it handles the protection on its streams.
 
 ## The parts
 
@@ -74,7 +74,7 @@ Keep two rules when you add code. `engine` imports none of the others, and only 
 4. If there is no proof after 1.5 seconds, it asks the player to start again. After 3 seconds it sends the command again. After 8 seconds it opens YouTube's page afresh and starts the song there. If the song is still silent after 14 seconds, you see an error with a way to try again.
 5. About 2 seconds after the sound starts, the engine puts the next song into YouTube's queue.
 
-Step 3 matters because YouTube can play the wrong thing without saying so. When we asked for a video that does not exist, it played a different song and reported no error. Step 4 matters because the player is not always ready when it looks ready. In our test 4 of 18 first songs loaded without starting, and asking again fixed those we retried.
+Step 3 matters because YouTube can play the wrong thing without saying so: asked for a video that does not exist, it plays a different song and reports no error. Step 4 matters because the player is not always ready when it looks ready.
 
 ## The queue
 
@@ -116,7 +116,7 @@ If you press Play before YouTube is ready, the button shows that it heard you, a
 
 The player reports the song, its place in it and whether it plays when something changes, and every 5 seconds as a check. The page works out the time in between, so the progress bar is smooth without constant messages.
 
-YouTube joins songs into one long stream, so the browser's own clock keeps counting from song to song. The adapter must always use the player's clock. Our first test script used the wrong one and got stuck at the end of a song.
+YouTube joins songs into one long stream, so the browser's own clock keeps counting from song to song. The adapter must always use the player's clock.
 
 Every message is checked on arrival: `commands.ts` checks what our page sends, and `youtube/index.ts` checks what YouTube's page sends. Neither page is trusted.
 
@@ -126,7 +126,7 @@ You sign in on Google's page, in a window Cadence opens for that purpose. Cadenc
 
 An expired session can look like success: YouTube sends a normal reply containing a sign-in prompt. The adapter looks for that, and Cadence asks you to sign in again. Your queue and place are kept. If a different account signs in, the first account's queue and library are not shown to it.
 
-Google can refuse sign-in from an embedded browser. Other projects report that Electron's honest identification is accepted while a pretend Chrome is refused, so we use the honest one there.
+Google can refuse sign-in from an embedded browser, and refuses one that pretends to be Chrome, so the sign-in window uses Electron's own name. Passkeys do not work in it: macOS only gives a google.com passkey to apps that Google has approved.
 
 Electron stores the cookies unencrypted unless a build option is set. That option needs an app signed with an Apple certificate.
 
