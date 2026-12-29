@@ -155,6 +155,42 @@ test('signing in leaves the welcome screen while YouTube reloads', async () => {
   await expect(window.locator('.sidebar')).toBeVisible();
 });
 
+test('Google is told that the sign-in window has no passkeys', async () => {
+  await launch();
+  const signIn = (await opened()).getByRole('button', {
+    name: 'Sign in to YouTube Music',
+  });
+  await expect(signIn).toBeVisible({ timeout: 20_000 });
+  await app.evaluate(({ session }) => {
+    const part = session.fromPartition('persist:youtube');
+    part.protocol.unhandle('https');
+    part.protocol.handle(
+      'https',
+      () =>
+        new Response(
+          '<script>document.title = typeof PublicKeyCredential</script>',
+          {
+            headers: { 'content-type': 'text/html' },
+          },
+        ),
+    );
+  });
+  await signIn.click();
+  await expect
+    .poll(() =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()
+          .find((window) =>
+            window.webContents
+              .getURL()
+              .startsWith('https://accounts.google.com'),
+          )
+          ?.webContents.getTitle(),
+      ),
+    )
+    .toBe('undefined');
+});
+
 test('the song and its place are there after the window was closed', async () => {
   savePlaying();
   await launch();

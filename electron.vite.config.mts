@@ -28,6 +28,7 @@ export default defineConfig({
         input: {
           ui: 'src/shell/preload.ts',
           youtube: 'src/youtube/preload.ts',
+          'sign-in': 'src/youtube/sign-in-preload.ts',
         },
         output: { format: 'cjs', entryFileNames: '[name].cjs' },
       },

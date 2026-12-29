@@ -84,6 +84,8 @@ type Events = {
 
 type Options = {
   preload: string;
+  /** For the sign-in window. */
+  signInPreload: string;
   /** Protects a real account in tests: silent, and nothing is recorded. */
   rehearse: boolean;
 };
@@ -457,7 +459,7 @@ export const createYouTube = (events: Events, options: Options) => {
       height: 680,
       title: 'Sign in',
       ...(parent && { parent }),
-      webPreferences: { session },
+      webPreferences: { session, preload: options.signInPreload },
     });
     signInWindow.setMenuBarVisibility(false);
     signInWindow.webContents.setUserAgent(honest);

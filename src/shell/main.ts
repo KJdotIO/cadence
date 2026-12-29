@@ -114,7 +114,11 @@ function run() {
       offline: () => engine.setSession('offline'),
       lost: () => engine.playerLost(),
     },
-    { preload: join(folder, '../preload/youtube.cjs'), rehearse },
+    {
+      preload: join(folder, '../preload/youtube.cjs'),
+      signInPreload: join(folder, '../preload/sign-in.cjs'),
+      rehearse,
+    },
   );
 
   const window = createMainWindow({
