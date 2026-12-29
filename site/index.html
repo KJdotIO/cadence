@@ -65,13 +65,39 @@
         </div>
         <p class="requirements">Requires a Mac with Apple silicon.<br>Made for YouTube Music Premium.<br>Free accounts haven’t been tested.</p>
       </div>
-      <div class="sleeves" aria-hidden="true">
-        <img src="assets/sleeves/grooves.svg" width="240" height="240" alt="">
-        <img src="assets/sleeves/mark.svg" width="240" height="240" alt="">
-        <img src="assets/sleeves/strings.svg" width="240" height="240" alt="">
-        <img src="assets/sleeves/ribbon.svg" width="240" height="240" alt="">
-        <img src="assets/sleeves/cut.svg" width="240" height="240" alt="">
-        <img src="assets/sleeves/field.svg" width="240" height="240" alt="">
+      <div class="artwork">
+        <div class="wall" aria-hidden="true">
+          <div class="track">
+            <img src="assets/sleeves/grooves.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/mark.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/ribbon.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/eclipse.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/roll.svg" width="240" height="240" alt="">
+          </div>
+          <div class="track">
+            <img src="assets/sleeves/strings.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/grid.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/cut.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/contours.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/stack.svg" width="240" height="240" alt="">
+          </div>
+          <div class="track">
+            <img src="assets/sleeves/arcs.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/split.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/field.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/fan.svg" width="240" height="240" alt="">
+            <img src="assets/sleeves/dots.svg" width="240" height="240" alt="">
+          </div>
+        </div>
+        <button class="wall-toggle" type="button" aria-label="Pause wall animation" hidden>
+          <svg class="icon-pause" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+            <rect x="3" y="2.5" width="3.5" height="11" rx="0.8"/>
+            <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.8"/>
+          </svg>
+          <svg class="icon-play" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+            <path d="M4 2.8v10.4L13 8 4 2.8Z"/>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -86,6 +112,19 @@
       </picture>
       <figcaption>Close the window and the music keeps playing. You can control it from the menu bar.</figcaption>
     </figure>
+
+    <picture class="artist">
+      <source media="(max-width: 680px) and (prefers-color-scheme: light)" srcset="assets/img/divider-light-phone.webp" width="1392" height="1060">
+      <source media="(max-width: 680px)" srcset="assets/img/divider-dark-phone.webp" width="1392" height="1060">
+      <source media="(prefers-color-scheme: light)"
+        srcset="assets/img/divider-light-1440.webp 1440w, assets/img/divider-light-2880.webp 2880w"
+        sizes="(min-width: 1440px) 1260px, 88vw">
+      <img src="assets/img/divider-dark-1440.webp"
+        srcset="assets/img/divider-dark-1440.webp 1440w, assets/img/divider-dark-2880.webp 2880w"
+        sizes="(min-width: 1440px) 1260px, 88vw"
+        width="2880" height="1798" loading="lazy" decoding="async"
+        alt="The Moses Yoofee Trio artist page in Cadence.">
+    </picture>
 
     <section id="setup" aria-labelledby="setup-title" tabindex="-1">
       <h2 id="setup-title">First launch</h2>
@@ -110,5 +149,6 @@
       <a href="https://github.com/KJdotIO/cadence/blob/main/LICENSE">MIT licence</a>
     </nav>
   </footer>
+  <script src="main.js"></script>
 </body>
 </html>
