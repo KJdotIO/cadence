@@ -470,3 +470,64 @@ test('Defect 5: commands queued under A while verifying added account B are drop
   controller.close();
   rootStore.close();
 });
+
+test('Defect 7: failed partition cleanup is recorded, notifies the user, is never reloaded, and retries on next launch', async () => {
+  const failClear = async () => {
+    throw new Error('partition busy');
+  };
+  const first = makeHarness(
+    {
+      active: DEFAULT_ACCOUNT,
+      list: [{ id: DEFAULT_ACCOUNT, name: 'Maren', hash: 'h-1' }],
+    },
+    { clearPartition: failClear },
+  );
+
+  await first.controller.removeAccount(DEFAULT_ACCOUNT);
+
+  // User is told cleanup did not finish, the stale partition is recorded, and activePartition is NOT the failed one.
+  expect(first.notices.at(-1)).toContain('Couldn’t finish clearing');
+  expect(
+    first.rootStore.readAccount<string[]>('stale-partitions')?.value,
+  ).toEqual([partitionFor(DEFAULT_ACCOUNT)]);
+  expect(first.controller.activePartition()).not.toBe(
+    partitionFor(DEFAULT_ACCOUNT),
+  );
+  first.controller.close();
+  first.rootStore.close();
+
+  // Next launch retries clearing the stale partition and removes it from the list on success.
+  const cleared: string[] = [];
+  const rootStore = openStore(file);
+  const second = createAccountController({
+    rootStore,
+    engine: () => ({
+      pause: () => undefined,
+      remember: () => undefined,
+      setSession: () => undefined,
+      switchStore: () => undefined,
+    }),
+    youtube: () => ({
+      open: () => undefined,
+      stop: () => undefined,
+      drop: () => undefined,
+      switchPartition: () => undefined,
+      clearPartition: async (part) => {
+        cleared.push(part);
+      },
+      signIn: () => undefined,
+      signInNew: () => undefined,
+    }),
+    onSwitched: () => undefined,
+    onAccounts: () => undefined,
+    onNotice: () => undefined,
+  });
+
+  await second.retryStalePartitions();
+  expect(cleared).toEqual([partitionFor(DEFAULT_ACCOUNT)]);
+  expect(
+    rootStore.readAccount<string[]>('stale-partitions')?.value ?? [],
+  ).toEqual([]);
+  second.close();
+  rootStore.close();
+});

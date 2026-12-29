@@ -55,6 +55,7 @@ type Ports = {
 };
 
 const MAX_IDENTITY_RETRIES = 3;
+const STALE_PARTITIONS_KEY = 'stale-partitions';
 
 /**
  * Serialises all account lifecycle transitions (switch, provisional addition,
@@ -123,11 +124,44 @@ export const createAccountController = (ports: Ports) => {
   const expectedPartition = (): string =>
     pending ? pending.partition : partitionForActive();
 
-  const safeClearPartition = async (partition: string) => {
+  const readStalePartitions = (): string[] =>
+    ports.rootStore.readAccount<string[]>(STALE_PARTITIONS_KEY)?.value ?? [];
+
+  const writeStalePartitions = (list: string[]) => {
+    ports.rootStore.writeAccount(STALE_PARTITIONS_KEY, list);
+  };
+
+  const recordStalePartition = (partition: string) => {
+    const current = readStalePartitions();
+    if (!current.includes(partition)) {
+      writeStalePartitions([...current, partition]);
+    }
+  };
+
+  const clearStaleRecord = (partition: string) => {
+    const current = readStalePartitions();
+    if (current.includes(partition)) {
+      writeStalePartitions(current.filter((one) => one !== partition));
+    }
+  };
+
+  const safeClearPartition = async (
+    partition: string,
+    notifyOnFail = false,
+  ): Promise<boolean> => {
     try {
       await ports.youtube().clearPartition(partition);
+      clearStaleRecord(partition);
+      return true;
     } catch (error) {
       console.error('Partition cleanup failed:', (error as Error).message);
+      recordStalePartition(partition);
+      if (notifyOnFail) {
+        ports.onNotice(
+          'Couldn’t finish clearing sign-in data. Cadence will retry next time it opens.',
+        );
+      }
+      return false;
     }
   };
 
@@ -242,7 +276,7 @@ export const createAccountController = (ports: Ports) => {
             );
           ports.onSwitched();
           scopeStore(ports.rootStore, id).clear();
-          await safeClearPartition(partition);
+          await safeClearPartition(partition, true);
           ports.youtube().switchPartition(partitionForActive());
           return;
         }
@@ -251,7 +285,7 @@ export const createAccountController = (ports: Ports) => {
         persistAccounts();
         ports.onAccounts(accounts);
         scopeStore(ports.rootStore, id).clear();
-        await safeClearPartition(partition);
+        await safeClearPartition(partition, true);
       }),
 
     onSignedIn: (hash: string | null, fromPartition?: string) =>
@@ -479,6 +513,19 @@ export const createAccountController = (ports: Ports) => {
           return;
         }
         ports.engine().setSession('offline');
+      }),
+
+    retryStalePartitions: () =>
+      serialize(async () => {
+        const active = new Set([
+          ...accounts.list.map((one) => partitionOf(one)),
+          partitionForActive(),
+          ...(pending ? [pending.partition] : []),
+        ]);
+        for (const partition of readStalePartitions()) {
+          if (active.has(partition)) continue;
+          await safeClearPartition(partition);
+        }
       }),
 
     close: () => {

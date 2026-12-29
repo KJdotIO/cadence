@@ -369,4 +369,5 @@ function run() {
   // Our own page first, so that it never waits for YouTube's.
   window.open();
   youtube.open();
+  void accounts.retryStalePartitions();
 }
