@@ -584,3 +584,56 @@ test('Review 3 #1: sign-in without DATASYNC_ID opens gate and becomes ready afte
   controller.close();
   rootStore.close();
 });
+
+test('Review 3 #2: locked database retries upgrade automatically after a single sign-in and never leaves the gate shut', async () => {
+  const seed = openStore(file);
+  seed.write('account', 'hash-legacy');
+  seed.write('heard', ['legacy-song']);
+  seed.close();
+
+  const rootStore = openStore(file);
+  const blocker = new DatabaseSync(file);
+  blocker.exec('BEGIN EXCLUSIVE');
+
+  const gate = createGate();
+  const notices: string[] = [];
+  const part = partitionFor(DEFAULT_ACCOUNT);
+
+  const controller = createAccountController({
+    rootStore,
+    retryDelayMs: 15,
+    engine: () => ({
+      pause: () => undefined,
+      remember: () => undefined,
+      setSession: () => undefined,
+      switchStore: () => undefined,
+    }),
+    youtube: () => ({
+      open: () => gate.close(),
+      stop: () => gate.drop(),
+      drop: () => gate.drop(),
+      ready: () => gate.open(),
+      switchPartition: () => gate.drop(),
+      clearPartition: async () => undefined,
+      signIn: () => undefined,
+      signInNew: () => undefined,
+    }),
+    onSwitched: () => undefined,
+    onAccounts: () => undefined,
+    onNotice: (text) => void notices.push(text),
+  });
+
+  // Fire sign-in ONCE while locked, then release the lock without firing a second sign-in.
+  await controller.onSignedIn('hash-legacy', part);
+  expect(rootStore.readAccount('accounts')).toBeNull();
+  blocker.exec('ROLLBACK');
+  blocker.close();
+
+  // The scheduled retry must complete the import and open the gate on its own.
+  await expect.poll(() => gate.isOpen(), { timeout: 2000 }).toBe(true);
+  expect(scopeStore(rootStore, DEFAULT_ACCOUNT).read('heard')?.value).toEqual([
+    'legacy-song',
+  ]);
+  controller.close();
+  rootStore.close();
+});

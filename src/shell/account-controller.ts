@@ -79,6 +79,7 @@ export const createAccountController = (ports: Ports) => {
   let pending: PendingAddition | null = null;
   const expired = new Set<string>();
   let identityRetries = 0;
+  let upgradeRetries = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Promise chain serialising every account mutation.
@@ -203,7 +204,7 @@ export const createAccountController = (ports: Ports) => {
     if (startPage) ports.youtube().switchPartition(partitionForActive());
   };
 
-  return {
+  const controller = {
     state: (): AccountsState => accounts,
     store: (): Store => currentStore,
     activePartition: partitionForActive,
@@ -297,7 +298,25 @@ export const createAccountController = (ports: Ports) => {
           return;
         }
         clearRetry();
-        if (!ensureUpgraded()) return;
+        if (!ensureUpgraded()) {
+          if (upgradeRetries < MAX_IDENTITY_RETRIES) {
+            upgradeRetries++;
+            const delay = ports.retryDelayMs ?? 1500;
+            retryTimer = setTimeout(
+              () => void controller.onSignedIn(hash, fromPartition),
+              delay,
+            );
+            return;
+          }
+          upgradeRetries = 0;
+          ports.onNotice(
+            'Couldn’t read your saved data. Try restarting Cadence.',
+          );
+          ports.youtube().ready?.();
+          ports.engine().setSession('ready');
+          return;
+        }
+        upgradeRetries = 0;
 
         // Provisional addition confirmation.
         if (pending) {
@@ -538,4 +557,5 @@ export const createAccountController = (ports: Ports) => {
       clearRetry();
     },
   };
+  return controller;
 };
