@@ -55,7 +55,7 @@
         </h1>
         <p class="lead">A free, open-source player for YouTube Music on your Mac.</p>
         <div class="actions">
-          <a class="download" href="https://github.com/KJdotIO/cadence/releases/latest">
+          <a class="download" href="https://github.com/KJdotIO/cadence/releases/latest/download/Cadence-arm64.dmg">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M10 2v11m-5-5 5 5 5-5M3 16.5h14"/>
             </svg>
@@ -89,15 +89,6 @@
             <img src="assets/sleeves/dots.svg" width="240" height="240" alt="">
           </div>
         </div>
-        <button class="wall-toggle" type="button" aria-label="Pause wall animation" hidden>
-          <svg class="icon-pause" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
-            <rect x="3" y="2.5" width="3.5" height="11" rx="0.8"/>
-            <rect x="9.5" y="2.5" width="3.5" height="11" rx="0.8"/>
-          </svg>
-          <svg class="icon-play" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
-            <path d="M4 2.8v10.4L13 8 4 2.8Z"/>
-          </svg>
-        </button>
       </div>
     </header>
 
@@ -127,15 +118,16 @@
     </picture>
 
     <section id="setup" aria-labelledby="setup-title" tabindex="-1">
-      <h2 id="setup-title">First launch</h2>
+      <h2 id="setup-title">How to install</h2>
       <div class="steps">
-        <p>Cadence isn’t signed with a paid Apple certificate. That’s why macOS blocks it the first time you open it.</p>
         <ol>
-          <li>Open Cadence. Close the warning.</li>
+          <li>Open the download. Drag Cadence into <strong>Applications</strong>.</li>
+          <li>Open Cadence. macOS shows a warning. Close it.</li>
           <li>In <strong>System Settings</strong>, go to <strong>Privacy&nbsp;&amp;&nbsp;Security</strong>.</li>
           <li>Click <strong>Open Anyway</strong>.</li>
+          <li>Sign in with your Google account. If Google offers a passkey, choose <strong>Try&nbsp;another&nbsp;way</strong>.</li>
         </ol>
-        <p>Sign in with your Google account. If Google offers a passkey, choose <strong>Try&nbsp;another&nbsp;way</strong>.</p>
+        <p>The warning appears because Cadence isn’t signed with a paid Apple certificate.</p>
         <p class="privacy">Cadence stores your sign-in cookies on your Mac without encryption. <a href="https://github.com/KJdotIO/cadence/blob/main/PRIVACY.md">Privacy details</a></p>
       </div>
     </section>
@@ -149,6 +141,7 @@
       <a href="https://github.com/KJdotIO/cadence/blob/main/LICENSE">MIT licence</a>
     </nav>
   </footer>
+  <script src="assets/vendor/lenis.min.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

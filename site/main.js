@@ -1,5 +1,17 @@
+// Lenis turns its smoothing off when the system asks for reduced motion.
+const lenis = new Lenis({ autoRaf: true });
+
+// Lenis's own anchor handling lets the browser jump first, so do it here.
+document.querySelector('.guide').addEventListener('click', event => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+  event.preventDefault();
+  const setup = document.querySelector('#setup');
+  history.pushState(null, '', '#setup');
+  setup.focus({ preventScroll: true });
+  lenis.scrollTo(setup);
+});
+
 const wall = document.querySelector('.wall');
-const toggle = document.querySelector('.wall-toggle');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let visible = false;
 
@@ -10,16 +22,9 @@ function syncWall() {
     }
     wall.classList.add('ready');
   }
-  toggle.hidden = reduced.matches;
-  const playing = visible && !document.hidden && !reduced.matches && !toggle.hasAttribute('data-paused');
+  const playing = visible && !document.hidden && !reduced.matches;
   wall.classList.toggle('running', playing);
 }
-
-toggle.addEventListener('click', () => {
-  const paused = toggle.toggleAttribute('data-paused');
-  toggle.setAttribute('aria-label', paused ? 'Play wall animation' : 'Pause wall animation');
-  syncWall();
-});
 
 new IntersectionObserver(([entry]) => {
   visible = entry.isIntersecting;

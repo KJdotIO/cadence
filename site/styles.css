@@ -1,5 +1,8 @@
 /* Cadence */
 
+/* From lenis.css: the parts this page needs. */
+html.lenis, html.lenis body { height: auto; }
+
 @font-face {
   font-family: "Archivo";
   src: url("assets/fonts/archivo-wdth.woff2") format("woff2");
@@ -103,7 +106,6 @@ header { align-items: center; }
   --gap: clamp(5px, .6vw, 10px);
   position: relative;
   align-self: stretch;
-  margin-top: calc(-1 * var(--space));
   min-height: clamp(420px, 39vw, 560px);
 }
 
@@ -116,6 +118,7 @@ header { align-items: center; }
   gap: var(--gap);
   overflow: hidden;
   contain: strict;
+  mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
 }
 
 .track {
@@ -137,24 +140,6 @@ header { align-items: center; }
   background-size: 160px;
   pointer-events: none;
 }
-
-.wall-toggle {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 1px solid #ffffff59;
-  background: #090909ed;
-  color: white;
-  cursor: pointer;
-}
-
-.wall-toggle svg { display: block; margin: auto; }
-.wall-toggle:focus-visible { outline: 3px solid white; box-shadow: 0 0 0 5px black; }
-.wall-toggle:not([data-paused]) .icon-play,
-.wall-toggle[data-paused] .icon-pause { display: none; }
 
 .artist { display: block; margin-top: var(--space); }
 
@@ -200,7 +185,11 @@ nav a { display: grid; align-items: center; }
     min-height: 0;
     height: calc(2 * var(--tile) + var(--gap));
   }
-  .wall { grid-template-columns: 1fr; justify-items: start; }
+  .wall {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+  }
   .track {
     flex-direction: row;
     padding: 0 var(--gap) 0 0;
@@ -225,7 +214,6 @@ nav a { display: grid; align-items: center; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html { scroll-behavior: smooth; }
   a { transition: opacity var(--hover-out) ease; }
   .download { transition: transform var(--press-release) var(--ease-out), opacity var(--hover-out) ease; }
   .download:active:not(:focus-visible) { transform: scale(.97); transition-duration: var(--press-dur); }
@@ -235,9 +223,6 @@ nav a { display: grid; align-items: center; }
     a:hover { transition-duration: var(--hover-in); }
     .guide:hover span, .download:hover svg { transform: translateY(2px); }
   }
-
-  .wall-toggle { transition: transform var(--press-release) var(--ease-out); }
-  .wall-toggle:active { transform: scale(.95); transition-duration: var(--press-dur); }
 
   /* Each track contains two identical sets, including the trailing gap. */
   .wall.ready .track { animation: drift-up 85s linear -9s infinite paused; }
