@@ -4,12 +4,14 @@ import {
   createUniqueId,
   For,
   type JSX,
+  on,
   onCleanup,
   Show,
 } from 'solid-js';
 
 import { settingsPlace } from '@/engine/places';
 
+import { AccountAvatar, setRemovingAccount } from './accounts';
 import { artAddress } from './art';
 import { Discord } from './discord';
 import { Mark } from './mark';
@@ -19,6 +21,7 @@ import { Group, Toggle, Words } from './settings-parts';
 import betaLightIcon from '../../../assets/icon/beta-light.png';
 import betaIcon from '../../../assets/icon/beta.png';
 import {
+  accounts,
   choose,
   player,
   say,
@@ -41,6 +44,7 @@ export function SettingsPage(): JSX.Element {
         <Listening />
         <Lyrics />
         <Discord />
+        <Accounts />
         <Data />
         <Shortcuts />
         <About />
@@ -304,10 +308,116 @@ function Sure(props: {
 const count = (many: number, one: string, more: string) =>
   `${many.toLocaleString('en-GB')} ${many === 1 ? one : more}`;
 
+function Accounts(): JSX.Element {
+  const list = () => accounts().list;
+  const activeId = () => accounts().active;
+  const subtitle = (id: string, handle?: string) => {
+    const status =
+      id === activeId()
+        ? session() === 'signed-out'
+          ? 'Signed out'
+          : 'Active'
+        : 'Signed in';
+    return handle ? `${handle} · ${status}` : status;
+  };
+  return (
+    <Group title="Accounts">
+      <Show
+        fallback={
+          <div class="settings-row">
+            <Words about="Signed out" title="YouTube Music" />
+            <button
+              class="button settings-button"
+              data-plain
+              onClick={() => void send('signIn')}
+              type="button"
+            >
+              Sign in
+            </button>
+          </div>
+        }
+        when={list().length > 0}
+      >
+        <For each={list()}>
+          {(account) => {
+            const isActive = () => account.id === activeId();
+            return (
+              <div class="settings-row account-row">
+                <AccountAvatar account={account} size={32} />
+                <Words
+                  about={subtitle(account.id, account.handle)}
+                  title={account.name}
+                />
+                <div class="account-actions">
+                  <Show when={isActive() && session() === 'signed-out'}>
+                    <button
+                      class="button settings-button"
+                      data-main
+                      data-plain
+                      onClick={() => void send('signIn')}
+                      type="button"
+                    >
+                      Sign in
+                    </button>
+                  </Show>
+                  <Show when={!isActive()}>
+                    <button
+                      aria-label={`Switch to ${account.name}`}
+                      class="button settings-button"
+                      data-plain
+                      onClick={() => void send('switchAccount', account.id)}
+                      type="button"
+                    >
+                      Switch
+                    </button>
+                  </Show>
+                  <button
+                    aria-label={`Remove ${account.name}`}
+                    class="button settings-button"
+                    data-plain
+                    onClick={(event) =>
+                      setRemovingAccount({
+                        account,
+                        focus: event.currentTarget,
+                      })
+                    }
+                    type="button"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            );
+          }}
+        </For>
+        <div class="settings-row">
+          <Words
+            about="Each account keeps its own queue, history and saved pages. Settings are shared."
+            title="Add another account"
+          />
+          <button
+            class="button settings-button"
+            data-plain
+            onClick={() => void send('addAccount')}
+            type="button"
+          >
+            Add account
+          </button>
+        </div>
+      </Show>
+    </Group>
+  );
+}
+
 function Data(): JSX.Element {
   const [kept, setKept] = createSignal<Kept | null>(null);
   const look = async () => setKept((await send('kept')) as Kept);
-  void look();
+  createEffect(
+    on(
+      () => accounts().active,
+      () => void look(),
+    ),
+  );
   const clear = async (
     what: 'forgetHeard' | 'forgetSearches',
     done: string,
@@ -330,7 +440,7 @@ function Data(): JSX.Element {
     return 'Empty';
   };
   return (
-    <Group title="Data and account">
+    <Group title="Data">
       <div class="settings-row">
         <Words about={history()} title="Listening history" />
         <Sure
@@ -353,35 +463,6 @@ function Data(): JSX.Element {
           name="Clear recent searches"
           onSure={() => void clear('forgetSearches', 'Recent searches cleared')}
         />
-      </div>
-      <div class="settings-row">
-        <Words
-          about={
-            session() === 'signed-out'
-              ? 'Signed out'
-              : 'Signing out clears your queue and history.'
-          }
-          title="YouTube Music"
-        />
-        <Show
-          fallback={
-            <button
-              class="button settings-button"
-              data-plain
-              onClick={() => void send('signIn')}
-              type="button"
-            >
-              Sign in
-            </button>
-          }
-          when={session() !== 'signed-out'}
-        >
-          <Sure
-            again="Sign out?"
-            label="Sign out"
-            onSure={() => void send('signOut')}
-          />
-        </Show>
       </div>
     </Group>
   );

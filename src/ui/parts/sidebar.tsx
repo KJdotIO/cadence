@@ -12,6 +12,7 @@ import {
 import { explorePlace, settingsPlace } from '@/engine/places';
 import { readRest, type Side, type SidePage } from '@/engine/sidebar';
 
+import { AccountSwitcher } from './accounts';
 import { Art } from './art';
 import { Bars } from './bars';
 import { Icon, type IconName } from './icons';
@@ -540,6 +541,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
         </p>
       </Show>
       <div class="sidebar-end">
+        <AccountSwitcher />
         <Place
           hint="⌘,"
           icon="settings"

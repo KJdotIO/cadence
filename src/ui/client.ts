@@ -12,6 +12,7 @@ import { readSettings, type Settings } from '@/engine/settings';
 import { readSide, readSidebar } from '@/engine/sidebar';
 
 import type {
+  AccountsState,
   Card,
   DetailView,
   EngineEvent,
@@ -77,6 +78,10 @@ const [notice, setNotice] = createSignal<{
 const [settings, setSettings] = createSignal(empty.settings);
 const [version, setVersion] = createSignal('');
 const [update, setUpdate] = createSignal<Update | null>(null);
+const [accounts, setAccounts] = createSignal<AccountsState>({
+  active: 'default',
+  list: [],
+});
 const [known, setKnown] = createSignal(false);
 
 /** Pages visited in this window, and which one is open. */
@@ -193,6 +198,7 @@ export const takeHint = (id: string): Hint | null => {
 };
 
 export {
+  accounts,
   details,
   known,
   library,
@@ -448,6 +454,7 @@ const take = (snapshot: Snapshot) =>
     setSettings(snapshot.settings);
     setVersion(snapshot.version ?? '');
     setUpdate(snapshot.update ?? null);
+    setAccounts(snapshot.accounts ?? { active: 'default', list: [] });
     setSession(snapshot.session);
     setPlayer(snapshot.player);
     setQueue(snapshot.queue);
@@ -526,6 +533,26 @@ export const connect = async (to: Bridge): Promise<void> => {
         break;
       case 'update':
         setUpdate(event.update);
+        break;
+      case 'accounts':
+        setAccounts(event.accounts);
+        break;
+      case 'switched':
+        batch(() => {
+          scrolls.clear();
+          sides.clear();
+          homes.clear();
+          setViews({});
+          setDetails({});
+          setLikes(new Map<string, boolean>());
+          setNotice(null);
+          setPath(
+            event.snapshot.place
+              ? { steps: [event.snapshot.place], at: 0 }
+              : { steps: [], at: -1 },
+          );
+          take(event.snapshot);
+        });
         break;
       case 'refresh':
         void reload();

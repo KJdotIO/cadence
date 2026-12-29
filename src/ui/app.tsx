@@ -41,6 +41,7 @@ import {
   step,
   update,
 } from './client';
+import { RemoveAccount } from './parts/accounts';
 import { AddSongs } from './parts/add-songs';
 import { AlbumPage } from './parts/album';
 import { ArtistPage } from './parts/artist';
@@ -365,6 +366,7 @@ export function App(): JSX.Element {
         <AddSongs />
         <PlaylistForm />
         <DeletePlaylist />
+        <RemoveAccount />
         <Toast />
       </Show>
     </Show>
