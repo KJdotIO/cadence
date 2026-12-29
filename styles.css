@@ -290,12 +290,29 @@ a:active {
   align-items: center;
 }
 
-.coming-soon,
+.download,
 .opening-link {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   font-weight: 550;
+}
+
+.download {
+  padding-inline: 20px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--page);
+  text-decoration: none;
+}
+
+.download:hover {
+  opacity: 0.88;
+}
+
+.download:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
 }
 
 .wall {
@@ -733,7 +750,7 @@ kbd {
   z-index: 2;
 }
 
-.closing-bar .coming-soon {
+.closing-bar .closing-name {
   grid-column: 1 / -1;
   justify-self: start;
 }
@@ -754,7 +771,7 @@ kbd {
 }
 
 @media (min-width: 720px) {
-  .closing-bar .coming-soon {
+  .closing-bar .closing-name {
     grid-column: 1 / span 5;
   }
 
