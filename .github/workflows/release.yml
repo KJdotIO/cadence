@@ -1,0 +1,68 @@
+name: Release
+
+# Publishes a release when the version in package.json reaches main and has
+# no release yet. A version with a hyphen, such as 1.1.0-beta.1, is a beta.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - id: version
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          tags="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          if grep -qxF "v$version" <<< "$tags"; then
+            echo "v$version is already released."
+          else
+            echo "new=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.version.outputs.new
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 12
+      - if: steps.version.outputs.new
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - if: steps.version.outputs.new
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm test:app
+          pnpm dist
+          codesign --verify --deep --strict pack/mac-arm64/Cadence.app
+
+      - if: steps.version.outputs.new
+        env:
+          VERSION: ${{ steps.version.outputs.new }}
+        run: |
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          # List the changes since the last full release.
+          previous="$(gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName --jq '.[0].tagName // empty')"
+          if [[ -n "$previous" ]]; then
+            flags+=(--notes-start-tag "$previous")
+          fi
+          gh release create "v$VERSION" pack/Cadence-arm64.dmg \
+            --target "$GITHUB_SHA" --title "Cadence $VERSION" \
+            --generate-notes "${flags[@]}"
