@@ -207,12 +207,11 @@ export const createAccountController = (ports: Ports) => {
           ports.onBeforeSwitch?.();
           ports.engine().pause();
           ports.youtube().stop();
-          // Detach the engine from the account being deleted BEFORE removing
-          // its rows and partition.
+          // Detach the engine to the next (or fresh) account scope BEFORE
+          // removing the deleted account's rows and partition.
           accounts = state;
           persistAccounts();
-          const nextId = empty ? DEFAULT_ACCOUNT : accounts.active;
-          currentStore = scopeStore(ports.rootStore, nextId);
+          currentStore = scopeStore(ports.rootStore, accounts.active);
           ports
             .engine()
             .switchStore(

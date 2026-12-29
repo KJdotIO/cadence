@@ -239,3 +239,55 @@ test('Finding 9: provisional addition rolls back on failure and adopts new parti
   harness.controller.close();
   harness.rootStore.close();
 });
+
+test('Defect 1: removing the only account (default) does not leave its queue or library in the engine', async () => {
+  const rootStore = openStore(file);
+  rootStore.writeAccount('accounts', {
+    active: DEFAULT_ACCOUNT,
+    list: [{ id: DEFAULT_ACCOUNT, name: 'Maren', hash: 'h-1' }],
+  });
+  scopeStore(rootStore, DEFAULT_ACCOUNT).write('playing', {
+    position: 42,
+    queue: { entries: [{ uid: 1, song: { id: 's1' } }], index: 0 },
+  });
+  scopeStore(rootStore, DEFAULT_ACCOUNT).write('library:playlists', [
+    { kind: 'playlist', id: 'p1', title: 'Private' },
+  ]);
+
+  let restoredPlaying: unknown = 'not-called';
+  let restoredLibrary: unknown = 'not-called';
+  const controller = createAccountController({
+    rootStore,
+    engine: () => ({
+      pause: () => undefined,
+      remember: () => undefined,
+      forget: () => undefined,
+      setSession: () => undefined,
+      switchStore: (store) => {
+        // Real Engine.switchStore reads playing and library from the new store immediately.
+        restoredPlaying = store.read('playing')?.value ?? null;
+        restoredLibrary = store.read('library:playlists')?.value ?? null;
+      },
+    }),
+    youtube: () => ({
+      open: () => undefined,
+      stop: () => undefined,
+      drop: () => undefined,
+      switchPartition: () => undefined,
+      clearPartition: async () => undefined,
+      signIn: () => undefined,
+      signInNew: () => undefined,
+    }),
+    onSwitched: () => undefined,
+    onAccounts: () => undefined,
+    onNotice: () => undefined,
+  });
+
+  await controller.removeAccount(DEFAULT_ACCOUNT);
+
+  expect(restoredPlaying).toBeNull();
+  expect(restoredLibrary).toBeNull();
+  expect(controller.state().active).not.toBe(DEFAULT_ACCOUNT);
+  controller.close();
+  rootStore.close();
+});

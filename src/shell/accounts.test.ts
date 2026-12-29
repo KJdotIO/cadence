@@ -308,11 +308,12 @@ test('removes inactive, active and final accounts cleanly', () => {
   });
 
   const dropLast = removeAccountState(dropActive.state, 'second');
-  expect(dropLast).toEqual({
-    state: { active: DEFAULT_ACCOUNT, list: [] },
-    switched: true,
-    empty: true,
-  });
+  expect(dropLast.switched).toBe(true);
+  expect(dropLast.empty).toBe(true);
+  expect(dropLast.state.list).toEqual([]);
+  expect(isSafeAccountId(dropLast.state.active)).toBe(true);
+  expect(dropLast.state.active).not.toBe('second');
+  expect(dropLast.state.active).not.toBe(DEFAULT_ACCOUNT);
 });
 
 test('deleting from the first account also deletes its pre-upgrade copy', () => {

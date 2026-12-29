@@ -196,14 +196,18 @@ export const applyProfile = (
   };
 };
 
-/** Removes an account from the list and chooses the next active account. */
+/** Removes an account from the list and chooses the next active account. When
+ *  no accounts remain, picks a fresh id so the removed account's scope and
+ *  partition are never reused. */
 export const removeAccountState = (
   state: AccountsState,
   id: string,
 ): { state: AccountsState; switched: boolean; empty: boolean } => {
   const list = state.list.filter((account) => account.id !== id);
   const switched = state.active === id;
-  const active = switched ? (list[0]?.id ?? DEFAULT_ACCOUNT) : state.active;
+  const active = switched
+    ? (list[0]?.id ?? newAccountId(state.list))
+    : state.active;
   return {
     state: { active, list },
     switched,
