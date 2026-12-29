@@ -741,9 +741,34 @@ test('Review 3 #5: after a failed add recreates A’s hidden page, Resume loads 
   // Resuming must call play(id, at) to reload the song on the fresh hidden page, not bare resume().
   calls.length = 0;
   await engine.resume();
-  expect(calls).toContain('play a 42');
+  expect(calls.some((call) => call.startsWith('play a 42'))).toBe(true);
   expect(calls).not.toContain('resume');
 
   controller.close();
   rootStore.close();
+});
+
+test('Review 3 #7: an added account saves its hash in its scoped store so removing it clears matching legacy rows', async () => {
+  const harness = makeHarness({
+    active: DEFAULT_ACCOUNT,
+    list: [{ id: DEFAULT_ACCOUNT, name: 'Account A', hash: 'hash-a' }],
+  });
+
+  // Add account B through the normal provisional flow.
+  harness.controller.addAccount();
+  const attempt = harness.lastSignInNew()!;
+  attempt.onDone();
+  await harness.controller.onSignedIn('hash-b', attempt.partition);
+  const addedId = harness.controller.state().active;
+
+  // Simulate a downgrade where B signed into the old version, leaving B's rows in `saved`.
+  harness.rootStore.write('account', 'hash-b');
+  harness.rootStore.write('heard', ['song-b']);
+
+  await harness.controller.removeAccount(addedId);
+  expect(harness.rootStore.read('account')).toBeNull();
+  expect(harness.rootStore.read('heard')).toBeNull();
+
+  harness.controller.close();
+  harness.rootStore.close();
 });

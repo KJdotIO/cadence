@@ -396,6 +396,7 @@ export const createAccountController = (ports: Ports) => {
           };
           persistAccounts();
           currentStore = scopeStore(ports.rootStore, added.id);
+          currentStore.write('account', hash);
           ports.engine().switchStore(currentStore, 'starting', false);
           ports.onSwitched();
           ports.youtube().ready?.();
