@@ -14,7 +14,6 @@ export const SHARED_KEYS = [
   'window',
   'zoom',
   'dismissed-update',
-  'accounts',
 ] as const;
 
 const SHARED_SET: ReadonlySet<string> = new Set(SHARED_KEYS);
@@ -24,30 +23,41 @@ const ACCOUNT_ID = /^[a-z0-9_-]{1,32}$/;
 export const isSafeAccountId = (value: unknown): value is string =>
   typeof value === 'string' && ACCOUNT_ID.test(value);
 
-/** Electron session partition for an account. The first account keeps
- *  `persist:youtube` so existing cookies remain valid. */
+/** Default Electron session partition for an account id. The first account
+ *  keeps `persist:youtube` so existing cookies remain valid. */
 export const partitionFor = (id: string): string =>
   id === DEFAULT_ACCOUNT ? 'persist:youtube' : `persist:youtube-${id}`;
 
-/** Prefix used for one account's rows in `cadence.db`. */
+/** Effective Electron session partition for an account entry. */
+export const partitionOf = (
+  account: Pick<Account, 'id' | 'partition'>,
+): string => account.partition ?? partitionFor(account.id);
+
+/** Prefix used for one account's rows in `account_saved`. */
 export const accountPrefix = (id: string): string => `acct:${id}:`;
 
-/** A view of `cadence.db` scoped to one account. Shared keys pass through
- *  unchanged; account keys are prefixed and cleared together. */
+/** A view of `cadence.db` scoped to one account. Shared keys live in `saved`;
+ *  account keys live in `account_saved` so downgrades cannot wipe them. */
 export const scopeStore = (root: RootStore, accountId: string): Store => {
   const prefix = accountPrefix(accountId);
-  const full = (key: string) => (SHARED_SET.has(key) ? key : `${prefix}${key}`);
   return {
-    read: <T>(key: string) => root.read<T>(full(key)),
-    write: (key, value) => root.write(full(key), value),
-    clear: () => root.removePrefix(prefix),
+    read: <T>(key: string) =>
+      SHARED_SET.has(key)
+        ? root.read<T>(key)
+        : root.readAccount<T>(`${prefix}${key}`),
+    write: (key, value) => {
+      if (SHARED_SET.has(key)) root.write(key, value);
+      else root.writeAccount(`${prefix}${key}`, value);
+    },
+    clear: () => root.removeAccountPrefix(prefix),
   };
 };
 
-/** Upgrades a single-account database in place on first launch, moving its
- *  per-account keys under `acct:default:` while leaving shared keys alone. */
+/** Imports legacy single-account data from `saved` into `account_saved` in one
+ *  atomic transaction without modifying `saved`. Propagates SQLite errors so a
+ *  failed import stays eligible to retry. */
 export const upgradeStore = (root: RootStore): AccountsState => {
-  const existing = root.read<AccountsState>('accounts')?.value;
+  const existing = root.readAccount<AccountsState>('accounts')?.value;
   if (
     existing &&
     isSafeAccountId(existing.active) &&
@@ -55,22 +65,7 @@ export const upgradeStore = (root: RootStore): AccountsState => {
   ) {
     return existing;
   }
-
-  const migrated = root.migrateToAccount(DEFAULT_ACCOUNT, SHARED_KEYS);
-  const hash =
-    root.read<string | null>(`${accountPrefix(DEFAULT_ACCOUNT)}account`)
-      ?.value ?? null;
-
-  const state: AccountsState =
-    migrated > 0 || hash
-      ? {
-          active: DEFAULT_ACCOUNT,
-          list: [{ id: DEFAULT_ACCOUNT, name: 'Account 1', hash }],
-        }
-      : { active: DEFAULT_ACCOUNT, list: [] };
-
-  root.write('accounts', state);
-  return state;
+  return root.importLegacyAccount(DEFAULT_ACCOUNT, SHARED_KEYS);
 };
 
 /** Picks a short, unused identifier for a new account. */
@@ -94,6 +89,7 @@ export type AccountProfile = {
 };
 
 export type SignInOutcome =
+  | { kind: 'unverified' }
   | { kind: 'duplicate'; existing: Account }
   | { kind: 'changed'; state: AccountsState }
   | { kind: 'same'; state: AccountsState; updated: boolean };
@@ -104,12 +100,13 @@ export const recordSignIn = (
   id: string,
   hash: string | null,
 ): SignInOutcome => {
-  if (hash) {
-    const duplicate = state.list.find(
-      (account) => account.id !== id && account.hash === hash,
-    );
-    if (duplicate) return { kind: 'duplicate', existing: duplicate };
-  }
+  // Never erase or overwrite a known account because DATASYNC_ID was missing.
+  if (!hash) return { kind: 'unverified' };
+
+  const duplicate = state.list.find(
+    (account) => account.id !== id && account.hash === hash,
+  );
+  if (duplicate) return { kind: 'duplicate', existing: duplicate };
 
   const index = state.list.findIndex((account) => account.id === id);
   const current = index >= 0 ? state.list[index] : undefined;
@@ -127,13 +124,14 @@ export const recordSignIn = (
     };
   }
 
-  // Without a hash it could be anybody; or if the session's Google account
-  // changed from one known hash to another, its local data must be cleared.
-  if (!hash || (current.hash && current.hash !== hash)) {
+  // If the session's Google account changed from one known hash to another,
+  // its local data must be cleared.
+  if (current.hash && current.hash !== hash) {
     const next: Account = {
       id: current.id,
       name: current.name,
       hash,
+      ...(current.partition && { partition: current.partition }),
     };
     return {
       kind: 'changed',

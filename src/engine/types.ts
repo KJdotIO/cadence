@@ -296,6 +296,8 @@ export type Account = {
   avatar?: string;
   /** SHA-256 of YouTube's account identifier. */
   hash?: string | null;
+  /** Custom Electron partition if adopted from a newer sign-in session. */
+  partition?: string;
 };
 
 export type AccountsState = {

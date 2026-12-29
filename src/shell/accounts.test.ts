@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { mock } from 'node:test';
 
 import { expect, test } from '@playwright/test';
@@ -11,6 +12,7 @@ import {
   isSafeAccountId,
   newAccountId,
   partitionFor,
+  partitionOf,
   recordSignIn,
   removeAccountState,
   scopeStore,
@@ -90,6 +92,62 @@ test('upgrades an existing single-account database without losing queue, history
 
   // Running upgradeStore again is a no-op.
   expect(upgradeStore(root)).toEqual(accounts);
+
+  // Original legacy rows in `saved` are untouched for downgrade safety.
+  expect(root.read('account')?.value).toBe('sha256-existing-hash');
+  expect(root.read('playing')?.value).toEqual({
+    position: 42,
+    queue: { entries: [{ uid: 1, song: { id: 's1' } }], index: 0 },
+  });
+
+  // Even if an older version runs `DELETE FROM saved`, multi-account data survives.
+  root.clear();
+  expect(root.readAccount('accounts')?.value).toEqual(accounts);
+  expect(scoped.read('playing')?.value).toEqual({
+    position: 42,
+    queue: { entries: [{ uid: 1, song: { id: 's1' } }], index: 0 },
+  });
+  expect(scoped.read('heard')?.value).toEqual(['s1', 's2']);
+  root.close();
+});
+
+test('a failed migration propagates its error and retries once the lock clears', () => {
+  const before = openStore(file);
+  before.write('account', 'sha256-hash');
+  before.write('heard', ['s1']);
+  before.close();
+
+  const root = openStore(file);
+  const blocker = new DatabaseSync(file);
+  blocker.exec('BEGIN EXCLUSIVE');
+  expect(() => upgradeStore(root)).toThrow();
+  blocker.exec('ROLLBACK');
+  blocker.close();
+
+  // Because nothing was committed on failure, retrying imports everything.
+  expect(root.readAccount('accounts')).toBeNull();
+  const accounts = upgradeStore(root);
+  expect(accounts).toEqual({
+    active: DEFAULT_ACCOUNT,
+    list: [{ id: DEFAULT_ACCOUNT, name: 'Account 1', hash: 'sha256-hash' }],
+  });
+  expect(scopeStore(root, DEFAULT_ACCOUNT).read('heard')?.value).toEqual([
+    's1',
+  ]);
+  root.close();
+});
+
+test('a signed-out old database with only cached pages does not create Account 1', () => {
+  const before = openStore(file);
+  before.write('settings', { look: 'dark' });
+  before.write('detail:home', { kind: 'home', shelves: [] });
+  before.write('playlist:p1', { id: 'p1', title: 'Cached', rows: [] });
+  before.write('lyrics3:s1', { songId: 's1', status: 'plain', lines: [] });
+  before.close();
+
+  const root = openStore(file);
+  const accounts = upgradeStore(root);
+  expect(accounts).toEqual({ active: DEFAULT_ACCOUNT, list: [] });
   root.close();
 });
 
@@ -155,6 +213,10 @@ test('evicts oldest cached pages across prefixed accounts while keeping account 
 test('maps default account to persist:youtube and others to their own partitions', () => {
   expect(partitionFor(DEFAULT_ACCOUNT)).toBe('persist:youtube');
   expect(partitionFor('abc123')).toBe('persist:youtube-abc123');
+  expect(partitionOf({ id: DEFAULT_ACCOUNT })).toBe('persist:youtube');
+  expect(
+    partitionOf({ id: DEFAULT_ACCOUNT, partition: 'persist:youtube-new' }),
+  ).toBe('persist:youtube-new');
   expect(isSafeAccountId('default')).toBe(true);
   expect(isSafeAccountId('a1b2c3d4')).toBe(true);
   expect(isSafeAccountId('../bad')).toBe(false);
@@ -208,6 +270,11 @@ test('records sign-in, detects changed and duplicate accounts, and updates profi
   expect(added.kind).toBe('same');
   if (added.kind === 'same') state = added.state;
   expect(state.list).toHaveLength(2);
+
+  // Missing DATASYNC_ID (null hash) is treated as unverified and never erases data.
+  expect(recordSignIn(state, DEFAULT_ACCOUNT, null)).toEqual({
+    kind: 'unverified',
+  });
 
   // If the first session signs into a different Google account, it reports changed.
   const changed = recordSignIn(state, DEFAULT_ACCOUNT, 'hash-3');
