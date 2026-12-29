@@ -62,12 +62,14 @@ const MAX_IDENTITY_RETRIES = 3;
  * never interleave or leave the engine attached to a deleted account.
  */
 export const createAccountController = (ports: Ports) => {
+  let upgraded = false;
   let accounts: AccountsState;
   try {
     accounts = upgradeStore(ports.rootStore);
+    upgraded = true;
   } catch (error) {
     // Migration failed (e.g. database locked). Leave `accounts` unwritten so
-    // the next launch retries cleanly.
+    // it retries before the first write.
     console.error('Account upgrade failed:', (error as Error).message);
     accounts = { active: DEFAULT_ACCOUNT, list: [] };
   }
@@ -93,7 +95,23 @@ export const createAccountController = (ports: Ports) => {
     retryTimer = undefined;
   };
 
+  const ensureUpgraded = (): boolean => {
+    if (upgraded) return true;
+    try {
+      accounts = upgradeStore(ports.rootStore);
+      upgraded = true;
+      currentStore = scopeStore(ports.rootStore, accounts.active);
+      ports.engine().switchStore(currentStore, 'starting', false);
+      ports.onSwitched();
+      return true;
+    } catch (error) {
+      console.error('Account upgrade retry failed:', (error as Error).message);
+      return false;
+    }
+  };
+
   const persistAccounts = () => {
+    if (!ensureUpgraded()) return;
     ports.rootStore.writeAccount('accounts', accounts);
   };
 
@@ -236,6 +254,7 @@ export const createAccountController = (ports: Ports) => {
     onSignedIn: (hash: string | null) =>
       serialize(async () => {
         clearRetry();
+        if (!ensureUpgraded()) return;
 
         // Provisional addition confirmation.
         if (pending) {

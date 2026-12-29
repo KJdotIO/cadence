@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { expect, test } from '@playwright/test';
 
@@ -288,6 +289,57 @@ test('Defect 1: removing the only account (default) does not leave its queue or 
   expect(restoredPlaying).toBeNull();
   expect(restoredLibrary).toBeNull();
   expect(controller.state().active).not.toBe(DEFAULT_ACCOUNT);
+  controller.close();
+  rootStore.close();
+});
+
+test('Defect 2: failed upgrade never persists fallback list and retries before first write', async () => {
+  // Seed a legacy single-account database.
+  const seed = openStore(file);
+  seed.write('account', 'hash-legacy');
+  seed.write('heard', ['legacy-song-1', 'legacy-song-2']);
+  seed.close();
+
+  const rootStore = openStore(file);
+  const blocker = new DatabaseSync(file);
+  blocker.exec('BEGIN EXCLUSIVE');
+
+  // Startup fails to upgrade while the database is locked.
+  const controller = createAccountController({
+    rootStore,
+    engine: () => ({
+      pause: () => undefined,
+      remember: () => undefined,
+      forget: () => undefined,
+      setSession: () => undefined,
+      switchStore: () => undefined,
+    }),
+    youtube: () => ({
+      open: () => undefined,
+      stop: () => undefined,
+      drop: () => undefined,
+      switchPartition: () => undefined,
+      clearPartition: async () => undefined,
+      signIn: () => undefined,
+      signInNew: () => undefined,
+    }),
+    onSwitched: () => undefined,
+    onAccounts: () => undefined,
+    onNotice: () => undefined,
+  });
+
+  // Even if onSignedIn fires while still locked, fallback list must NOT be persisted.
+  await controller.onSignedIn('hash-legacy');
+  blocker.exec('ROLLBACK');
+  blocker.close();
+  expect(rootStore.readAccount('accounts')).toBeNull();
+
+  // Next sign-in after the lock clears retries the upgrade and imports legacy data.
+  await controller.onSignedIn('hash-legacy');
+  expect(scopeStore(rootStore, DEFAULT_ACCOUNT).read('heard')?.value).toEqual([
+    'legacy-song-1',
+    'legacy-song-2',
+  ]);
   controller.close();
   rootStore.close();
 });
