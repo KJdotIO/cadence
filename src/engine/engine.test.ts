@@ -543,6 +543,52 @@ test('switching accounts pauses playback and keeps each account’s queue, posit
   ]);
 });
 
+test('a late startRadio reply from the previous account does not overwrite the new account', async () => {
+  const savedA = new Map<string, { value: unknown; at: number }>();
+  const savedB = new Map<string, { value: unknown; at: number }>();
+  const makeStore = (map: Map<string, { value: unknown; at: number }>) => ({
+    read: <T>(key: string) =>
+      (map.get(key) as { value: T; at: number } | undefined) ?? null,
+    write: (key: string, value: unknown) =>
+      void map.set(key, { value, at: Date.now() }),
+    clear: () => map.clear(),
+  });
+  const storeA = makeStore(savedA);
+  const storeB = makeStore(savedB);
+
+  // Pre-seed B with uid 1 (the same uid A will have).
+  storeB.write('playing', {
+    position: 10,
+    queue: {
+      entries: [{ uid: 1, song: song('b1') }],
+      index: 0,
+      unshuffled: null,
+      repeat: 'off',
+      source: null,
+      nextUid: 2,
+    },
+  });
+
+  const lateRadio = Promise.withResolvers<ReturnType<typeof song>[]>();
+  const { engine } = await playing({
+    store: storeA,
+    catalogue: { radio: () => lateRadio.promise },
+  });
+  const currentA = engine.snapshot().player.song!;
+  expect(engine.snapshot().player.uid).toBe(1);
+
+  const pending = engine.startRadio(currentA);
+  engine.switchStore(storeB, 'ready');
+  expect(engine.snapshot().player.uid).toBe(1);
+  expect(engine.snapshot().player.song?.id).toBe('b1');
+
+  lateRadio.resolve([song('r1'), song('r2')]);
+  await pending;
+
+  expect(queued(engine)).toBe('b1');
+  expect(engine.played()).toEqual([]);
+});
+
 // Lyrics
 
 /** Timed lyrics of one line. */
