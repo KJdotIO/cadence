@@ -17,6 +17,7 @@ type Actions = {
   /** One step larger or smaller, or back to normal without a step. */
   zoom: (by?: number) => void;
   signIn: () => void;
+  addAccount: () => void;
   signOut: () => void;
   /** Opens a page, by its address. */
   go: (place: string) => void;
@@ -33,6 +34,7 @@ export const setMenu = ({
   openProject,
   zoom,
   signIn,
+  addAccount,
   signOut,
   go,
   step,
@@ -54,6 +56,10 @@ export const setMenu = ({
           {
             label: 'Sign In to YouTube Music…',
             click: signIn,
+          },
+          {
+            label: 'Add Account…',
+            click: addAccount,
           },
           {
             label: 'Sign Out',
