@@ -104,7 +104,7 @@ export type AccountProfile = {
 export type SignInOutcome =
   | { kind: 'unverified' }
   | { kind: 'duplicate'; existing: Account }
-  | { kind: 'changed'; state: AccountsState }
+  | { kind: 'different'; current: Account }
   | { kind: 'same'; state: AccountsState; updated: boolean };
 
 /** Updates the account list when YouTube reports a signed-in session for `id`. */
@@ -137,19 +137,10 @@ export const recordSignIn = (
     };
   }
 
-  // If the session's Google account changed from one known hash to another,
-  // its local data must be cleared.
+  // A different Google identity signed into this session: never erase the
+  // existing account; the controller will keep it and add the new identity.
   if (current.hash && current.hash !== hash) {
-    const next: Account = {
-      id: current.id,
-      name: current.name,
-      hash,
-      ...(current.partition && { partition: current.partition }),
-    };
-    return {
-      kind: 'changed',
-      state: { ...state, list: state.list.with(index, next) },
-    };
+    return { kind: 'different', current };
   }
 
   if (current.hash !== hash) {

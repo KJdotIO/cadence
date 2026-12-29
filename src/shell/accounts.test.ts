@@ -276,12 +276,9 @@ test('records sign-in, detects changed and duplicate accounts, and updates profi
     kind: 'unverified',
   });
 
-  // If the first session signs into a different Google account, it reports changed.
-  const changed = recordSignIn(state, DEFAULT_ACCOUNT, 'hash-3');
-  expect(changed.kind).toBe('changed');
-  if (changed.kind === 'changed') {
-    expect(changed.state.list[0].hash).toBe('hash-3');
-  }
+  // If the first session signs into a different Google account, it reports different.
+  const different = recordSignIn(state, DEFAULT_ACCOUNT, 'hash-3');
+  expect(different).toEqual({ kind: 'different', current: state.list[0] });
 });
 
 test('removes inactive, active and final accounts cleanly', () => {

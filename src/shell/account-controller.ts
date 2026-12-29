@@ -24,7 +24,6 @@ type PendingAddition = {
 type EnginePort = {
   pause: () => void;
   remember: () => void;
-  forget: () => void;
   setSession: (session: Session) => void;
   switchStore: (store: Store, session?: Session, save?: boolean) => void;
 };
@@ -359,15 +358,47 @@ export const createAccountController = (ports: Ports) => {
           return;
         }
 
-        expired.delete(accounts.active);
-        if (outcome.kind === 'changed') {
-          ports.youtube().drop();
-          ports.engine().forget();
-          accounts = outcome.state;
+        if (outcome.kind === 'different') {
+          // A new Google identity signed into the active account's partition:
+          // keep the existing account and all of its data untouched, give it a
+          // fresh partition, and add the new identity on the signed-in one.
+          const { current } = outcome;
+          const signedInPartition = partitionOf(current);
+          const freshForCurrent = partitionFor(newAccountId(accounts.list));
+          const newId = newAccountId([
+            ...accounts.list,
+            { id: freshForCurrent.replace(/^persist:youtube-/, ''), name: '' },
+          ]);
+          expired.add(current.id);
+          ports.engine().pause();
+          ports.engine().remember();
+          accounts = {
+            active: newId,
+            list: [
+              ...accounts.list.map((one) =>
+                one.id === current.id
+                  ? { ...one, partition: freshForCurrent }
+                  : one,
+              ),
+              {
+                id: newId,
+                name: nextAccountName(accounts.list),
+                hash,
+                partition: signedInPartition,
+              },
+            ],
+          };
           persistAccounts();
+          currentStore = scopeStore(ports.rootStore, newId);
           currentStore.write('account', hash);
-          ports.onAccounts(accounts);
-        } else if (outcome.updated) {
+          ports.engine().switchStore(currentStore, 'starting', false);
+          ports.onSwitched();
+          ports.engine().setSession('ready');
+          return;
+        }
+
+        expired.delete(accounts.active);
+        if (outcome.updated) {
           accounts = outcome.state;
           persistAccounts();
           currentStore.write('account', hash);

@@ -343,3 +343,36 @@ test('Defect 2: failed upgrade never persists fallback list and retries before f
   controller.close();
   rootStore.close();
 });
+
+test('Defect 3: signing in as a new unseen identity on an expired account keeps A intact and adds the new account', async () => {
+  const harness = makeHarness({
+    active: DEFAULT_ACCOUNT,
+    list: [{ id: DEFAULT_ACCOUNT, name: 'Account A', hash: 'hash-a' }],
+  });
+  scopeStore(harness.rootStore, DEFAULT_ACCOUNT).write('heard', ['song-a']);
+
+  // Account A expires, then someone signs in with a brand-new Google identity.
+  await harness.controller.onSignedOut();
+  await harness.controller.onSignedIn('hash-new');
+
+  // Account A and its data must be untouched, and the new identity added as a second account.
+  expect(harness.log).not.toContain('engine.forget');
+  expect(harness.controller.state().list).toHaveLength(2);
+  expect(harness.controller.state().list[0].id).toBe(DEFAULT_ACCOUNT);
+  expect(harness.controller.state().list[0].hash).toBe('hash-a');
+  expect(
+    scopeStore(harness.rootStore, DEFAULT_ACCOUNT).read('heard')?.value,
+  ).toEqual(['song-a']);
+
+  const added = harness.controller.state().list[1];
+  expect(added.hash).toBe('hash-new');
+  expect(harness.controller.state().active).toBe(added.id);
+  // The new account keeps the already-signed-in partition, while A gets a fresh partition.
+  expect(added.partition).toBe(partitionFor(DEFAULT_ACCOUNT));
+  expect(harness.controller.state().list[0].partition).not.toBe(
+    added.partition,
+  );
+
+  harness.controller.close();
+  harness.rootStore.close();
+});
