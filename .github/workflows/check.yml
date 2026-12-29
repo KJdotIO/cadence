@@ -30,4 +30,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/dependency-review-action@f5b971718edcbb31275a1db40004592335c0e031
+      - uses: actions/dependency-review-action@d97f3e68362906bfaac5f3aae155655d0ee17f4b
