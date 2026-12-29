@@ -120,11 +120,13 @@ YouTube joins songs into one long stream, so the browser's own clock keeps count
 
 Every message is checked on arrival: `commands.ts` checks what our page sends, and `youtube/index.ts` checks what YouTube's page sends. Neither page is trusted.
 
-## Sign-in
+## Sign-in and accounts
 
 You sign in on Google's page, in a window Cadence opens for that purpose. Cadence never sees your password. It leaves YouTube to renew the session.
 
-An expired session can look like success: YouTube sends a normal reply containing a sign-in prompt. The adapter looks for that, and Cadence asks you to sign in again. Your queue and place are kept. If a different account signs in, the first account's queue and library are not shown to it.
+Each account has its own persistent Electron session partition (the first account uses `persist:youtube`, so people updating from a single-account version stay signed in) and its own prefixed rows in `cadence.db` for queue, playback position, listening history, recent searches and saved pages. Settings are shared. Only one account's hidden YouTube Music page runs at a time: switching pauses playback, stops the old hidden page and starts the new one. Removing an account deletes its session storage and its rows in `cadence.db`.
+
+An expired session can look like success: YouTube sends a normal reply containing a sign-in prompt. The adapter looks for that, and Cadence asks you to sign in again. Your queue and place are kept. If a different account signs in inside the same session, the previous account's queue and library are not shown to it.
 
 Google can refuse sign-in from an embedded browser, and refuses one that pretends to be Chrome, so the sign-in window uses Electron's own name. Passkeys do not work in it: macOS only gives a google.com passkey to apps that Google has approved.
 

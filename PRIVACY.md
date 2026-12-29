@@ -4,11 +4,11 @@
 
 Everything is in `~/Library/Application Support/Cadence`.
 
-- `cadence.db` holds your settings, your queue and where you left off, your listening history, your recent searches, and saved copies of pages and lyrics. It also holds a scrambled form (a SHA-256 hash) of your YouTube account's identifier, to tell one account from another.
+- `cadence.db` holds your settings and, for each account, its name, handle and picture, a scrambled form (a SHA-256 hash) of its YouTube identifier, your queue and where you left off, your listening history, your recent searches, and saved copies of pages and lyrics.
 - `diary.log` notes when Cadence starts, quits or crashes. It starts again when it passes 100 KB.
-- Your YouTube sign-in is kept in cookies, as in a web browser. They aren't encrypted, because Electron can only do that in an app signed with an Apple certificate.
+- Each account's YouTube sign-in is kept in cookies in its own browser session, as in a web browser. They aren't encrypted, because Electron can only do that in an app signed with an Apple certificate.
 
-You can clear your listening history and recent searches in Settings. Signing out removes your sign-in, queue and history.
+You can clear an account's listening history and recent searches in Settings. Removing an account deletes its sign-in, queue, history, recent searches and saved pages.
 
 ## What Cadence contacts
 
