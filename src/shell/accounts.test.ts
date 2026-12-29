@@ -340,3 +340,29 @@ test('deleting from the first account also deletes its pre-upgrade copy', () => 
   expect(root.read('settings')?.value).toEqual({ look: 'dark' });
   root.close();
 });
+
+test('Defect 6: legacy cleanup leaves saved rows alone when they belong to a different account hash', () => {
+  const before = openStore(file);
+  before.write('account', 'hash-a');
+  before.write('heard', ['song-a']);
+  before.close();
+
+  const root = openStore(file);
+  upgradeStore(root);
+
+  // Simulate a downgrade where someone else (hash-other) signed into the old version,
+  // replacing `saved`'s legacy rows with their own data.
+  root.write('account', 'hash-other');
+  root.write('heard', ['song-other']);
+  root.write('searches', [{ words: 'other-search' }]);
+
+  const first = scopeStore(root, DEFAULT_ACCOUNT);
+  first.write('searches', []);
+  expect(root.read('searches')?.value).toEqual([{ words: 'other-search' }]);
+
+  first.clear();
+  expect(root.read('account')?.value).toBe('hash-other');
+  expect(root.read('heard')?.value).toEqual(['song-other']);
+  expect(root.read('searches')?.value).toEqual([{ words: 'other-search' }]);
+  root.close();
+});

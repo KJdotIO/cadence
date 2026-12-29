@@ -43,9 +43,21 @@ export const accountPrefix = (id: string): string => `acct:${id}:`;
  *  account keys live in `account_saved` so downgrades cannot wipe them. */
 export const scopeStore = (root: RootStore, accountId: string): Store => {
   const prefix = accountPrefix(accountId);
-  // The first account's data was copied here from an older version, which left
-  // its own copy in `saved`. Deleting something has to delete that too.
-  const first = accountId === DEFAULT_ACCOUNT;
+  // Only delete pre-upgrade rows in `saved` when they belong to the same
+  // account identity; after a downgrade they may belong to someone else.
+  const matchesLegacy = (): boolean => {
+    const legacyHash = root.read<string | null>('account')?.value ?? null;
+    const ownHash =
+      root.readAccount<string | null>(`${prefix}account`)?.value ??
+      root
+        .readAccount<AccountsState>('accounts')
+        ?.value.list.find((one) => one.id === accountId)?.hash ??
+      null;
+    if (legacyHash !== null && ownHash !== null) return legacyHash === ownHash;
+    return (
+      legacyHash === null && ownHash === null && accountId === DEFAULT_ACCOUNT
+    );
+  };
   return {
     read: <T>(key: string) =>
       SHARED_SET.has(key)
@@ -55,13 +67,14 @@ export const scopeStore = (root: RootStore, accountId: string): Store => {
       if (SHARED_SET.has(key)) root.write(key, value);
       else root.writeAccount(`${prefix}${key}`, value);
       const emptied = Array.isArray(value) && value.length === 0;
-      if (first && emptied && CLEARABLE.has(key)) {
+      if (emptied && CLEARABLE.has(key) && matchesLegacy()) {
         root.removeLegacy(SHARED_KEYS, key);
       }
     },
     clear: () => {
+      const clearLegacy = matchesLegacy();
       root.removeAccountPrefix(prefix);
-      if (first) root.removeLegacy(SHARED_KEYS);
+      if (clearLegacy) root.removeLegacy(SHARED_KEYS);
     },
   };
 };
