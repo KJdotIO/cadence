@@ -329,15 +329,15 @@ test('switches between two accounts with only one hidden page running at a time'
   const hash1 = createHash('sha256').update('acct-1').digest('hex');
   const hash2 = createHash('sha256').update('acct-2').digest('hex');
   const store = openStore(path.join(profile, 'cadence.db'));
-  store.write('accounts', {
+  store.writeAccount('accounts', {
     active: DEFAULT_ACCOUNT,
     list: [
       { id: DEFAULT_ACCOUNT, name: 'Maren Vale', hash: hash1 },
       { id: 'second', name: 'Oda Finch', hash: hash2 },
     ],
   });
-  store.write(`${accountPrefix(DEFAULT_ACCOUNT)}account`, hash1);
-  store.write(`${accountPrefix(DEFAULT_ACCOUNT)}playing`, {
+  store.writeAccount(`${accountPrefix(DEFAULT_ACCOUNT)}account`, hash1);
+  store.writeAccount(`${accountPrefix(DEFAULT_ACCOUNT)}playing`, {
     position: 30,
     queue: {
       entries: [
@@ -358,8 +358,8 @@ test('switches between two accounts with only one hidden page running at a time'
       nextUid: 2,
     },
   });
-  store.write(`${accountPrefix('second')}account`, hash2);
-  store.write(`${accountPrefix('second')}playing`, {
+  store.writeAccount(`${accountPrefix('second')}account`, hash2);
+  store.writeAccount(`${accountPrefix('second')}playing`, {
     position: 95,
     queue: {
       entries: [
@@ -448,5 +448,12 @@ test('switches between two accounts with only one hidden page running at a time'
   await expect(window.locator('.bar')).toContainText('Slow Tide', {
     timeout: 15_000,
   });
-  expect(await hiddenCount()).toBe(1);
+  await expect.poll(hiddenCount).toBe(1);
+
+  // Finding 11: app menu "Remove Account…" opens confirmation instead of deleting at once.
+  await choose('Remove Account…');
+  const confirm = window.getByRole('alertdialog');
+  await expect(confirm).toContainText('Remove “Maren Vale”?');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(window.locator('.bar')).toContainText('Slow Tide');
 });

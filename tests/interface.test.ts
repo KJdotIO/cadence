@@ -902,11 +902,16 @@ test('manages, adds and removes accounts in Settings with confirmation while sha
   await shuffle.click();
   await expect(shuffle).toBeChecked({ checked: !before });
 
-  // Switch to Oda Finch from Settings.
+  // Switch to Oda Finch from Settings: focus must not fall to document.body,
+  // and inactive accounts must not be labelled "Signed in".
+  await expect(group).not.toContainText('Signed in');
   await group.getByRole('button', { name: 'Switch to Oda Finch' }).click();
   await expect(
     page.getByRole('button', { name: 'Account: Oda Finch' }),
   ).toBeVisible();
+  await expect(
+    page.evaluate(() => document.activeElement !== document.body),
+  ).resolves.toBe(true);
   await expect(shuffle).toBeChecked({ checked: !before });
 
   // Add a third account.
@@ -943,4 +948,71 @@ test('manages, adds and removes accounts in Settings with confirmation while sha
   await expect(
     page.getByRole('button', { name: 'Sign in to YouTube Music' }),
   ).toBeVisible();
+});
+
+test('sidebar puts account and Settings on one row, manages focus, and offers removal', async ({
+  page,
+}) => {
+  // Account trigger and Settings icon button share one horizontal row.
+  const accountBtn = page.getByRole('button', { name: 'Account: Maren Vale' });
+  const settingsBtn = page.getByRole('button', { name: 'Settings' });
+  const aBox = (await accountBtn.boundingBox())!;
+  const sBox = (await settingsBtn.boundingBox())!;
+  expect(Math.abs(aBox.y - sBox.y)).toBeLessThan(2);
+  expect(sBox.x).toBeGreaterThan(aBox.x + aBox.width - 1);
+
+  // "Manage accounts…" opens Settings, scrolls to Accounts and focuses its heading.
+  await accountBtn.click();
+  await menu(page).getByRole('menuitem', { name: 'Manage accounts…' }).click();
+  const heading = page.getByRole('heading', { name: 'Accounts' });
+  await expect(heading).toBeInViewport();
+  await expect(heading).toBeFocused();
+  await expect(settingsBtn).toHaveAttribute('aria-current', 'page');
+
+  // "Remove account…" in the sidebar menu opens the same confirmation dialog.
+  await accountBtn.click();
+  await menu(page).getByRole('menuitem', { name: 'Remove account…' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('Remove “Maren Vale”?');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('switching accounts clears search input and remounts Home without placeholders', async ({
+  page,
+}) => {
+  // Open Search and type a query on Maren Vale.
+  await page.getByRole('button', { name: 'Search' }).click();
+  const field = page.getByRole('combobox', { name: 'Search' });
+  await field.fill('Harbour');
+  await expect(field).toHaveValue('Harbour');
+
+  // Switch to Oda Finch: Search page remounts cleanly (or switches to Home with content).
+  await page.getByRole('button', { name: 'Account: Maren Vale' }).click();
+  await menu(page)
+    .getByRole('menuitemradio', { name: /Oda Finch/ })
+    .click();
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByRole('combobox', { name: 'Search' })).toHaveValue('');
+
+  // Open Home and verify shelves render (not stuck on placeholders).
+  await page.getByRole('button', { name: 'Home' }).click();
+  await expect(page.locator('.shelf').first()).toBeVisible();
+});
+
+test('an expired account with empty library keeps the account switcher reachable', async ({
+  address,
+  page,
+}) => {
+  await page.goto(`${address}?state=expired`);
+  await expect(
+    page.getByRole('button', { name: 'Account: Maren Vale' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Sign in again' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Sign in to YouTube Music' }),
+  ).toHaveCount(0);
 });
