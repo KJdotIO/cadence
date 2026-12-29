@@ -106,6 +106,9 @@ export type RootStore = Store & {
   readAccount: <T>(key: string) => { value: T; at: number } | null;
   writeAccount: (key: string, value: unknown) => void;
   removeAccountPrefix: (prefix: string) => void;
+  /** Deletes what an older version saved for its one account: everything in
+   *  `saved` but the shared keys, or only `key`. */
+  removeLegacy: (sharedKeys: readonly string[], key?: string) => void;
   /** Atomically imports legacy single-account data from `saved` into
    *  `account_saved` without modifying `saved`. Propagates SQLite errors so a
    *  failed import can be retried. */
@@ -175,6 +178,16 @@ export const openStore = (file: string, most = MOST_BYTES): RootStore => {
     removeAccountPrefix: (prefix) => {
       const escaped = prefix.replace(/[?*[\]]/g, '[$&]');
       attempt(() => delAccountPrefix.run(`${escaped}*`));
+    },
+    removeLegacy: (sharedKeys, key) => {
+      attempt(() => {
+        const kept = sharedKeys.map(() => '?').join(', ');
+        const only = key === undefined ? '' : ' AND key = ?';
+        db.prepare(`DELETE FROM saved WHERE key NOT IN (${kept})${only}`).run(
+          ...sharedKeys,
+          ...(key === undefined ? [] : [key]),
+        );
+      });
     },
     importLegacyAccount: (accountId, sharedKeys) => {
       db.exec('BEGIN IMMEDIATE');

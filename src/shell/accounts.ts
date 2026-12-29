@@ -18,6 +18,9 @@ export const SHARED_KEYS = [
 
 const SHARED_SET: ReadonlySet<string> = new Set(SHARED_KEYS);
 
+/** Lists that are only ever emptied when somebody asks for them to be. */
+const CLEARABLE: ReadonlySet<string> = new Set(['heard', 'played', 'searches']);
+
 const ACCOUNT_ID = /^[a-z0-9_-]{1,32}$/;
 
 export const isSafeAccountId = (value: unknown): value is string =>
@@ -40,6 +43,9 @@ export const accountPrefix = (id: string): string => `acct:${id}:`;
  *  account keys live in `account_saved` so downgrades cannot wipe them. */
 export const scopeStore = (root: RootStore, accountId: string): Store => {
   const prefix = accountPrefix(accountId);
+  // The first account's data was copied here from an older version, which left
+  // its own copy in `saved`. Deleting something has to delete that too.
+  const first = accountId === DEFAULT_ACCOUNT;
   return {
     read: <T>(key: string) =>
       SHARED_SET.has(key)
@@ -48,8 +54,15 @@ export const scopeStore = (root: RootStore, accountId: string): Store => {
     write: (key, value) => {
       if (SHARED_SET.has(key)) root.write(key, value);
       else root.writeAccount(`${prefix}${key}`, value);
+      const emptied = Array.isArray(value) && value.length === 0;
+      if (first && emptied && CLEARABLE.has(key)) {
+        root.removeLegacy(SHARED_KEYS, key);
+      }
     },
-    clear: () => root.removeAccountPrefix(prefix),
+    clear: () => {
+      root.removeAccountPrefix(prefix);
+      if (first) root.removeLegacy(SHARED_KEYS);
+    },
   };
 };
 

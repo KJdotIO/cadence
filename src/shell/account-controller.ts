@@ -1,5 +1,4 @@
 import {
-  accountPrefix,
   type AccountProfile,
   applyProfile,
   DEFAULT_ACCOUNT,
@@ -222,7 +221,7 @@ export const createAccountController = (ports: Ports) => {
               false,
             );
           ports.onSwitched();
-          ports.rootStore.removeAccountPrefix(accountPrefix(id));
+          scopeStore(ports.rootStore, id).clear();
           await safeClearPartition(partition);
           ports.youtube().switchPartition(partitionForActive());
           return;
@@ -231,7 +230,7 @@ export const createAccountController = (ports: Ports) => {
         accounts = state;
         persistAccounts();
         ports.onAccounts(accounts);
-        ports.rootStore.removeAccountPrefix(accountPrefix(id));
+        scopeStore(ports.rootStore, id).clear();
         await safeClearPartition(partition);
       }),
 

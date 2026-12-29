@@ -314,3 +314,31 @@ test('removes inactive, active and final accounts cleanly', () => {
     empty: true,
   });
 });
+
+test('deleting from the first account also deletes its pre-upgrade copy', () => {
+  const before = openStore(file);
+  before.write('settings', { look: 'dark' });
+  before.write('account', 'sha256-hash');
+  before.write('heard', ['s1']);
+  before.write('searches', [{ words: 'one' }]);
+  before.close();
+
+  const root = openStore(file);
+  upgradeStore(root);
+  const first = scopeStore(root, DEFAULT_ACCOUNT);
+
+  // Another account's deletions do not reach the first one's copy.
+  scopeStore(root, 'second').write('searches', []);
+  scopeStore(root, 'second').clear();
+  expect(root.read('searches')).not.toBeNull();
+
+  first.write('searches', []);
+  expect(root.read('searches')).toBeNull();
+  expect(root.read('heard')?.value).toEqual(['s1']);
+
+  first.clear();
+  expect(root.read('heard')).toBeNull();
+  expect(root.read('account')).toBeNull();
+  expect(root.read('settings')?.value).toEqual({ look: 'dark' });
+  root.close();
+});
