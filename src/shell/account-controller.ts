@@ -33,6 +33,7 @@ type YouTubePort = {
   stop: () => void;
   drop: () => void;
   ready?: () => void;
+  closeSignIn?: () => void;
   switchPartition: (partition: string) => void;
   clearPartition: (partition: string) => Promise<void>;
   signIn: () => void;
@@ -80,6 +81,7 @@ export const createAccountController = (ports: Ports) => {
   const expired = new Set<string>();
   let identityRetries = 0;
   let upgradeRetries = 0;
+  let signInToken = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Promise chain serialising every account mutation.
@@ -212,6 +214,8 @@ export const createAccountController = (ports: Ports) => {
 
     switchAccount: (id: string) =>
       serialize(async () => {
+        signInToken++;
+        ports.youtube().closeSignIn?.();
         if (pending) await restorePreviousFromPending();
         if (id === accounts.active) return;
         if (!accounts.list.some((one) => one.id === id)) return;
@@ -225,10 +229,15 @@ export const createAccountController = (ports: Ports) => {
       }
       const id = newAccountId(accounts.list);
       const partition = partitionFor(id);
+      const token = ++signInToken;
       ports.youtube().signInNew(
         partition,
         () => {
           void serialize(async () => {
+            if (token !== signInToken) {
+              await safeClearPartition(partition);
+              return;
+            }
             if (pending) await restorePreviousFromPending();
             clearRetry();
             identityRetries = 0;
@@ -250,6 +259,8 @@ export const createAccountController = (ports: Ports) => {
 
     removeAccount: (id: string) =>
       serialize(async () => {
+        signInToken++;
+        ports.youtube().closeSignIn?.();
         if (pending) await restorePreviousFromPending();
         const target = accounts.list.find((one) => one.id === id);
         if (!target) return;

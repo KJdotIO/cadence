@@ -517,6 +517,14 @@ export const createYouTube = (events: Events, options: Options) => {
   };
 
   let signInWindow: BrowserWindow | null = null;
+  let signInGeneration = 0;
+
+  const closeSignIn = () => {
+    signInGeneration++;
+    const current = signInWindow;
+    signInWindow = null;
+    if (current && !current.isDestroyed()) current.destroy();
+  };
 
   const openSignInWindow = (
     parent: BrowserWindow | null,
@@ -528,6 +536,7 @@ export const createYouTube = (events: Events, options: Options) => {
       signInWindow.focus();
       return;
     }
+    const mine = ++signInGeneration;
     const { session, honest } = prepareSession(partition);
     let completed = false;
     signInWindow = new BrowserWindow({
@@ -545,13 +554,14 @@ export const createYouTube = (events: Events, options: Options) => {
       return { action: 'deny' };
     });
     signInWindow.webContents.on('did-navigate', (_, address) => {
+      if (mine !== signInGeneration) return;
       if (new URL(address).origin !== ORIGIN) return;
       completed = true;
       signInWindow?.close();
       onDone();
     });
     signInWindow.on('closed', () => {
-      signInWindow = null;
+      if (mine === signInGeneration) signInWindow = null;
       if (!completed) onCancel?.();
     });
     signInWindow.loadURL(SIGN_IN).catch(() => undefined);
@@ -591,6 +601,7 @@ export const createYouTube = (events: Events, options: Options) => {
     },
     signIn,
     signInNew,
+    closeSignIn,
     clearPartition,
     /** Forgets what still waits, before another account answers. */
     drop: gate.drop,
@@ -612,7 +623,7 @@ export const createYouTube = (events: Events, options: Options) => {
     close: () => {
       stop();
       ipcMain.off('youtube', hear);
-      signInWindow?.destroy();
+      closeSignIn();
     },
   };
 };

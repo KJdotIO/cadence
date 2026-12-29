@@ -637,3 +637,59 @@ test('Review 3 #2: locked database retries upgrade automatically after a single 
   controller.close();
   rootStore.close();
 });
+
+test('Review 3 #4: switching or removing closes any open sign-in window and ignores its callback', async () => {
+  const rootStore = openStore(file);
+  rootStore.writeAccount('accounts', {
+    active: DEFAULT_ACCOUNT,
+    list: [
+      { id: DEFAULT_ACCOUNT, name: 'Account A', hash: 'hash-a' },
+      { id: 'b', name: 'Account B', hash: 'hash-b' },
+    ],
+  });
+
+  const log: string[] = [];
+  let pendingDone: (() => void) | null = null;
+  let pendingPartition = '';
+
+  const controller = createAccountController({
+    rootStore,
+    engine: () => ({
+      pause: () => undefined,
+      remember: () => undefined,
+      setSession: () => undefined,
+      switchStore: () => undefined,
+    }),
+    youtube: () => ({
+      open: () => undefined,
+      stop: () => void log.push('yt.stop'),
+      drop: () => undefined,
+      closeSignIn: () => void log.push('yt.closeSignIn'),
+      switchPartition: (part) => void log.push(`yt.switch:${part}`),
+      clearPartition: async (part) => void log.push(`yt.clear:${part}`),
+      signIn: () => undefined,
+      signInNew: (partition, onDone) => {
+        pendingPartition = partition;
+        pendingDone = onDone;
+      },
+    }),
+    onSwitched: () => undefined,
+    onAccounts: () => undefined,
+    onNotice: () => undefined,
+  });
+
+  // Open a sign-in window, then switch to B before it finishes.
+  controller.addAccount();
+  await controller.switchAccount('b');
+  expect(log).toContain('yt.closeSignIn');
+
+  // Even if a late onDone callback fires from that window, it must be ignored.
+  log.length = 0;
+  pendingDone!();
+  await new Promise((done) => setImmediate(done));
+  expect(controller.isPending()).toBe(false);
+  expect(log).not.toContain(`yt.switch:${pendingPartition}`);
+
+  controller.close();
+  rootStore.close();
+});
