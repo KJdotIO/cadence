@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { readPlace } from '@/engine/places';
 
 import {
+  parseAccount,
   parseAdded,
   parseChanged,
   parseAlbum,
@@ -872,4 +873,36 @@ test('says when YouTube wants a sign-in before it saves something', () => {
     SignInNeeded,
   );
   expect(() => parseDone({ actions: [] })).not.toThrow();
+});
+
+test('reads account name, handle and photo from the account menu', () => {
+  const profile = parseAccount({
+    actions: [
+      {
+        openPopupAction: {
+          popup: {
+            multiPageMenuRenderer: {
+              header: {
+                activeAccountHeaderRenderer: {
+                  accountName: { runs: [{ text: 'Maren Vale' }] },
+                  channelHandle: { runs: [{ text: '@marenvale' }] },
+                  accountPhoto: {
+                    thumbnails: [
+                      { url: 'https://lh3.googleusercontent.com/a/photo=s88' },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    ],
+  });
+  expect(profile).toEqual({
+    name: 'Maren Vale',
+    handle: '@marenvale',
+    avatar: 'https://lh3.googleusercontent.com/a/photo=w{size}-h{size}-l90-rj',
+  });
+  expect(parseAccount({})).toEqual({});
 });

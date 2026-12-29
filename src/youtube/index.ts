@@ -7,6 +7,8 @@ import { type Only, readPlace } from '@/engine/places';
 import { createGate } from './gate';
 import { install, type PageMessage } from './page';
 import {
+  parseAccount,
+  type ParsedAccount,
   parseAlbum,
   parseArtist,
   parseAdded,
@@ -35,7 +37,7 @@ import type { Card, Catalogue, LibraryPart, Report } from '@/engine/types';
 const ORIGIN = 'https://music.youtube.com';
 const HOME = `${ORIGIN}/`;
 const SIGN_IN = `https://accounts.google.com/ServiceLogin?service=youtube&continue=${encodeURIComponent(HOME)}`;
-const PARTITION = 'persist:youtube';
+const DEFAULT_PARTITION = 'persist:youtube';
 
 /** YouTube's own codes for a search of one kind. */
 const FILTERS: Record<Only, string | undefined> = {
@@ -76,6 +78,8 @@ type Events = {
   /** `account` is a one-way code that changes with the account, or `null`
    *  when YouTube does not say whose it is. */
   signedIn: (account: string | null) => void;
+  /** Name, handle and photo fetched after sign-in. */
+  profile?: (account: string | null, profile: ParsedAccount) => void;
   signedOut: () => void;
   starting: () => void;
   offline: () => void;
@@ -86,6 +90,8 @@ type Options = {
   preload: string;
   /** Protects a real account in tests: silent, and nothing is recorded. */
   rehearse: boolean;
+  /** Initial Electron session partition. Defaults to `persist:youtube`. */
+  partition?: string;
 };
 
 /**
@@ -93,40 +99,40 @@ type Options = {
  * answers requests. Nothing outside this folder knows how it works.
  */
 export const createYouTube = (events: Events, options: Options) => {
-  const session = sessions.fromPartition(PARTITION);
-  // The page expects a browser. Sign-in uses Electron's own name instead,
-  // because Google refuses a browser that is not what it says it is.
-  const honest = session.getUserAgent();
-  const browser = honest.replace(/ (?:Electron|cadence)\/\S+/gi, '');
-  session.setUserAgent(browser);
-  session.setPermissionRequestHandler((_, __, answer) => answer(false));
+  const prepared = new WeakSet<Electron.Session>();
+  const honestAgents = new WeakMap<Electron.Session, string>();
 
-  if (options.rehearse) {
-    const urls = [
-      '*://accounts.google.com/RotateCookies*',
-      '*://accounts.youtube.com/RotateCookies*',
-      '*://*.youtube.com/api/stats/*',
-    ];
-    session.webRequest.onBeforeRequest({ urls }, (_, answer) =>
-      answer({ cancel: true }),
-    );
-  }
+  const prepareSession = (partition: string) => {
+    const part = sessions.fromPartition(partition);
+    if (!prepared.has(part)) {
+      prepared.add(part);
+      // The page expects a browser. Sign-in uses Electron's own name instead,
+      // because Google refuses a browser that is not what it says it is.
+      const honest = part.getUserAgent();
+      honestAgents.set(part, honest);
+      const browser = honest.replace(/ (?:Electron|cadence)\/\S+/gi, '');
+      part.setUserAgent(browser);
+      part.setPermissionRequestHandler((_, __, answer) => answer(false));
+      if (options.rehearse) {
+        const urls = [
+          '*://accounts.google.com/RotateCookies*',
+          '*://accounts.youtube.com/RotateCookies*',
+          '*://*.youtube.com/api/stats/*',
+        ];
+        part.webRequest.onBeforeRequest({ urls }, (_, answer) =>
+          answer({ cancel: true }),
+        );
+      }
+    }
+    return {
+      session: part,
+      honest: honestAgents.get(part) ?? part.getUserAgent(),
+    };
+  };
 
-  // Its own window, so that staying awake in the background does not spread to
-  // the interface.
-  const window = new BrowserWindow({
-    show: false,
-    width: 400,
-    height: 300,
-    webPreferences: {
-      session,
-      preload: options.preload,
-      backgroundThrottling: false,
-    },
-  });
-  const page = window.webContents;
-  page.setAudioMuted(options.rehearse);
-  page.setWindowOpenHandler(() => ({ action: 'deny' }));
+  let currentPartition = options.partition ?? DEFAULT_PARTITION;
+  let window: BrowserWindow | null = null;
+  let page: Electron.WebContents | null = null;
 
   // Whoever needs the page waits here, across retries, until it can answer.
   const gate = createGate();
@@ -135,85 +141,24 @@ export const createYouTube = (events: Events, options: Options) => {
   /** Counts pages, so that the one before cannot answer for this one. */
   let load = 0;
 
-  const call: Call = (name, ...args) =>
-    within(
+  const call: Call = (name, ...args) => {
+    const current = page;
+    if (!current || current.isDestroyed()) {
+      return Promise.reject(new Error('YouTube is not open'));
+    }
+    return within(
       ['request', 'prepare', 'upload'].includes(name) ? FETCH : ANSWER,
-      page.executeJavaScript(
+      current.executeJavaScript(
         `window.cadence.${name}(...${JSON.stringify(args)})`,
         true,
       ),
     );
+  };
 
   const stopRetrying = () => {
     clearTimeout(retry);
     retry = undefined;
   };
-
-  const open = () => {
-    load++;
-    gate.close();
-    stopRetrying();
-    // Failures arrive as events.
-    page.loadURL(HOME).catch(() => undefined);
-  };
-
-  const fail = () => {
-    events.offline();
-    clearTimeout(retry);
-    retry = setTimeout(open, Math.min(60_000, 2000 * 2 ** attempt++));
-  };
-
-  const watch = async (mine: number) => {
-    const { origin, protocol } = new URL(page.getURL());
-    // Chromium's own error page.
-    if (protocol !== 'https:') return;
-    if (origin !== ORIGIN) {
-      // YouTube sends people without an account to a consent page.
-      events.signedOut();
-      return;
-    }
-    // Nobody sees this page, so it is not drawn. That halves what it costs.
-    await page.insertCSS('ytmusic-app { display: none !important }');
-    await page.executeJavaScript(`(${install.toString()})()`);
-    for (let i = 0; i < 300; i++) {
-      const state = await call('ready');
-      if (mine !== load) return;
-      if (state.ready) {
-        stopRetrying();
-        if (!state.signedIn) {
-          events.signedOut();
-          return;
-        }
-        attempt = 0;
-        // First whose account it is, and only then what waits for it.
-        events.signedIn(
-          state.account
-            ? createHash('sha256').update(state.account).digest('hex')
-            : null,
-        );
-        gate.open();
-        return;
-      }
-      await new Promise((done) => setTimeout(done, 50));
-      if (mine !== load) return;
-    }
-    fail();
-  };
-
-  page.on('dom-ready', () => {
-    const mine = ++load;
-    void watch(mine).catch(() => mine === load && fail());
-  });
-  page.on('did-fail-load', (_, code, __, ___, main) => {
-    // -3 means that a newer page replaced this one.
-    if (main && code !== -3) fail();
-  });
-  page.on('render-process-gone', () => {
-    // One that crashes before it is ready waits longer every time.
-    if (gate.isOpen()) open();
-    else fail();
-    events.lost();
-  });
 
   const hear = (event: Electron.IpcMainEvent, message: PageMessage) => {
     // Only YouTube Music's own page, and not one that it sent us to.
@@ -233,6 +178,119 @@ export const createYouTube = (events: Events, options: Options) => {
     }
   };
   ipcMain.on('youtube', hear);
+
+  const stop = () => {
+    load++;
+    gate.drop();
+    stopRetrying();
+    attempt = 0;
+    const old = window;
+    window = null;
+    page = null;
+    if (old && !old.isDestroyed()) old.destroy();
+  };
+
+  const mount = (partition: string) => {
+    stop();
+    currentPartition = partition;
+    const { session } = prepareSession(partition);
+    // Its own window, so that staying awake in the background does not spread
+    // to the interface.
+    const next = new BrowserWindow({
+      show: false,
+      width: 400,
+      height: 300,
+      webPreferences: {
+        session,
+        preload: options.preload,
+        backgroundThrottling: false,
+      },
+    });
+    window = next;
+    const contents = next.webContents;
+    page = contents;
+    contents.setAudioMuted(options.rehearse);
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+    contents.on('dom-ready', () => {
+      if (contents !== page) return;
+      const mine = ++load;
+      void watch(contents, mine).catch(() => mine === load && fail());
+    });
+    contents.on('did-fail-load', (_, code, __, ___, main) => {
+      // -3 means that a newer page replaced this one.
+      if (contents === page && main && code !== -3) fail();
+    });
+    contents.on('render-process-gone', () => {
+      if (contents !== page) return;
+      // One that crashes before it is ready waits longer every time.
+      if (gate.isOpen()) open();
+      else fail();
+      events.lost();
+    });
+  };
+
+  const open = () => {
+    if (!window || window.isDestroyed()) mount(currentPartition);
+    const current = page;
+    if (!current || current.isDestroyed()) return;
+    load++;
+    gate.close();
+    stopRetrying();
+    // Failures arrive as events.
+    current.loadURL(HOME).catch(() => undefined);
+  };
+
+  const fail = () => {
+    events.offline();
+    clearTimeout(retry);
+    retry = setTimeout(open, Math.min(60_000, 2000 * 2 ** attempt++));
+  };
+
+  const watch = async (contents: Electron.WebContents, mine: number) => {
+    const { origin, protocol } = new URL(contents.getURL());
+    // Chromium's own error page.
+    if (protocol !== 'https:') return;
+    if (origin !== ORIGIN) {
+      // YouTube sends people without an account to a consent page.
+      events.signedOut();
+      return;
+    }
+    // Nobody sees this page, so it is not drawn. That halves what it costs.
+    await contents.insertCSS('ytmusic-app { display: none !important }');
+    await contents.executeJavaScript(`(${install.toString()})()`);
+    for (let i = 0; i < 300; i++) {
+      const state = await call('ready');
+      if (mine !== load) return;
+      if (state.ready) {
+        stopRetrying();
+        if (!state.signedIn) {
+          events.signedOut();
+          return;
+        }
+        attempt = 0;
+        const hash = state.account
+          ? createHash('sha256').update(state.account).digest('hex')
+          : null;
+        // First whose account it is, and only then what waits for it.
+        events.signedIn(hash);
+        gate.open();
+        if (events.profile) {
+          void call('request', '/account/account_menu', {})
+            .then((reply) => {
+              if (mine === load) events.profile?.(hash, parseAccount(reply));
+            })
+            .catch(() => undefined);
+        }
+        return;
+      }
+      await new Promise((done) => setTimeout(done, 50));
+      if (mine !== load) return;
+    }
+    fail();
+  };
+
+  mount(currentPartition);
 
   /** Asks YouTube, and notices when the sign-in has run out. */
   const ask = async <T>(
@@ -447,11 +505,19 @@ export const createYouTube = (events: Events, options: Options) => {
   };
 
   let signInWindow: BrowserWindow | null = null;
-  const signIn = (parent: BrowserWindow | null) => {
+
+  const openSignInWindow = (
+    parent: BrowserWindow | null,
+    partition: string,
+    onDone: () => void,
+    onCancel?: () => void,
+  ) => {
     if (signInWindow) {
       signInWindow.focus();
       return;
     }
+    const { session, honest } = prepareSession(partition);
+    let completed = false;
     signInWindow = new BrowserWindow({
       width: 480,
       height: 680,
@@ -468,14 +534,34 @@ export const createYouTube = (events: Events, options: Options) => {
     });
     signInWindow.webContents.on('did-navigate', (_, address) => {
       if (new URL(address).origin !== ORIGIN) return;
+      completed = true;
       signInWindow?.close();
-      events.starting();
-      open();
+      onDone();
     });
     signInWindow.on('closed', () => {
       signInWindow = null;
+      if (!completed) onCancel?.();
     });
     signInWindow.loadURL(SIGN_IN).catch(() => undefined);
+  };
+
+  const signIn = (parent: BrowserWindow | null) =>
+    openSignInWindow(parent, currentPartition, () => {
+      events.starting();
+      open();
+    });
+
+  const signInNew = (
+    parent: BrowserWindow | null,
+    partition: string,
+    onDone: () => void,
+    onCancel: () => void,
+  ) => openSignInWindow(parent, partition, onDone, onCancel);
+
+  const clearPartition = async (partition: string) => {
+    const part = sessions.fromPartition(partition);
+    await part.clearData().catch(() => part.clearStorageData());
+    await part.clearCache().catch(() => undefined);
   };
 
   return {
@@ -486,14 +572,21 @@ export const createYouTube = (events: Events, options: Options) => {
       reload: open,
     }),
     open,
+    stop,
+    switchPartition: (partition: string) => {
+      mount(partition);
+      open();
+    },
     signIn,
+    signInNew,
+    clearPartition,
     /** Forgets what still waits, before another account answers. */
     drop: gate.drop,
     signOut: async () => {
       gate.drop();
       load++;
       signInWindow?.close();
-      await session.clearStorageData();
+      await clearPartition(currentPartition);
       open();
     },
     /** For the sleep and network events that Electron reports. */
@@ -503,10 +596,9 @@ export const createYouTube = (events: Events, options: Options) => {
       if (retry) open();
     },
     close: () => {
-      clearTimeout(retry);
+      stop();
       ipcMain.off('youtube', hear);
       signInWindow?.destroy();
-      window.destroy();
     },
   };
 };
