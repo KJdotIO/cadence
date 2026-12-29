@@ -376,3 +376,26 @@ test('Defect 3: signing in as a new unseen identity on an expired account keeps 
   harness.controller.close();
   harness.rootStore.close();
 });
+
+test('Defect 4: stale sign-in result from account A after switching to B is dropped and never clears B', async () => {
+  const harness = makeHarness({
+    active: DEFAULT_ACCOUNT,
+    list: [
+      { id: DEFAULT_ACCOUNT, name: 'Account A', hash: 'hash-a' },
+      { id: 'b', name: 'Account B', hash: 'hash-b' },
+    ],
+  });
+
+  // Switch to B, then a stale sign-in event from A's partition arrives.
+  await harness.controller.switchAccount('b');
+  harness.log.length = 0;
+  await harness.controller.onSignedIn('hash-a', partitionFor(DEFAULT_ACCOUNT));
+
+  // Must be completely ignored: B stays active and B's partition is never cleared.
+  expect(harness.controller.state().active).toBe('b');
+  expect(harness.log).not.toContain(`yt.clear:${partitionFor('b')}`);
+  expect(harness.log).toEqual([]);
+
+  harness.controller.close();
+  harness.rootStore.close();
+});

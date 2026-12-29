@@ -119,6 +119,9 @@ export const createAccountController = (ports: Ports) => {
     return active ? partitionOf(active) : partitionFor(accounts.active);
   };
 
+  const expectedPartition = (): string =>
+    pending ? pending.partition : partitionForActive();
+
   const safeClearPartition = async (partition: string) => {
     try {
       await ports.youtube().clearPartition(partition);
@@ -250,8 +253,14 @@ export const createAccountController = (ports: Ports) => {
         await safeClearPartition(partition);
       }),
 
-    onSignedIn: (hash: string | null) =>
+    onSignedIn: (hash: string | null, fromPartition?: string) =>
       serialize(async () => {
+        if (
+          fromPartition !== undefined &&
+          fromPartition !== expectedPartition()
+        ) {
+          return;
+        }
         clearRetry();
         if (!ensureUpgraded()) return;
 
@@ -407,9 +416,18 @@ export const createAccountController = (ports: Ports) => {
         ports.engine().setSession('ready');
       }),
 
-    onProfile: (hash: string | null, profile: AccountProfile) =>
+    onProfile: (
+      hash: string | null,
+      profile: AccountProfile,
+      fromPartition?: string,
+    ) =>
       serialize(() => {
-        if (pending) return;
+        if (
+          pending ||
+          (fromPartition !== undefined && fromPartition !== expectedPartition())
+        ) {
+          return;
+        }
         const result = applyProfile(accounts, accounts.active, hash, profile);
         if (!result.updated) return;
         accounts = result.state;
@@ -417,8 +435,14 @@ export const createAccountController = (ports: Ports) => {
         ports.onAccounts(accounts);
       }),
 
-    onSignedOut: () =>
+    onSignedOut: (fromPartition?: string) =>
       serialize(async () => {
+        if (
+          fromPartition !== undefined &&
+          fromPartition !== expectedPartition()
+        ) {
+          return;
+        }
         clearRetry();
         if (pending) {
           await restorePreviousFromPending('Couldn’t add account. Try again.');
@@ -430,8 +454,14 @@ export const createAccountController = (ports: Ports) => {
         ports.engine().setSession('signed-out');
       }),
 
-    onOffline: () =>
+    onOffline: (fromPartition?: string) =>
       serialize(async () => {
+        if (
+          fromPartition !== undefined &&
+          fromPartition !== expectedPartition()
+        ) {
+          return;
+        }
         clearRetry();
         if (pending) {
           await restorePreviousFromPending(

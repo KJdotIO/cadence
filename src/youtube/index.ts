@@ -77,12 +77,16 @@ type Events = {
   media: (action: string, time?: number) => void;
   /** `account` is a one-way code that changes with the account, or `null`
    *  when YouTube does not say whose it is. */
-  signedIn: (account: string | null) => void;
+  signedIn: (account: string | null, partition: string) => void;
   /** Name, handle and photo fetched after sign-in. */
-  profile?: (account: string | null, profile: ParsedAccount) => void;
-  signedOut: () => void;
+  profile?: (
+    account: string | null,
+    profile: ParsedAccount,
+    partition: string,
+  ) => void;
+  signedOut: (partition: string) => void;
   starting: () => void;
-  offline: () => void;
+  offline: (partition: string) => void;
   lost: () => void;
 };
 
@@ -215,17 +219,19 @@ export const createYouTube = (events: Events, options: Options) => {
     contents.on('dom-ready', () => {
       if (contents !== page) return;
       const mine = ++load;
-      void watch(contents, mine).catch(() => mine === load && fail());
+      void watch(contents, mine, partition).catch(
+        () => mine === load && fail(partition),
+      );
     });
     contents.on('did-fail-load', (_, code, __, ___, main) => {
       // -3 means that a newer page replaced this one.
-      if (contents === page && main && code !== -3) fail();
+      if (contents === page && main && code !== -3) fail(partition);
     });
     contents.on('render-process-gone', () => {
       if (contents !== page) return;
       // One that crashes before it is ready waits longer every time.
       if (gate.isOpen()) open();
-      else fail();
+      else fail(partition);
       events.lost();
     });
   };
@@ -241,19 +247,23 @@ export const createYouTube = (events: Events, options: Options) => {
     current.loadURL(HOME).catch(() => undefined);
   };
 
-  const fail = () => {
-    events.offline();
+  const fail = (partition: string) => {
+    events.offline(partition);
     clearTimeout(retry);
     retry = setTimeout(open, Math.min(60_000, 2000 * 2 ** attempt++));
   };
 
-  const watch = async (contents: Electron.WebContents, mine: number) => {
+  const watch = async (
+    contents: Electron.WebContents,
+    mine: number,
+    partition: string,
+  ) => {
     const { origin, protocol } = new URL(contents.getURL());
     // Chromium's own error page.
     if (protocol !== 'https:') return;
     if (origin !== ORIGIN) {
       // YouTube sends people without an account to a consent page.
-      events.signedOut();
+      events.signedOut(partition);
       return;
     }
     // Nobody sees this page, so it is not drawn. That halves what it costs.
@@ -265,7 +275,7 @@ export const createYouTube = (events: Events, options: Options) => {
       if (state.ready) {
         stopRetrying();
         if (!state.signedIn) {
-          events.signedOut();
+          events.signedOut(partition);
           return;
         }
         attempt = 0;
@@ -273,12 +283,14 @@ export const createYouTube = (events: Events, options: Options) => {
           ? createHash('sha256').update(state.account).digest('hex')
           : null;
         // First whose account it is, and only then what waits for it.
-        events.signedIn(hash);
+        events.signedIn(hash, partition);
         gate.open();
         if (events.profile) {
           void call('request', '/account/account_menu', {})
             .then((reply) => {
-              if (mine === load) events.profile?.(hash, parseAccount(reply));
+              if (mine === load) {
+                events.profile?.(hash, parseAccount(reply), partition);
+              }
             })
             .catch(() => undefined);
         }
@@ -287,7 +299,7 @@ export const createYouTube = (events: Events, options: Options) => {
       await new Promise((done) => setTimeout(done, 50));
       if (mine !== load) return;
     }
-    fail();
+    fail(partition);
   };
 
   mount(currentPartition);
@@ -319,7 +331,7 @@ export const createYouTube = (events: Events, options: Options) => {
     try {
       return read(await call('request', path, body));
     } catch (error) {
-      if (error instanceof SignInNeeded) events.signedOut();
+      if (error instanceof SignInNeeded) events.signedOut(currentPartition);
       throw error;
     }
   };

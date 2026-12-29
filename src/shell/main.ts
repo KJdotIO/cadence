@@ -148,13 +148,14 @@ function run() {
         else if (action === 'previoustrack') void engine.previous();
         else if (action === 'seekto' && time !== undefined) engine.seek(time);
       },
-      signedIn: (hash) => void accounts.onSignedIn(hash),
-      profile: (hash, profile) => void accounts.onProfile(hash, profile),
-      signedOut: () => void accounts.onSignedOut(),
+      signedIn: (hash, partition) => void accounts.onSignedIn(hash, partition),
+      profile: (hash, profile, partition) =>
+        void accounts.onProfile(hash, profile, partition),
+      signedOut: (partition) => void accounts.onSignedOut(partition),
       starting: () => {
         if (!accounts.isPending()) engine.setSession('starting');
       },
-      offline: () => void accounts.onOffline(),
+      offline: (partition) => void accounts.onOffline(partition),
       lost: () => engine.playerLost(),
     },
     {
