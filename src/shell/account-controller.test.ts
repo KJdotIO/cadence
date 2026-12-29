@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { expect, test } from '@playwright/test';
 
+import { setUp } from '@/engine/test-kit';
 import { createGate } from '@/youtube/gate';
 
 import { createAccountController } from './account-controller';
@@ -689,6 +690,59 @@ test('Review 3 #4: switching or removing closes any open sign-in window and igno
   await new Promise((done) => setImmediate(done));
   expect(controller.isPending()).toBe(false);
   expect(log).not.toContain(`yt.switch:${pendingPartition}`);
+
+  controller.close();
+  rootStore.close();
+});
+
+test('Review 3 #5: after a failed add recreates A’s hidden page, Resume loads the song instead of calling resume on an empty player', async () => {
+  const rootStore = openStore(file);
+  rootStore.writeAccount('accounts', {
+    active: DEFAULT_ACCOUNT,
+    list: [{ id: DEFAULT_ACCOUNT, name: 'Account A', hash: 'hash-a' }],
+  });
+
+  const { engine, calls } = setUp({
+    store: scopeStore(rootStore, DEFAULT_ACCOUNT),
+  });
+  engine.setSession('ready');
+  await engine.pages.refreshPlaylist('p');
+  await engine.playList('p', 'key-a', false);
+  engine.report({ id: 'a', position: 42, playing: true, duration: 100 });
+
+  let pendingDone: (() => void) | null = null;
+  let pendingPartition = '';
+
+  const controller = createAccountController({
+    rootStore,
+    engine: () => engine,
+    youtube: () => ({
+      open: () => undefined,
+      stop: () => undefined,
+      drop: () => undefined,
+      switchPartition: () => undefined,
+      clearPartition: async () => undefined,
+      signIn: () => undefined,
+      signInNew: (partition, onDone) => {
+        pendingPartition = partition;
+        pendingDone = onDone;
+      },
+    }),
+    onSwitched: () => undefined,
+    onAccounts: () => undefined,
+    onNotice: () => undefined,
+  });
+
+  // Start adding an account, then fail verification so A's hidden page is recreated.
+  controller.addAccount();
+  pendingDone!();
+  await controller.onSignedOut(pendingPartition);
+
+  // Resuming must call play(id, at) to reload the song on the fresh hidden page, not bare resume().
+  calls.length = 0;
+  await engine.resume();
+  expect(calls).toContain('play a 42');
+  expect(calls).not.toContain('resume');
 
   controller.close();
   rootStore.close();

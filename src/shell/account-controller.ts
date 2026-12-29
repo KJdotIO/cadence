@@ -24,6 +24,7 @@ type PendingAddition = {
 type EnginePort = {
   pause: () => void;
   remember: () => void;
+  playerLost?: () => void;
   setSession: (session: Session) => void;
   switchStore: (store: Store, session?: Session, save?: boolean) => void;
 };
@@ -179,6 +180,7 @@ export const createAccountController = (ports: Ports) => {
       ? partitionOf(prev)
       : partitionFor(failed.previousId);
     ports.youtube().switchPartition(targetPartition);
+    ports.engine().playerLost?.();
     if (notice) ports.onNotice(notice);
   };
 
