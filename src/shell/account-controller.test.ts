@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { expect, test } from '@playwright/test';
 
+import { createGate } from '@/youtube/gate';
+
 import { createAccountController } from './account-controller';
 import {
   accountPrefix,
@@ -398,4 +400,73 @@ test('Defect 4: stale sign-in result from account A after switching to B is drop
 
   harness.controller.close();
   harness.rootStore.close();
+});
+
+test('Defect 5: commands queued under A while verifying added account B are dropped and never run under B', async () => {
+  const rootStore = openStore(file);
+  rootStore.writeAccount('accounts', {
+    active: DEFAULT_ACCOUNT,
+    list: [{ id: DEFAULT_ACCOUNT, name: 'Account A', hash: 'hash-a' }],
+  });
+
+  const gate = createGate();
+  let lastSignInNew: {
+    partition: string;
+    onDone: () => void;
+    onCancel: () => void;
+  } | null = null;
+  let activePartition = partitionFor(DEFAULT_ACCOUNT);
+  const executedOn: string[] = [];
+
+  const controller = createAccountController({
+    rootStore,
+    engine: () => ({
+      pause: () => undefined,
+      remember: () => undefined,
+      setSession: () => undefined,
+      switchStore: () => undefined,
+    }),
+    youtube: () => ({
+      open: () => gate.close(),
+      stop: () => gate.drop(),
+      drop: () => gate.drop(),
+      ready: () => gate.open(),
+      switchPartition: (part) => {
+        gate.drop();
+        activePartition = part;
+      },
+      clearPartition: async () => undefined,
+      signIn: () => undefined,
+      signInNew: (partition, onDone, onCancel) => {
+        lastSignInNew = { partition, onDone, onCancel };
+      },
+    }),
+    onSwitched: () => undefined,
+    onAccounts: () => undefined,
+    onNotice: () => undefined,
+  });
+
+  // Start adding account B: sign-in window finishes, provisional verification begins.
+  controller.addAccount();
+  lastSignInNew!.onDone();
+  await new Promise((done) => setImmediate(done));
+
+  // While B is being verified, A's UI queues a Like command waiting on the gate.
+  const likeFromA = gate
+    .ready()
+    .then(() => {
+      executedOn.push(activePartition);
+      return 'ran';
+    })
+    .catch(() => 'dropped');
+
+  // B's hidden page finishes verifying and commits.
+  await controller.onSignedIn('hash-b', lastSignInNew!.partition);
+
+  // If the gate opened without dropping A's queued command, it would run on B's partition.
+  expect(await likeFromA).toBe('dropped');
+  expect(executedOn).toEqual([]);
+
+  controller.close();
+  rootStore.close();
 });

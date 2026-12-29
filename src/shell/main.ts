@@ -122,6 +122,7 @@ function run() {
       open: youtube.open,
       stop: youtube.stop,
       drop: youtube.drop,
+      ready: youtube.ready,
       switchPartition: youtube.switchPartition,
       clearPartition: youtube.clearPartition,
       signIn: () => youtube.signIn(window.get()),

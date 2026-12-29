@@ -282,9 +282,9 @@ export const createYouTube = (events: Events, options: Options) => {
         const hash = state.account
           ? createHash('sha256').update(state.account).digest('hex')
           : null;
-        // First whose account it is, and only then what waits for it.
+        // Hand identity to the controller first; it drops any stale waiters
+        // and calls `ready()` once the engine is attached to this account.
         events.signedIn(hash, partition);
-        gate.open();
         if (events.profile) {
           void call('request', '/account/account_menu', {})
             .then((reply) => {
@@ -594,6 +594,8 @@ export const createYouTube = (events: Events, options: Options) => {
     clearPartition,
     /** Forgets what still waits, before another account answers. */
     drop: gate.drop,
+    /** Lets queued requests through once the active account is verified. */
+    ready: gate.open,
     signOut: async () => {
       gate.drop();
       load++;

@@ -32,6 +32,7 @@ type YouTubePort = {
   open: () => void;
   stop: () => void;
   drop: () => void;
+  ready?: () => void;
   switchPartition: (partition: string) => void;
   clearPartition: (partition: string) => Promise<void>;
   signIn: () => void;
@@ -281,6 +282,7 @@ export const createAccountController = (ports: Ports) => {
               // signed-in partition and keep all of its local data intact.
               const oldPartition = partitionOf(existing);
               expired.delete(existing.id);
+              ports.youtube().drop();
               accounts = {
                 active: existing.id,
                 list: accounts.list.map((one) =>
@@ -293,6 +295,7 @@ export const createAccountController = (ports: Ports) => {
               currentStore = scopeStore(ports.rootStore, existing.id);
               ports.engine().switchStore(currentStore, 'starting', false);
               ports.onSwitched();
+              ports.youtube().ready?.();
               ports.engine().setSession('ready');
               ports.onNotice(`Signed back in to ${existing.name}`);
               if (oldPartition !== added.partition) {
@@ -309,8 +312,10 @@ export const createAccountController = (ports: Ports) => {
             return;
           }
 
-          // Brand-new account confirmed: commit and switch.
+          // Brand-new account confirmed: drop any commands queued under the
+          // previous account before committing and opening the gate.
           pending = null;
+          ports.youtube().drop();
           accounts = {
             active: added.id,
             list: [
@@ -327,6 +332,7 @@ export const createAccountController = (ports: Ports) => {
           currentStore = scopeStore(ports.rootStore, added.id);
           ports.engine().switchStore(currentStore, 'starting', false);
           ports.onSwitched();
+          ports.youtube().ready?.();
           ports.engine().setSession('ready');
           return;
         }
@@ -379,6 +385,7 @@ export const createAccountController = (ports: Ports) => {
             { id: freshForCurrent.replace(/^persist:youtube-/, ''), name: '' },
           ]);
           expired.add(current.id);
+          ports.youtube().drop();
           ports.engine().pause();
           ports.engine().remember();
           accounts = {
@@ -402,6 +409,7 @@ export const createAccountController = (ports: Ports) => {
           currentStore.write('account', hash);
           ports.engine().switchStore(currentStore, 'starting', false);
           ports.onSwitched();
+          ports.youtube().ready?.();
           ports.engine().setSession('ready');
           return;
         }
@@ -413,6 +421,7 @@ export const createAccountController = (ports: Ports) => {
           currentStore.write('account', hash);
           ports.onAccounts(accounts);
         }
+        ports.youtube().ready?.();
         ports.engine().setSession('ready');
       }),
 
