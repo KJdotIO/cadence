@@ -20,6 +20,7 @@ import type {
   Song,
   Snapshot,
   Sort,
+  Update,
 } from '@/engine/types';
 import type { Commands, ShellEvent } from '@/shell/commands';
 
@@ -75,6 +76,7 @@ const [notice, setNotice] = createSignal<{
 } | null>(null);
 const [settings, setSettings] = createSignal(empty.settings);
 const [version, setVersion] = createSignal('');
+const [update, setUpdate] = createSignal<Update | null>(null);
 const [known, setKnown] = createSignal(false);
 
 /** Pages visited in this window, and which one is open. */
@@ -201,6 +203,7 @@ export {
   queue,
   session,
   settings,
+  update,
   version,
   views,
 };
@@ -444,6 +447,7 @@ const take = (snapshot: Snapshot) =>
   batch(() => {
     setSettings(snapshot.settings);
     setVersion(snapshot.version ?? '');
+    setUpdate(snapshot.update ?? null);
     setSession(snapshot.session);
     setPlayer(snapshot.player);
     setQueue(snapshot.queue);
@@ -519,6 +523,9 @@ export const connect = async (to: Bridge): Promise<void> => {
         break;
       case 'notice':
         setNotice({ text: event.text, undo: event.undo === true });
+        break;
+      case 'update':
+        setUpdate(event.update);
         break;
       case 'refresh':
         void reload();

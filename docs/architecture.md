@@ -155,4 +155,4 @@ Cadence never loads new code while it runs. Whoever controlled that download wou
 - The hidden page can send only the messages we list.
 - Only listed YouTube requests are allowed.
 - Cookies stay in Electron's session. They are never written to our database, logs or diagnostics.
-- There is no tracking. `diary.log` notes when Cadence starts, quits or crashes. It stays on your computer.
+- `diary.log` notes when Cadence starts, quits or crashes. It stays on your computer.

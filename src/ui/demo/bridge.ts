@@ -5,7 +5,7 @@ import { albumId, artistId, createCatalogue } from './catalogue';
 import { covers } from './covers';
 
 import type { Bridge } from '../client';
-import type { Card, EngineEvent, Playlist, Row } from '@/engine/types';
+import type { Card, EngineEvent, Playlist, Row, Update } from '@/engine/types';
 import type { ShellEvent } from '@/shell/commands';
 
 type Method = (...values: unknown[]) => unknown;
@@ -122,7 +122,15 @@ const words = parseLrc(`
 `);
 
 export const createDemo = (state: string | null): Bridge => {
-  let hear: (event: EngineEvent) => void = () => undefined;
+  let hear: (event: EngineEvent | ShellEvent) => void = () => undefined;
+  let update: Update | null =
+    state === 'update'
+      ? {
+          version: '1.3.0',
+          url: 'https://github.com/KJdotIO/cadence/releases/tag/v1.3.0',
+          dismissed: false,
+        }
+      : null;
   const saved = new Map<string, { value: unknown; at: number }>();
   if (state !== 'empty') {
     const played: Card[] = [
@@ -333,6 +341,10 @@ export const createDemo = (state: string | null): Bridge => {
         const { look } = event.settings;
         document.documentElement.style.colorScheme =
           look === 'system' ? '' : look;
+        if (!event.settings.checkUpdates && update) {
+          update = null;
+          hear({ type: 'update', update: null });
+        }
       }
       hear(event);
     },
@@ -377,9 +389,15 @@ export const createDemo = (state: string | null): Bridge => {
     },
     send: async (name, args) => {
       const run = {
-        snapshot: () => ({ ...engine.snapshot(), version: '1.2.3' }),
+        snapshot: () => ({ ...engine.snapshot(), version: '1.2.3', update }),
         copy: () => undefined,
         project: () => undefined,
+        openUpdate: () => undefined,
+        dismissUpdate: () => {
+          if (!update || update.dismissed) return;
+          update = { ...update, dismissed: true };
+          hear({ type: 'update', update });
+        },
         signOut: () => {
           engine.setSession('signed-out');
           engine.forget();

@@ -29,7 +29,7 @@ pnpm start
 
 ## Privacy
 
-There's no tracking and no Cadence server. [PRIVACY.md](PRIVACY.md) lists what's kept on your Mac and which services it contacts.
+[PRIVACY.md](PRIVACY.md) lists what's kept on your Mac and which services Cadence contacts.
 
 ## Licence
 
