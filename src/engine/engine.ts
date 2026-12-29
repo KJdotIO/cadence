@@ -119,6 +119,25 @@ export class Engine {
     };
 
     this.settings = readSettings(store.read('settings')?.value);
+    this.restoreAccount();
+  }
+
+  private restoreAccount(): void {
+    const { store } = this.ports;
+    this.queue = Q.emptyQueue;
+    this.savedQueue = null;
+    this.cold = false;
+    this.lyrics = null;
+    this.player = {
+      status: 'idle',
+      uid: null,
+      song: null,
+      position: 0,
+      at: this.now(),
+      duration: 0,
+      volume: this.player.volume,
+      muted: this.player.muted,
+    };
     const saved = store.read<Saved>('playing')?.value;
     const place = store.read<Moment>('place-in-song')?.value;
     const entry = saved?.queue?.entries?.[saved.queue.index];
@@ -141,6 +160,31 @@ export class Engine {
     if (entry && !entry.song.liked && this.pages.withHeart(entry.song).liked) {
       this.markLiked(entry.song.id, true);
     }
+  }
+
+  /** Switches to another account's store, pausing playback and preserving the
+   *  previous account's queue and position unless `save` is false. */
+  switchStore(store: Store, session: Session = 'starting', save = true): void {
+    if (save) {
+      if (['playing', 'loading'].includes(this.player.status)) this.pause();
+      else this.remember();
+    } else {
+      this.ports.player.pause();
+    }
+    clearTimeout(this.lineUpTimer);
+    this.turn++;
+    this.chosen++;
+    this.lyricsAsked++;
+    this.filling = null;
+    this.undoing = null;
+    this.counted = null;
+    this.early = 0;
+    this.lined = undefined;
+    this.failures = 0;
+    this.pages.close();
+    this.ports.store = store;
+    this.session = session;
+    this.restoreAccount();
   }
 
   private openAccount(): void {
