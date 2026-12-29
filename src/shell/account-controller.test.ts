@@ -1,0 +1,241 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { expect, test } from '@playwright/test';
+
+import { createAccountController } from './account-controller';
+import {
+  accountPrefix,
+  DEFAULT_ACCOUNT,
+  partitionFor,
+  scopeStore,
+} from './accounts';
+import { openStore } from './store';
+
+import type { AccountsState, Store } from '@/engine/types';
+
+let folder: string;
+let file: string;
+
+test.beforeEach(() => {
+  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-ctrl-'));
+  file = path.join(folder, 'cadence.db');
+});
+
+test.afterEach(() => fs.rmSync(folder, { recursive: true, force: true }));
+
+const makeHarness = (
+  seed: AccountsState,
+  options: {
+    clearPartition?: (partition: string) => Promise<void>;
+    retryDelayMs?: number;
+  } = {},
+) => {
+  const rootStore = openStore(file);
+  rootStore.writeAccount('accounts', seed);
+
+  const log: string[] = [];
+  const notices: string[] = [];
+  let attachedStore: Store | null = null;
+  let lastSignInNew: {
+    partition: string;
+    onDone: () => void;
+    onCancel: () => void;
+  } | null = null;
+
+  const controller = createAccountController({
+    rootStore,
+    retryDelayMs: options.retryDelayMs ?? 10,
+    engine: () => ({
+      pause: () => void log.push('engine.pause'),
+      remember: () => void log.push('engine.remember'),
+      forget: () => void log.push('engine.forget'),
+      setSession: (session) => void log.push(`engine.session:${session}`),
+      switchStore: (store, session) => {
+        attachedStore = store;
+        log.push(`engine.switchStore:${session}`);
+      },
+    }),
+    youtube: () => ({
+      open: () => void log.push('yt.open'),
+      stop: () => void log.push('yt.stop'),
+      drop: () => void log.push('yt.drop'),
+      switchPartition: (part) => void log.push(`yt.switch:${part}`),
+      clearPartition: async (part) => {
+        log.push(`yt.clear:${part}`);
+        if (options.clearPartition) await options.clearPartition(part);
+      },
+      signIn: () => void log.push('yt.signIn'),
+      signInNew: (partition, onDone, onCancel) => {
+        log.push(`yt.signInNew:${partition}`);
+        lastSignInNew = { partition, onDone, onCancel };
+      },
+    }),
+    onSwitched: () => void log.push('emit.switched'),
+    onAccounts: () => void log.push('emit.accounts'),
+    onNotice: (text) => void notices.push(text),
+  });
+  attachedStore = controller.store();
+
+  return {
+    rootStore,
+    controller,
+    log,
+    notices,
+    attachedStore: () => attachedStore,
+    lastSignInNew: () => lastSignInNew,
+  };
+};
+
+test('Finding 3: re-signing into existing account A as already-added B keeps A and its data', async () => {
+  const harness = makeHarness({
+    active: DEFAULT_ACCOUNT,
+    list: [
+      { id: DEFAULT_ACCOUNT, name: 'Account A', hash: 'hash-a' },
+      { id: 'b', name: 'Account B', hash: 'hash-b' },
+    ],
+  });
+  scopeStore(harness.rootStore, DEFAULT_ACCOUNT).write('heard', ['song-a']);
+  scopeStore(harness.rootStore, 'b').write('heard', ['song-b']);
+
+  // Account A's session suddenly reports Account B's hash.
+  await harness.controller.onSignedIn('hash-b');
+
+  // Account A must NOT be deleted and its data must still exist.
+  expect(harness.controller.state().list.map((a) => a.id)).toEqual([
+    DEFAULT_ACCOUNT,
+    'b',
+  ]);
+  expect(harness.controller.state().active).toBe('b');
+  expect(
+    scopeStore(harness.rootStore, DEFAULT_ACCOUNT).read('heard')?.value,
+  ).toEqual(['song-a']);
+  expect(scopeStore(harness.rootStore, 'b').read('heard')?.value).toEqual([
+    'song-b',
+  ]);
+  expect(harness.notices[0]).toContain('Account B');
+  expect(harness.notices[0]).toContain('Account A was kept');
+  harness.controller.close();
+  harness.rootStore.close();
+});
+
+test('Finding 4: null hash (missing DATASYNC_ID) never forgets a known account and retries', async () => {
+  const harness = makeHarness(
+    {
+      active: DEFAULT_ACCOUNT,
+      list: [{ id: DEFAULT_ACCOUNT, name: 'Account A', hash: 'hash-a' }],
+    },
+    { retryDelayMs: 5 },
+  );
+  scopeStore(harness.rootStore, DEFAULT_ACCOUNT).write('heard', ['song-a']);
+
+  await harness.controller.onSignedIn(null);
+  expect(harness.log).not.toContain('engine.forget');
+  expect(
+    scopeStore(harness.rootStore, DEFAULT_ACCOUNT).read('heard')?.value,
+  ).toEqual(['song-a']);
+
+  await new Promise((done) => setTimeout(done, 25));
+  expect(harness.log).toContain('yt.open');
+  harness.controller.close();
+  harness.rootStore.close();
+});
+
+test('Finding 5: removal is serialised with concurrent switches, detaches engine first and tolerates cleanup failure', async () => {
+  const clearGate = Promise.withResolvers<void>();
+  const harness = makeHarness(
+    {
+      active: DEFAULT_ACCOUNT,
+      list: [
+        { id: DEFAULT_ACCOUNT, name: 'A', hash: 'h-a' },
+        { id: 'b', name: 'B', hash: 'h-b' },
+        { id: 'c', name: 'C', hash: 'h-c' },
+      ],
+    },
+    {
+      clearPartition: async (part) => {
+        if (part === partitionFor('b')) {
+          await clearGate.promise;
+          throw new Error('disk busy');
+        }
+      },
+    },
+  );
+  scopeStore(harness.rootStore, 'b').write('heard', ['b1']);
+
+  // Start removing B, then immediately request switching to C before B's cleanup finishes.
+  const removing = harness.controller.removeAccount('b');
+  const switching = harness.controller.switchAccount('c');
+  clearGate.resolve();
+  await Promise.all([removing, switching]);
+
+  // Final state must consistently reflect C active and B removed despite cleanup error.
+  expect(harness.controller.state().active).toBe('c');
+  expect(harness.controller.state().list.map((a) => a.id)).toEqual([
+    DEFAULT_ACCOUNT,
+    'c',
+  ]);
+  expect(
+    harness.rootStore.readAccount(`${accountPrefix('b')}heard`),
+  ).toBeNull();
+
+  // Removing the active account (C) must detach the engine BEFORE clearing C's partition.
+  harness.log.length = 0;
+  await harness.controller.removeAccount('c');
+  const switchIdx = harness.log.findIndex((entry) =>
+    entry.startsWith('engine.switchStore'),
+  );
+  const clearIdx = harness.log.indexOf(`yt.clear:${partitionFor('c')}`);
+  expect(switchIdx).toBeGreaterThanOrEqual(0);
+  expect(clearIdx).toBeGreaterThan(switchIdx);
+
+  harness.controller.close();
+  harness.rootStore.close();
+});
+
+test('Finding 9: provisional addition rolls back on failure and adopts new partition for expired duplicate', async () => {
+  const harness = makeHarness({
+    active: DEFAULT_ACCOUNT,
+    list: [
+      { id: DEFAULT_ACCOUNT, name: 'A', hash: 'h-a' },
+      { id: 'b', name: 'B', hash: 'h-b' },
+    ],
+  });
+  scopeStore(harness.rootStore, 'b').write('heard', ['b-song']);
+
+  // 1. Provisional addition that fails (signedOut before confirmation) must not commit and must restore A.
+  harness.controller.addAccount();
+  const attempt1 = harness.lastSignInNew()!;
+  attempt1.onDone();
+  await harness.controller.onSignedOut();
+  expect(harness.controller.state().list.map((a) => a.id)).toEqual([
+    DEFAULT_ACCOUNT,
+    'b',
+  ]);
+  expect(harness.controller.state().active).toBe(DEFAULT_ACCOUNT);
+  expect(harness.log).toContain(`yt.clear:${attempt1.partition}`);
+  expect(harness.log.at(-1)).toBe(`yt.switch:${partitionFor(DEFAULT_ACCOUNT)}`);
+
+  // 2. Mark B as expired, then add an account that signs in as B: B adopts the new partition and keeps its data.
+  await harness.controller.switchAccount('b');
+  await harness.controller.onSignedOut();
+  await harness.controller.switchAccount(DEFAULT_ACCOUNT);
+
+  harness.controller.addAccount();
+  const attempt2 = harness.lastSignInNew()!;
+  attempt2.onDone();
+  await harness.controller.onSignedIn('h-b');
+
+  const updatedB = harness.controller.state().list.find((a) => a.id === 'b')!;
+  expect(harness.controller.state().active).toBe('b');
+  expect(updatedB.partition).toBe(attempt2.partition);
+  expect(harness.log).toContain(`yt.clear:${partitionFor('b')}`);
+  expect(scopeStore(harness.rootStore, 'b').read('heard')?.value).toEqual([
+    'b-song',
+  ]);
+  expect(harness.notices.at(-1)).toContain('Signed back in to B');
+
+  harness.controller.close();
+  harness.rootStore.close();
+});

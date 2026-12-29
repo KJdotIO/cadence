@@ -18,7 +18,7 @@ type Actions = {
   zoom: (by?: number) => void;
   signIn: () => void;
   addAccount: () => void;
-  signOut: () => void;
+  removeAccount: () => void;
   /** Opens a page, by its address. */
   go: (place: string) => void;
   /** Back or forward. */
@@ -35,7 +35,7 @@ export const setMenu = ({
   zoom,
   signIn,
   addAccount,
-  signOut,
+  removeAccount,
   go,
   step,
   show,
@@ -62,8 +62,8 @@ export const setMenu = ({
             click: addAccount,
           },
           {
-            label: 'Sign Out',
-            click: signOut,
+            label: 'Remove Account…',
+            click: removeAccount,
           },
           { type: 'separator' },
           { role: 'hide' },

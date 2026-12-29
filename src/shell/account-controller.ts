@@ -1,0 +1,401 @@
+import {
+  accountPrefix,
+  type AccountProfile,
+  applyProfile,
+  DEFAULT_ACCOUNT,
+  newAccountId,
+  nextAccountName,
+  partitionFor,
+  partitionOf,
+  recordSignIn,
+  removeAccountState,
+  scopeStore,
+  upgradeStore,
+} from './accounts';
+
+import type { RootStore } from './store';
+import type { AccountsState, Session, Store } from '@/engine/types';
+
+type PendingAddition = {
+  id: string;
+  partition: string;
+  previousId: string;
+};
+
+type EnginePort = {
+  pause: () => void;
+  remember: () => void;
+  forget: () => void;
+  setSession: (session: Session) => void;
+  switchStore: (store: Store, session?: Session, save?: boolean) => void;
+};
+
+type YouTubePort = {
+  open: () => void;
+  stop: () => void;
+  drop: () => void;
+  switchPartition: (partition: string) => void;
+  clearPartition: (partition: string) => Promise<void>;
+  signIn: () => void;
+  signInNew: (
+    partition: string,
+    onDone: () => void,
+    onCancel: () => void,
+  ) => void;
+};
+
+type Ports = {
+  rootStore: RootStore;
+  engine: () => EnginePort;
+  youtube: () => YouTubePort;
+  onSwitched: () => void;
+  onAccounts: (accounts: AccountsState) => void;
+  onNotice: (text: string) => void;
+  onBeforeSwitch?: () => void;
+  retryDelayMs?: number;
+};
+
+const MAX_IDENTITY_RETRIES = 3;
+
+/**
+ * Serialises all account lifecycle transitions (switch, provisional addition,
+ * removal, duplicate handling and identity verification) so concurrent calls
+ * never interleave or leave the engine attached to a deleted account.
+ */
+export const createAccountController = (ports: Ports) => {
+  let accounts: AccountsState;
+  try {
+    accounts = upgradeStore(ports.rootStore);
+  } catch (error) {
+    // Migration failed (e.g. database locked). Leave `accounts` unwritten so
+    // the next launch retries cleanly.
+    console.error('Account upgrade failed:', (error as Error).message);
+    accounts = { active: DEFAULT_ACCOUNT, list: [] };
+  }
+
+  let currentStore: Store = scopeStore(ports.rootStore, accounts.active);
+  let pending: PendingAddition | null = null;
+  const expired = new Set<string>();
+  let identityRetries = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // Promise chain serialising every account mutation.
+  let chain: Promise<void> = Promise.resolve();
+  const serialize = (work: () => Promise<void> | void): Promise<void> => {
+    const next = chain.then(work, work);
+    chain = next.catch((error) => {
+      console.error('Account transition failed:', (error as Error).message);
+    });
+    return next;
+  };
+
+  const clearRetry = () => {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+  };
+
+  const persistAccounts = () => {
+    ports.rootStore.writeAccount('accounts', accounts);
+  };
+
+  const partitionForActive = (): string => {
+    const active = accounts.list.find((one) => one.id === accounts.active);
+    return active ? partitionOf(active) : partitionFor(accounts.active);
+  };
+
+  const safeClearPartition = async (partition: string) => {
+    try {
+      await ports.youtube().clearPartition(partition);
+    } catch (error) {
+      console.error('Partition cleanup failed:', (error as Error).message);
+    }
+  };
+
+  const restorePreviousFromPending = async (notice?: string) => {
+    const failed = pending;
+    if (!failed) return;
+    pending = null;
+    ports.youtube().stop();
+    await safeClearPartition(failed.partition);
+    const prev = accounts.list.find((one) => one.id === failed.previousId);
+    const targetPartition = prev
+      ? partitionOf(prev)
+      : partitionFor(failed.previousId);
+    ports.youtube().switchPartition(targetPartition);
+    if (notice) ports.onNotice(notice);
+  };
+
+  const activateInternal = (
+    id: string,
+    {
+      save = true,
+      session = 'starting',
+      startPage = true,
+    }: { save?: boolean; session?: Session; startPage?: boolean } = {},
+  ) => {
+    clearRetry();
+    identityRetries = 0;
+    ports.onBeforeSwitch?.();
+    if (save) {
+      ports.engine().pause();
+      ports.engine().remember();
+    }
+    if (startPage) ports.youtube().stop();
+    accounts = { ...accounts, active: id };
+    persistAccounts();
+    currentStore = scopeStore(ports.rootStore, id);
+    ports.engine().switchStore(currentStore, session, false);
+    ports.onSwitched();
+    if (startPage) ports.youtube().switchPartition(partitionForActive());
+  };
+
+  return {
+    state: (): AccountsState => accounts,
+    store: (): Store => currentStore,
+    activePartition: partitionForActive,
+    isPending: (): boolean => pending !== null,
+
+    switchAccount: (id: string) =>
+      serialize(async () => {
+        if (pending) await restorePreviousFromPending();
+        if (id === accounts.active) return;
+        if (!accounts.list.some((one) => one.id === id)) return;
+        activateInternal(id);
+      }),
+
+    addAccount: () => {
+      if (accounts.list.length === 0) {
+        ports.youtube().signIn();
+        return;
+      }
+      const id = newAccountId(accounts.list);
+      const partition = partitionFor(id);
+      ports.youtube().signInNew(
+        partition,
+        () => {
+          void serialize(async () => {
+            if (pending) await restorePreviousFromPending();
+            clearRetry();
+            identityRetries = 0;
+            ports.onBeforeSwitch?.();
+            ports.engine().pause();
+            ports.engine().remember();
+            // Provisional: do not commit to `accounts.list` until the hidden
+            // page confirms sign-in and identity.
+            pending = { id, partition, previousId: accounts.active };
+            ports.youtube().stop();
+            ports.youtube().switchPartition(partition);
+          });
+        },
+        () => {
+          void safeClearPartition(partition);
+        },
+      );
+    },
+
+    removeAccount: (id: string) =>
+      serialize(async () => {
+        if (pending) await restorePreviousFromPending();
+        const target = accounts.list.find((one) => one.id === id);
+        if (!target) return;
+        const partition = partitionOf(target);
+        const { state, switched, empty } = removeAccountState(accounts, id);
+        expired.delete(id);
+
+        if (switched) {
+          clearRetry();
+          identityRetries = 0;
+          ports.onBeforeSwitch?.();
+          ports.engine().pause();
+          ports.youtube().stop();
+          // Detach the engine from the account being deleted BEFORE removing
+          // its rows and partition.
+          accounts = state;
+          persistAccounts();
+          const nextId = empty ? DEFAULT_ACCOUNT : accounts.active;
+          currentStore = scopeStore(ports.rootStore, nextId);
+          ports
+            .engine()
+            .switchStore(
+              currentStore,
+              empty ? 'signed-out' : 'starting',
+              false,
+            );
+          ports.onSwitched();
+          ports.rootStore.removeAccountPrefix(accountPrefix(id));
+          await safeClearPartition(partition);
+          ports.youtube().switchPartition(partitionForActive());
+          return;
+        }
+
+        accounts = state;
+        persistAccounts();
+        ports.onAccounts(accounts);
+        ports.rootStore.removeAccountPrefix(accountPrefix(id));
+        await safeClearPartition(partition);
+      }),
+
+    onSignedIn: (hash: string | null) =>
+      serialize(async () => {
+        clearRetry();
+
+        // Provisional addition confirmation.
+        if (pending) {
+          const added = pending;
+          if (!hash) {
+            await restorePreviousFromPending(
+              'Couldn’t verify the new account. Try again.',
+            );
+            return;
+          }
+          const existing = accounts.list.find((one) => one.hash === hash);
+          if (existing) {
+            pending = null;
+            if (expired.has(existing.id)) {
+              // The existing account's session had expired: adopt the new
+              // signed-in partition and keep all of its local data intact.
+              const oldPartition = partitionOf(existing);
+              expired.delete(existing.id);
+              accounts = {
+                active: existing.id,
+                list: accounts.list.map((one) =>
+                  one.id === existing.id
+                    ? { ...one, partition: added.partition }
+                    : one,
+                ),
+              };
+              persistAccounts();
+              currentStore = scopeStore(ports.rootStore, existing.id);
+              ports.engine().switchStore(currentStore, 'starting', false);
+              ports.onSwitched();
+              ports.engine().setSession('ready');
+              ports.onNotice(`Signed back in to ${existing.name}`);
+              if (oldPartition !== added.partition) {
+                await safeClearPartition(oldPartition);
+              }
+              return;
+            }
+            // Duplicate of an active/non-expired account: discard only the
+            // provisional partition and switch to the existing account.
+            ports.youtube().stop();
+            await safeClearPartition(added.partition);
+            activateInternal(existing.id, { save: false });
+            ports.onNotice(`Already signed in as ${existing.name}`);
+            return;
+          }
+
+          // Brand-new account confirmed: commit and switch.
+          pending = null;
+          accounts = {
+            active: added.id,
+            list: [
+              ...accounts.list,
+              {
+                id: added.id,
+                name: nextAccountName(accounts.list),
+                hash,
+                partition: added.partition,
+              },
+            ],
+          };
+          persistAccounts();
+          currentStore = scopeStore(ports.rootStore, added.id);
+          ports.engine().switchStore(currentStore, 'starting', false);
+          ports.onSwitched();
+          ports.engine().setSession('ready');
+          return;
+        }
+
+        // Normal sign-in on the active account.
+        const outcome = recordSignIn(accounts, accounts.active, hash);
+        if (outcome.kind === 'unverified') {
+          // Never erase a known account because DATASYNC_ID was missing.
+          if (identityRetries < MAX_IDENTITY_RETRIES) {
+            identityRetries++;
+            const delay = ports.retryDelayMs ?? 1500;
+            retryTimer = setTimeout(() => ports.youtube().open(), delay);
+          }
+          return;
+        }
+
+        identityRetries = 0;
+
+        if (outcome.kind === 'duplicate') {
+          // Re-signing into an existing account A as already-added B must NOT
+          // delete A or A's data. Clear A's mismatched partition so it stays
+          // signed out with its data intact, and switch to B.
+          const current = accounts.list.find(
+            (one) => one.id === accounts.active,
+          );
+          const { existing } = outcome;
+          ports.youtube().stop();
+          if (current) {
+            expired.add(current.id);
+            await safeClearPartition(partitionOf(current));
+          }
+          activateInternal(existing.id, { save: false });
+          ports.onNotice(
+            current
+              ? `Switched to ${existing.name}. ${current.name} was kept.`
+              : `Switched to ${existing.name}`,
+          );
+          return;
+        }
+
+        expired.delete(accounts.active);
+        if (outcome.kind === 'changed') {
+          ports.youtube().drop();
+          ports.engine().forget();
+          accounts = outcome.state;
+          persistAccounts();
+          currentStore.write('account', hash);
+          ports.onAccounts(accounts);
+        } else if (outcome.updated) {
+          accounts = outcome.state;
+          persistAccounts();
+          currentStore.write('account', hash);
+          ports.onAccounts(accounts);
+        }
+        ports.engine().setSession('ready');
+      }),
+
+    onProfile: (hash: string | null, profile: AccountProfile) =>
+      serialize(() => {
+        if (pending) return;
+        const result = applyProfile(accounts, accounts.active, hash, profile);
+        if (!result.updated) return;
+        accounts = result.state;
+        persistAccounts();
+        ports.onAccounts(accounts);
+      }),
+
+    onSignedOut: () =>
+      serialize(async () => {
+        clearRetry();
+        if (pending) {
+          await restorePreviousFromPending('Couldn’t add account. Try again.');
+          return;
+        }
+        if (accounts.list.some((one) => one.id === accounts.active)) {
+          expired.add(accounts.active);
+        }
+        ports.engine().setSession('signed-out');
+      }),
+
+    onOffline: () =>
+      serialize(async () => {
+        clearRetry();
+        if (pending) {
+          await restorePreviousFromPending(
+            'Couldn’t add account while offline.',
+          );
+          return;
+        }
+        ports.engine().setSession('offline');
+      }),
+
+    close: () => {
+      clearRetry();
+    },
+  };
+};

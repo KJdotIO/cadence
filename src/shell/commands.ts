@@ -20,7 +20,8 @@ export type ShellEvent =
   | { type: 'refresh' }
   | { type: 'update'; update: Update | null }
   | { type: 'accounts'; accounts: AccountsState }
-  | { type: 'switched'; snapshot: Snapshot };
+  | { type: 'switched'; snapshot: Snapshot }
+  | { type: 'remove-account' };
 
 /**
  * Everything the interface can ask for. Messages are checked on arrival: the

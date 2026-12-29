@@ -20,18 +20,7 @@ import { Engine } from '@/engine/engine';
 import { readPlace } from '@/engine/places';
 import { createYouTube } from '@/youtube';
 
-import {
-  accountPrefix,
-  applyProfile,
-  DEFAULT_ACCOUNT,
-  newAccountId,
-  nextAccountName,
-  partitionFor,
-  recordSignIn,
-  removeAccountState,
-  scopeStore,
-  upgradeStore,
-} from './accounts';
+import { createAccountController } from './account-controller';
 import { timedLyrics } from './better-lyrics';
 import { type Commands, isCommand } from './commands';
 import { keepDiary } from './diary';
@@ -46,12 +35,7 @@ import { createMainWindow } from './window';
 import { version } from '../../package.json';
 
 import type { Settings } from '@/engine/settings';
-import type {
-  EngineEvent,
-  PlayerState,
-  Session,
-  Snapshot,
-} from '@/engine/types';
+import type { EngineEvent, PlayerState, Snapshot } from '@/engine/types';
 
 /** `--rehearse` runs against a copied profile without touching the account. */
 const rehearse = process.argv.includes('--rehearse');
@@ -79,11 +63,7 @@ else void app.whenReady().then(run);
 function run() {
   keepDiary(join(app.getPath('userData'), 'diary.log'));
   const rootStore = openStore(join(app.getPath('userData'), 'cadence.db'));
-  let accounts = upgradeStore(rootStore);
-  let accountStore = scopeStore(rootStore, accounts.active);
   let quitting = false;
-
-  const saveAccounts = () => rootStore.write('accounts', accounts);
 
   const emit = (event: EngineEvent) => {
     if (quitting) return;
@@ -119,11 +99,11 @@ function run() {
 
   const buildSnapshot = (): Snapshot => ({
     ...engine.snapshot(),
-    place: accountStore.read<string>('place')?.value,
-    panel: accountStore.read<'lyrics' | 'queue' | null>('panel')?.value,
+    place: accounts.store().read<string>('place')?.value,
+    panel: accounts.store().read<'lyrics' | 'queue' | null>('panel')?.value,
     version,
     update: updater.current(),
-    accounts,
+    accounts: accounts.state(),
   });
 
   const syncAfterSwitch = () => {
@@ -135,28 +115,27 @@ function run() {
     share();
   };
 
-  const activateAccount = (
-    id: string,
-    {
-      save = true,
-      session = 'starting',
-    }: { save?: boolean; session?: Session } = {},
-  ) => {
-    clearTimeout(tidy);
-    used = false;
-    if (save) {
-      engine.pause();
-      engine.remember();
-    }
-    // Stop the old hidden page before starting the new one.
-    youtube.stop();
-    accounts = { ...accounts, active: id };
-    saveAccounts();
-    accountStore = scopeStore(rootStore, id);
-    engine.switchStore(accountStore, session, false);
-    syncAfterSwitch();
-    youtube.switchPartition(partitionFor(id));
-  };
+  const accounts = createAccountController({
+    rootStore,
+    engine: () => engine,
+    youtube: () => ({
+      open: youtube.open,
+      stop: youtube.stop,
+      drop: youtube.drop,
+      switchPartition: youtube.switchPartition,
+      clearPartition: youtube.clearPartition,
+      signIn: () => youtube.signIn(window.get()),
+      signInNew: (partition, onDone, onCancel) =>
+        youtube.signInNew(window.get(), partition, onDone, onCancel),
+    }),
+    onBeforeSwitch: () => {
+      clearTimeout(tidy);
+      used = false;
+    },
+    onSwitched: syncAfterSwitch,
+    onAccounts: (next) => window.send({ type: 'accounts', accounts: next }),
+    onNotice: (text) => window.send({ type: 'notice', text }),
+  });
 
   const youtube = createYouTube(
     {
@@ -169,60 +148,19 @@ function run() {
         else if (action === 'previoustrack') void engine.previous();
         else if (action === 'seekto' && time !== undefined) engine.seek(time);
       },
-      signedIn: (hash) => {
-        const outcome = recordSignIn(accounts, accounts.active, hash);
-        if (outcome.kind === 'duplicate') {
-          const duplicateId = accounts.active;
-          const { existing } = outcome;
-          youtube.stop();
-          accounts = {
-            active: existing.id,
-            list: accounts.list.filter((account) => account.id !== duplicateId),
-          };
-          saveAccounts();
-          rootStore.removePrefix(accountPrefix(duplicateId));
-          void youtube.clearPartition(partitionFor(duplicateId));
-          accountStore = scopeStore(rootStore, existing.id);
-          engine.switchStore(accountStore, 'starting', false);
-          syncAfterSwitch();
-          window.send({
-            type: 'notice',
-            text: `Already signed in as ${existing.name}`,
-          });
-          youtube.switchPartition(partitionFor(existing.id));
-          return;
-        }
-        if (outcome.kind === 'changed') {
-          youtube.drop();
-          engine.forget();
-          accounts = outcome.state;
-          saveAccounts();
-          accountStore.write('account', hash);
-          window.send({ type: 'accounts', accounts });
-        } else if (outcome.updated) {
-          accounts = outcome.state;
-          saveAccounts();
-          accountStore.write('account', hash);
-          window.send({ type: 'accounts', accounts });
-        }
-        engine.setSession('ready');
+      signedIn: (hash) => void accounts.onSignedIn(hash),
+      profile: (hash, profile) => void accounts.onProfile(hash, profile),
+      signedOut: () => void accounts.onSignedOut(),
+      starting: () => {
+        if (!accounts.isPending()) engine.setSession('starting');
       },
-      profile: (hash, profile) => {
-        const result = applyProfile(accounts, accounts.active, hash, profile);
-        if (!result.updated) return;
-        accounts = result.state;
-        saveAccounts();
-        window.send({ type: 'accounts', accounts });
-      },
-      signedOut: () => engine.setSession('signed-out'),
-      starting: () => engine.setSession('starting'),
-      offline: () => engine.setSession('offline'),
+      offline: () => void accounts.onOffline(),
       lost: () => engine.playerLost(),
     },
     {
       preload: join(folder, '../preload/youtube.cjs'),
       rehearse,
-      partition: partitionFor(accounts.active),
+      partition: accounts.activePartition(),
     },
   );
 
@@ -231,7 +169,7 @@ function run() {
     quitting: () => quitting,
     // Something may have been changed elsewhere, on a phone for example.
     onFocus: () => {
-      const place = accountStore.read<string>('place')?.value;
+      const place = accounts.store().read<string>('place')?.value;
       if (place && readPlace(place).kind === 'playlist') {
         engine.pages.openPlaylist(place);
       }
@@ -253,7 +191,7 @@ function run() {
     player: youtube.player,
     catalogue: youtube.catalogue,
     timedLyrics,
-    store: accountStore,
+    store: accounts.store(),
     emit,
   });
 
@@ -269,71 +207,22 @@ function run() {
   const show = (panel: 'lyrics' | 'queue' | 'art') =>
     window.tell({ type: 'show', panel });
   const signIn = () => youtube.signIn(window.get());
-  const switchAccount = (id: string) => {
-    if (id === accounts.active) return;
-    if (!accounts.list.some((account) => account.id === id)) return;
-    activateAccount(id);
-  };
-  const addAccount = () => {
-    if (accounts.list.length === 0) {
-      signIn();
-      return;
-    }
-    const id = newAccountId(accounts.list);
-    const partition = partitionFor(id);
-    youtube.signInNew(
-      window.get(),
-      partition,
-      () => {
-        accounts = {
-          ...accounts,
-          list: [
-            ...accounts.list,
-            { id, name: nextAccountName(accounts.list), hash: null },
-          ],
-        };
-        activateAccount(id);
-      },
-      () => {
-        void youtube.clearPartition(partition);
-      },
-    );
-  };
-  const removeAccount = async (id: string) => {
-    if (!accounts.list.some((account) => account.id === id)) return;
-    const { state, switched, empty } = removeAccountState(accounts, id);
-    const partition = partitionFor(id);
-    if (switched) {
-      clearTimeout(tidy);
-      used = false;
-      engine.pause();
-      youtube.stop();
-    }
-    rootStore.removePrefix(accountPrefix(id));
-    await youtube.clearPartition(partition);
-    accounts = state;
-    saveAccounts();
-    if (!switched) {
-      window.send({ type: 'accounts', accounts });
-      return;
-    }
-    if (empty) {
-      accountStore = scopeStore(rootStore, DEFAULT_ACCOUNT);
-      engine.switchStore(accountStore, 'signed-out', false);
-      syncAfterSwitch();
-      youtube.switchPartition(partitionFor(DEFAULT_ACCOUNT));
-      return;
-    }
-    activateAccount(accounts.active, { save: false });
-  };
+  const switchAccount = (id: string) => accounts.switchAccount(id);
+  const addAccount = () => accounts.addAccount();
+  const removeAccount = (id: string) => accounts.removeAccount(id);
   const signOut = () => {
-    if (accounts.list.some((account) => account.id === accounts.active)) {
-      void removeAccount(accounts.active);
+    const active = accounts.state().active;
+    if (accounts.state().list.some((one) => one.id === active)) {
+      void accounts.removeAccount(active);
       return;
     }
     engine.forget();
     engine.setSession('signed-out');
     void youtube.signOut();
+  };
+  const askRemoveAccount = () => {
+    if (accounts.state().list.length === 0) return;
+    window.tell({ type: 'remove-account' });
   };
   const openProject = () =>
     void shell.openExternal('https://github.com/KJdotIO/cadence');
@@ -355,8 +244,8 @@ function run() {
     noteSearch: (words) => engine.search.noteSearch(words),
     noteChoice: (card) => engine.search.noteChoice(card),
     forgetSearches: () => engine.search.forgetSearches(),
-    place: (id) => accountStore.write('place', id),
-    panel: (panel) => accountStore.write('panel', panel),
+    place: (id) => accounts.store().write('place', id),
+    panel: (panel) => accounts.store().write('panel', panel),
     sort: (id, by, down) => engine.pages.sort(id, by, down),
     refreshPlaylist: (id) => engine.pages.refreshPlaylist(id),
     refreshDetail: (id) => engine.pages.refreshDetail(id),
@@ -436,7 +325,7 @@ function run() {
     zoom: window.zoom,
     signIn,
     addAccount,
-    signOut,
+    removeAccount: askRemoveAccount,
     go: (place) => window.tell({ type: 'go', place }),
     step: (by) => window.send({ type: 'step', by }),
     show,
@@ -462,6 +351,7 @@ function run() {
     if (quitting) return;
     quitting = true;
     clearTimeout(tidy);
+    accounts.close();
     engine.remember();
     const opened = window.get();
     if (opened) rootStore.write('window', opened.getNormalBounds());
