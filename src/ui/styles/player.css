@@ -1,0 +1,782 @@
+.bar {
+  position: fixed;
+  z-index: 3;
+  inset: auto var(--bar-gap) var(--bar-gap)
+    calc(var(--sidebar) + var(--bar-gap));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 42%) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  height: var(--bar);
+  padding: 0 14px;
+  background: var(--floating);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: var(--shadow-floating);
+  backdrop-filter: blur(24px) saturate(160%);
+  transition:
+    --sidebar var(--fold),
+    opacity 160ms ease 120ms,
+    visibility 0ms;
+}
+
+.bar[data-away] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    --sidebar var(--fold),
+    opacity 120ms ease,
+    visibility 0ms 120ms;
+}
+
+/* One card, all of which is the button on its artwork. The names of artists and
+   the heart lie on top of that. */
+.bar-song {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-left: -8px;
+  padding: 7px 8px;
+  border-radius: 11px;
+  transition: background-color 120ms ease;
+}
+
+.bar-art {
+  flex: none;
+  border-radius: 6px;
+}
+
+.bar-art::after {
+  content: '';
+  position: absolute;
+  /* Also over a title that moves, which has a layer of its own. */
+  z-index: 1;
+  inset: 0;
+  border-radius: 11px;
+}
+
+.bar-art:focus-visible {
+  outline: none;
+}
+
+.bar-art:focus-visible::after {
+  outline: 2px solid var(--focus);
+}
+
+.bar-art .art {
+  transition: transform 160ms var(--ease-out);
+}
+
+.bar-art:active:enabled .art {
+  transform: scale(0.96);
+  transition-duration: 100ms;
+}
+
+.bar-song :is(.link, .like, .bar-retry) {
+  position: relative;
+  z-index: 2;
+}
+
+.bar-names,
+.bar-last {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+/* All of the card plays it again. */
+.bar-last::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: 11px;
+}
+
+.bar-last:focus-visible {
+  outline: none;
+}
+
+.bar-last:focus-visible::after {
+  outline: 2px solid var(--focus);
+}
+
+.bar-names > .slide {
+  /* Not as far as the cover beside it. */
+  --reach: 6px;
+}
+
+:is(.bar-names, .bar-last) > :first-child {
+  font-weight: 500;
+}
+
+:is(.bar-names, .bar-last) > :last-child {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+.bar-nothing {
+  color: var(--ink-2);
+}
+
+.bar-names > .bar-error,
+.bar-error {
+  color: light-dark(#b3172f, #ff8a9c);
+}
+
+.bar-retry {
+  flex: none;
+  height: 28px;
+  white-space: nowrap;
+}
+
+.bar-middle {
+  display: grid;
+  gap: 2px;
+}
+
+.bar-side {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bar-song:has(.bar-art:enabled, .bar-last):hover {
+    background: var(--hover);
+  }
+}
+
+.bar-song:has(.bar-art:active:enabled, .bar-last:active) {
+  background: var(--pressed);
+}
+
+@media (width < 1000px) {
+  /* A narrow window keeps the song and the main controls. The rest is in Now
+   Playing. */
+  .bar {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 42%) auto;
+    gap: 14px;
+  }
+
+  .bar .slider {
+    display: none;
+  }
+}
+
+/* There the volume opens above its button. */
+@media (760px <= width < 1000px) {
+  .bar .volume {
+    position: relative;
+  }
+
+  .bar .slider {
+    position: absolute;
+    right: 6px;
+    bottom: calc(100% + 26px);
+    display: block;
+    width: 124px;
+    visibility: hidden;
+    isolation: isolate;
+    opacity: 0;
+    transform: translateY(4px);
+    transition:
+      opacity 120ms ease,
+      transform 160ms var(--ease-out),
+      visibility 120ms;
+  }
+
+  .bar .slider::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -6px -14px;
+    background: var(--overlay-solid);
+    border: 1px solid var(--edge-strong);
+    border-radius: 12px;
+    box-shadow: var(--shadow-floating);
+  }
+
+  /* The pointer can cross to it. */
+  .bar .slider::after {
+    content: '';
+    position: absolute;
+    inset: 100% -14px -26px;
+  }
+
+  .bar .volume:has(:focus-visible, .slider[data-active]) .slider {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (760px <= width < 1000px) and (hover: hover) {
+  .bar .volume:hover .slider {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (width < 860px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) 176px auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-art:active:enabled .art {
+    transform: none;
+  }
+}
+
+/* Bars that move while a song plays */
+
+.place[data-list] .bars {
+  position: relative;
+}
+
+.bars {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  width: 14px;
+  height: 13px;
+}
+
+.bars i {
+  flex: 1;
+  height: 100%;
+  background: currentColor;
+  border-radius: 1px;
+  transform: scaleY(0.4);
+  transform-origin: bottom;
+}
+
+/* At rest they still look like bars, and not like three dots. */
+.bars i:nth-child(2) {
+  transform: scaleY(0.75);
+}
+
+.bars i:nth-child(3) {
+  transform: scaleY(0.25);
+}
+
+/* Twenty-four steps a second, each about a pixel, look smooth at this size.
+   Every frame of a 120 Hz screen would cost twice the graphics work. */
+.bars[data-moving] i {
+  animation: bars-1 1.25s steps(3) 160ms infinite;
+}
+
+.bars[data-moving] i:nth-child(2) {
+  animation-name: bars-2;
+}
+
+.bars[data-moving] i:nth-child(3) {
+  animation-name: bars-3;
+}
+
+/* Behind Now Playing they would move for nobody. */
+.app[inert] .bars i {
+  animation-play-state: paused;
+}
+
+@keyframes bars-1 {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+
+  10% {
+    transform: scaleY(0.7);
+  }
+
+  20% {
+    transform: scaleY(0.95);
+  }
+
+  30% {
+    transform: scaleY(0.75);
+  }
+
+  40% {
+    transform: scaleY(0.5);
+  }
+
+  50% {
+    transform: scaleY(0.35);
+  }
+
+  60% {
+    transform: scaleY(0.6);
+  }
+
+  70% {
+    transform: scaleY(0.85);
+  }
+
+  80% {
+    transform: scaleY(0.65);
+  }
+
+  90% {
+    transform: scaleY(0.4);
+  }
+}
+
+@keyframes bars-2 {
+  0%,
+  100% {
+    transform: scaleY(0.9);
+  }
+
+  10% {
+    transform: scaleY(0.65);
+  }
+
+  20% {
+    transform: scaleY(0.4);
+  }
+
+  30% {
+    transform: scaleY(0.55);
+  }
+
+  40% {
+    transform: scaleY(0.8);
+  }
+
+  50% {
+    transform: scaleY(1);
+  }
+
+  60% {
+    transform: scaleY(0.75);
+  }
+
+  70% {
+    transform: scaleY(0.5);
+  }
+
+  80% {
+    transform: scaleY(0.3);
+  }
+
+  90% {
+    transform: scaleY(0.6);
+  }
+}
+
+@keyframes bars-3 {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+
+  10% {
+    transform: scaleY(0.55);
+  }
+
+  20% {
+    transform: scaleY(0.7);
+  }
+
+  30% {
+    transform: scaleY(0.45);
+  }
+
+  40% {
+    transform: scaleY(0.3);
+  }
+
+  50% {
+    transform: scaleY(0.5);
+  }
+
+  60% {
+    transform: scaleY(0.8);
+  }
+
+  70% {
+    transform: scaleY(0.6);
+  }
+
+  80% {
+    transform: scaleY(0.9);
+  }
+
+  90% {
+    transform: scaleY(0.55);
+  }
+}
+
+.row-number > :last-child .bars {
+  height: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bars[data-moving] i {
+    animation: none;
+    transform: scaleY(0.6);
+  }
+
+  .bars[data-moving] i:nth-child(2) {
+    transform: scaleY(1);
+  }
+}
+
+/* The seek bar */
+
+.seek {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 8px;
+}
+
+.seek-time {
+  /* Nothing moves when the times arrive. */
+  min-height: 14px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.seek-time:first-child {
+  text-align: right;
+}
+
+.seek-bar {
+  position: relative;
+  height: 18px;
+  border-radius: 4px;
+  touch-action: none;
+}
+
+/* A thin line, and a target that is not. */
+.seek-bar::before {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+}
+
+.seek-track {
+  position: absolute;
+  inset: 7px 0;
+  transition: transform 160ms var(--ease-out);
+}
+
+.seek-track i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--rail);
+  border-radius: 3px;
+}
+
+.seek-track i[data-thin] {
+  top: 1px;
+  bottom: 1px;
+}
+
+.seek-fill i {
+  background-color: var(--fill, var(--ink));
+}
+
+.bar .seek-fill i {
+  background-color: var(--ink);
+}
+
+.seek[data-active] .seek-track {
+  transform: scaleY(1.5);
+}
+
+.seek-tip {
+  --half: 130px;
+
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: clamp(
+    var(--half) - 60px,
+    calc(var(--at) * 100%),
+    100% - var(--half) + 60px
+  );
+  display: flex;
+  gap: 8px;
+  max-width: 300px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+  background: var(--overlay-solid);
+  border: 1px solid var(--edge-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow-floating);
+  transform: translateX(-50%);
+  animation: appear 120ms ease;
+}
+
+/* Above the whole bar, so that it does not hide the controls. */
+.bar .seek-tip {
+  bottom: calc(100% + 50px);
+}
+
+.seek-tip b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.seek-tip span {
+  color: var(--ink-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .seek-bar:hover .seek-track {
+    transform: scaleY(1.5);
+  }
+}
+
+@media (width < 860px) {
+  .bar :is(.like, [aria-label='Shuffle'], [aria-label^='Repeat']) {
+    display: none;
+  }
+
+  .bar .seek {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+}
+
+@media (width < 1000px) {
+  /* The play button tries again too, and the words need the room. */
+  .bar .bar-retry {
+    display: none;
+  }
+}
+
+/* Sliders */
+
+.slider {
+  position: relative;
+  width: 84px;
+  height: 28px;
+  border-radius: 6px;
+  touch-action: none;
+}
+
+.slider-track {
+  position: absolute;
+  inset: 12px 0;
+  overflow: hidden;
+  background: var(--rail);
+  border-radius: 2px;
+}
+
+.slider-fill {
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+}
+
+.slider-thumb,
+.seek-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px;
+  pointer-events: none;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.2),
+    0 1px 4px rgb(0 0 0 / 0.35);
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 120ms ease,
+    transform 160ms var(--ease-out);
+}
+
+.slider[data-active] .slider-thumb,
+.slider:focus-visible .slider-thumb,
+.seek[data-active] .seek-thumb,
+.seek-bar:focus-visible .seek-thumb {
+  opacity: 1;
+  transform: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .slider:hover .slider-thumb,
+  .seek-bar:hover .seek-thumb {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Controls */
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* Previous, play and next are one group. Shuffle and repeat keep the edges. */
+.controls[data-size='room'],
+.mini .controls {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto 1fr;
+  gap: 18px;
+}
+
+.mini .controls {
+  gap: 10px;
+}
+
+.controls[data-size='room'] > :last-child,
+.mini .controls > :last-child {
+  justify-self: end;
+}
+
+.controls .icon-button {
+  color: var(--ink);
+}
+
+.controls [aria-label='Shuffle'],
+.controls [aria-label^='Repeat'] {
+  color: var(--ink-3);
+}
+
+/* A dot says that it is on. A filled button would look like the one to press. */
+.controls .icon-button:is([aria-pressed='true'], [data-on]) {
+  position: relative;
+  color: var(--ink);
+}
+
+.controls .icon-button:is([aria-pressed='true'], [data-on]):not(:hover) {
+  background: none;
+}
+
+.controls .icon-button:is([aria-pressed='true'], [data-on])::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.controls[data-size='room'] .icon-button::after {
+  bottom: 5px;
+}
+
+.controls-play {
+  width: 40px;
+  height: 36px;
+}
+
+.controls-play[data-waiting] .swap {
+  animation: waiting 900ms ease-in-out 500ms infinite alternate;
+}
+
+@keyframes waiting {
+  to {
+    opacity: 0.4;
+  }
+}
+
+.like[aria-pressed='true'] {
+  color: var(--accent);
+  background: none;
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.volume-mute[aria-pressed='true'] {
+  background: none;
+}
+
+/* Zoomed in, the controls stand under the song. */
+@media (width < 760px) {
+  :root {
+    --bar: 118px;
+    --bar-gap: 8px;
+  }
+
+  .bar {
+    grid-template:
+      'song side' minmax(0, 1fr)
+      'middle middle' auto / minmax(0, 1fr) auto;
+    gap: 0 8px;
+    padding: 4px 12px 8px;
+  }
+
+  .bar-song {
+    grid-area: song;
+  }
+
+  .bar-middle {
+    grid-area: middle;
+  }
+
+  .bar-side {
+    grid-area: side;
+  }
+
+  .bar-art,
+  .bar-art .art {
+    width: 36px !important;
+    height: 36px !important;
+  }
+}
+
+/* The seek bar, lyrics, queue and mute are in Now Playing as well. */
+@media (width < 760px) and (height < 420px) {
+  :root {
+    --bar: 56px;
+  }
+
+  .bar {
+    grid-template: 'song middle' minmax(0, 1fr) / minmax(0, 1fr) auto;
+    padding: 4px 8px 4px 12px;
+  }
+
+  .bar :is(.bar-side, .seek) {
+    display: none;
+  }
+}
+
+/* The system draws with a few colours of its own, and leaves out backgrounds. */
+@media (forced-colors: active) {
+  .seek-track i,
+  .slider-track,
+  .slider-fill {
+    forced-color-adjust: none;
+    background-color: GrayText;
+  }
+
+  .seek .seek-fill i,
+  .slider-fill {
+    background-color: Highlight;
+  }
+
+  .icon-button:is([aria-pressed='true'], [data-on]) {
+    outline: 1px solid ButtonText;
+  }
+}

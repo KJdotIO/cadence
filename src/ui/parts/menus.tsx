@@ -1,0 +1,541 @@
+import * as Menu from '@kobalte/core/dropdown-menu';
+import {
+  createComputed,
+  createSignal,
+  For,
+  type JSX,
+  on,
+  onCleanup,
+  Show,
+} from 'solid-js';
+
+import { setAdding } from './add-songs';
+import { Art } from './art';
+import { Icon, type IconName } from './icons';
+import { setDeleting, setForming } from './playlist-form';
+
+import {
+  arrange,
+  isLiked,
+  isOwn,
+  isSaved,
+  library,
+  move,
+  place,
+  player,
+  queue,
+  say,
+  searchCalls,
+  send,
+  setEditing,
+  show,
+  side,
+  views,
+} from '../client';
+
+import type { SidePage } from '@/engine/sidebar';
+import type { Card, Row, Song } from '@/engine/types';
+
+/** The menus of songs and covers. One at a time, so one place draws them. */
+
+type Item =
+  | { icon: IconName; art?: string; name: string; run: () => void }
+  | { icon: IconName; name: string; items: Item[] }
+  | 'line';
+
+type Asked = {
+  items: Item[];
+  /** Under a button, or at the pointer. */
+  at: { x: number; y: number; width?: number; height?: number };
+  /** What it is about stays marked while the menu is open. */
+  of: Element | null;
+  /** Now Playing is dark whatever the rest is. */
+  dark: boolean;
+  focus: Element | null;
+  /** Asked for with the keyboard, which then starts on the first item. */
+  keys: boolean;
+};
+
+const [asked, setAsked] = createSignal<Asked | null>(null);
+/** What takes the keyboard next. A menu holds on to it until it has gone. */
+let after: (() => void) | null = null;
+
+const ask = (event: MouseEvent, items: Item[]): void => {
+  event.preventDefault();
+  event.stopPropagation();
+  const from = event.currentTarget as Element;
+  const box = from.getBoundingClientRect();
+  const pointer = event.type === 'contextmenu';
+  const keys = pointer ? !event.isTrusted : event.detail === 0;
+  setAsked({
+    items,
+    at: pointer ? { x: event.clientX, y: event.clientY } : box,
+    of: from.closest('[data-menu-of]'),
+    dark: from.closest('.room') !== null,
+    // A button that was clicked does not keep the keyboard: space must pause.
+    focus: pointer || keys ? document.activeElement : null,
+    keys,
+  });
+};
+
+/** Opens the menu of a row or a cover when the keys ask for it, as a right click
+ *  does. False when it has none. */
+export const menuKeys = (
+  event: KeyboardEvent,
+  found: Element | null,
+): boolean => {
+  const asks =
+    event.key === 'ContextMenu' ||
+    (event.key === 'F10' && event.shiftKey) ||
+    (event.key === 'Enter' && event.ctrlKey);
+  if (!asks || !found) return false;
+  const { left, bottom } = found.getBoundingClientRect();
+  const none = found.dispatchEvent(
+    new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: left + 48,
+      clientY: bottom - 8,
+    }),
+  );
+  if (none) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+};
+
+const goTo = (song: Song, onGo?: () => void): Item[] => {
+  const go = (id: string) => {
+    onGo?.();
+    show(id);
+  };
+  const artists = song.artists.flatMap((name, i) => {
+    const id = song.artistIds?.[i];
+    return id ? [{ icon: 'person', name, run: () => go(id) } as const] : [];
+  });
+  return [
+    ...(artists.length === 1
+      ? [{ ...artists[0], name: 'Go to artist' }]
+      : artists.length > 1
+        ? [{ icon: 'person', name: 'Go to artist', items: artists } as const]
+        : []),
+    ...(song.albumId
+      ? [
+          {
+            icon: 'disc',
+            name: 'Go to album',
+            run: () => go(song.albumId!),
+          } as const,
+        ]
+      : []),
+  ];
+};
+
+const copy = (path: string): Item => ({
+  icon: 'link',
+  name: 'Copy link',
+  run: () => {
+    void send('copy', `https://music.youtube.com/${path}`);
+    say('Link copied');
+  },
+});
+
+const waiting = (add: (last: boolean) => void): Item[] => [
+  { icon: 'playNext', name: 'Play next', run: () => add(false) },
+  { icon: 'queue', name: 'Add to queue', run: () => add(true) },
+];
+
+const adding = (song: Song): Item => ({
+  icon: 'plus',
+  name: 'Add to playlist',
+  items: [
+    {
+      icon: 'plus',
+      name: 'New playlist…',
+      run: () => {
+        const { dark, focus } = asked()!;
+        after = () => setForming({ song: { ...song }, dark, focus });
+      },
+    },
+    'line',
+    ...library()
+      .playlists.filter(({ own }) => own)
+      .map(({ id, title, art }) => ({
+        icon: 'note' as const,
+        art,
+        name: title,
+        run: () => void send('addTo', id, { ...song }, false),
+      })),
+  ],
+});
+
+/** For somebody who cannot drag. */
+const moving = (uid: number): Item[] => {
+  const { entries, index } = queue();
+  const at = entries.findIndex((entry) => entry.uid === uid);
+  return [
+    ...(at > index + 1
+      ? [{ icon: 'up', name: 'Move up', run: () => move(uid, at - 1) } as const]
+      : []),
+    ...(at < entries.length - 1
+      ? [
+          {
+            icon: 'down',
+            name: 'Move down',
+            run: () => move(uid, at + 1),
+          } as const,
+        ]
+      : []),
+  ];
+};
+
+/** Lines only between things, never first, last or twice. */
+const tidy = (items: Item[]): Item[] =>
+  items.filter(
+    (item, i) =>
+      item !== 'line' ||
+      (i > 0 && i < items.length - 1 && items[i - 1] !== item),
+  );
+
+/** Where the menu of a song was asked for. */
+type From = {
+  /** Its entry in the queue, unless it has been played. */
+  uid?: number;
+  /** The playlist whose row it is. */
+  list?: string;
+  /** Gets out of the way of the page that the menu goes to. */
+  onGo?: () => void;
+};
+
+export const songMenu = (
+  event: MouseEvent,
+  song: Song & Partial<Pick<Row, 'key' | 'playable'>>,
+  { uid, list, onGo }: From = {},
+): void => {
+  const liked = isLiked(song);
+  ask(
+    event,
+    tidy([
+      ...(song.playable === false
+        ? []
+        : ([
+            ...waiting((last) => void send('add', [{ ...song }], last)),
+            {
+              icon: 'radio',
+              name: 'Start radio',
+              run: () => void send('startRadio', { ...song }),
+            },
+          ] as const)),
+      'line',
+      adding(song),
+      ...(list && song.key && isOwn(list)
+        ? [
+            {
+              icon: 'minus',
+              name: 'Remove from playlist',
+              run: () => void send('removeFrom', list, song.key!, false),
+            } as const,
+          ]
+        : []),
+      'line',
+      ...goTo(song, onGo),
+      'line',
+      {
+        icon: liked ? 'heartFull' : 'heart',
+        name: liked ? 'Remove like' : 'Like',
+        run: () => void send('like', song.id, !liked),
+      },
+      copy(`watch?v=${song.id}`),
+      ...(uid !== undefined && uid !== player().uid
+        ? ([
+            'line',
+            ...moving(uid),
+            {
+              icon: 'close',
+              name: 'Remove from queue',
+              run: () => void send('remove', uid),
+            },
+          ] as const)
+        : []),
+    ]),
+  );
+};
+
+/** Your own playlists cannot be taken out of the library, only deleted. When
+ *  Cadence does not know whose it is, it does not offer to. */
+const saving = (card: Card): Item[] => {
+  const { id, kind, title } = card;
+  const artist = kind === 'artist';
+  if (!artist && kind !== 'album' && kind !== 'playlist') return [];
+  const saved = isSaved(id);
+  if (kind === 'playlist') {
+    const known = views()[id]?.playlist;
+    const own = known && known.saved === undefined;
+    if (own || (saved && !known) || library().status.playlists === 'loading') {
+      return [];
+    }
+  }
+  return [
+    {
+      icon: saved ? 'minus' : 'plus',
+      name: artist
+        ? saved
+          ? 'Unfollow'
+          : 'Follow'
+        : saved
+          ? 'Remove from Library'
+          : 'Save to Library',
+      run: () => {
+        void send('save', { ...card }, !saved);
+        if (saved) return;
+        say(artist ? `Following ${title}` : `${title} added to Library`);
+      },
+    },
+  ];
+};
+
+const pinning = (card: Card): Item[] => {
+  if (!['album', 'artist', 'playlist'].includes(card.kind)) return [];
+  const on = side().cards.some(({ id }) => id === card.id);
+  return [
+    {
+      icon: 'sidebar',
+      name: on ? 'Remove from sidebar' : 'Add to sidebar',
+      run: () => void send('pin', { ...card }, !on, false),
+    },
+  ];
+};
+
+const editSidebar: Item = {
+  icon: 'edit',
+  name: 'Edit sidebar',
+  run: () => setEditing(true),
+};
+
+/** For something that is in the sidebar, and for somebody who cannot drag. */
+const placing = (id: string): Item[] => {
+  const { pages, cards } = side();
+  const all = pages.some((one) => one.id === id) ? pages : cards;
+  const at = all.findIndex((one) => one.id === id);
+  if (at < 0) return [];
+  return [
+    'line',
+    ...(at > 0
+      ? [
+          {
+            icon: 'up',
+            name: 'Move up',
+            run: () => arrange(all, at, at - 1),
+          } as const,
+        ]
+      : []),
+    ...(at < all.length - 1
+      ? [
+          {
+            icon: 'down',
+            name: 'Move down',
+            run: () => arrange(all, at, at + 1),
+          } as const,
+        ]
+      : []),
+    editSidebar,
+  ];
+};
+
+/** For the empty part of the sidebar. */
+export const sidebarMenu = (event: MouseEvent): void =>
+  ask(event, [editSidebar]);
+
+/** For a page in the sidebar. */
+export const placeMenu = (event: MouseEvent, id: SidePage): void =>
+  ask(event, [
+    {
+      icon: 'sidebar',
+      name: 'Remove from sidebar',
+      run: () => void send('pinPage', id, false, false),
+    },
+    ...placing(id),
+  ]);
+
+/** What somebody can do with a playlist of their own. */
+const owning = ({ id, title }: Card): Item[] => {
+  if (!isOwn(id)) return [];
+  const then = (open: (focus: Element | null) => void) => () => {
+    const { focus } = asked()!;
+    after = () => open(focus);
+  };
+  return [
+    {
+      icon: 'plus',
+      name: 'Add songs',
+      run: then(() => {
+        show(id);
+        setAdding(id);
+      }),
+    },
+    {
+      icon: 'edit',
+      name: 'Edit playlist',
+      run: then((focus) => setForming({ id, focus })),
+    },
+    {
+      icon: 'bin',
+      name: 'Delete playlist',
+      run: then((focus) => setDeleting({ id, title, focus })),
+    },
+    'line',
+  ];
+};
+
+/** `placed` is for a card in the sidebar. */
+export const cardMenu = (
+  event: MouseEvent,
+  card: Card,
+  placed = false,
+): void => {
+  const { song, id, kind } = card;
+  const last = placed ? placing(id) : [];
+  if (kind === 'artist') {
+    ask(event, [
+      { icon: 'person', name: 'Go to artist', run: () => show(id) },
+      ...saving(card),
+      ...pinning(card),
+      copy(`channel/${id}`),
+      ...last,
+    ]);
+    return;
+  }
+  const path = song
+    ? `watch?v=${id}`
+    : kind === 'playlist'
+      ? `playlist?list=${id}`
+      : `browse/${id}`;
+  const play = (shuffle: boolean) => () =>
+    void send('playCard', { ...card }, shuffle);
+  ask(
+    event,
+    tidy([
+      { icon: 'play', name: 'Play', run: play(false) },
+      ...(song
+        ? []
+        : [{ icon: 'shuffle', name: 'Shuffle', run: play(true) } as const]),
+      'line',
+      ...waiting((last) =>
+        song
+          ? void send('add', [{ ...song }], last)
+          : void send('addList', id, last),
+      ),
+      'line',
+      ...(song ? [adding(song), 'line' as const, ...goTo(song)] : []),
+      ...owning(card),
+      ...saving(card),
+      ...pinning(card),
+      copy(path),
+      ...last,
+    ]),
+  );
+};
+
+function Items(props: { items: Item[]; dark: boolean }): JSX.Element {
+  return (
+    <For each={props.items}>
+      {(item) =>
+        item === 'line' ? (
+          <Menu.Separator class="menu-line" />
+        ) : 'items' in item ? (
+          <Menu.Sub gutter={2} shift={-6}>
+            <Menu.SubTrigger class="menu-item">
+              <Icon name={item.icon} size={16} />
+              <span class="clip">{item.name}</span>
+              <Icon name="forward" size={14} />
+            </Menu.SubTrigger>
+            <Menu.Portal>
+              <Menu.SubContent
+                class="menu scroll"
+                data-dark={props.dark ? '' : undefined}
+              >
+                <Items dark={props.dark} items={item.items} />
+              </Menu.SubContent>
+            </Menu.Portal>
+          </Menu.Sub>
+        ) : (
+          <Menu.Item class="menu-item" onSelect={item.run}>
+            {'art' in item ? (
+              <Art art={item.art} lazy size={20} />
+            ) : (
+              <Icon name={item.icon} size={16} />
+            )}
+            <span class="clip">{item.name}</span>
+          </Menu.Item>
+        )
+      }
+    </For>
+  );
+}
+
+function Open(props: { asked: Asked }): JSX.Element {
+  const { items, at, of, dark, focus, keys } = props.asked;
+  /** The menu takes the keyboard itself, and passes it on. */
+  const start = (content: HTMLElement) => {
+    if (!keys) return;
+    const first = () =>
+      content.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    content.addEventListener('focus', first, { once: true });
+  };
+  const [open, setOpen] = createSignal(true);
+  /** Closed by whoever opened it, and not by a page that took its place. */
+  let done = false;
+  of?.setAttribute('data-menu', '');
+  onCleanup(() => of?.removeAttribute('data-menu'));
+  return (
+    <Menu.Root
+      getAnchorRect={() => at}
+      gutter={at.width === undefined ? 2 : 6}
+      onOpenChange={(is) => {
+        setOpen(is);
+        if (is) return;
+        done = true;
+        of?.removeAttribute('data-menu');
+        // Once it has faded. Otherwise it would hold on to a page you left.
+        setTimeout(() => asked() === props.asked && setAsked(null), 200);
+      }}
+      open={open()}
+      placement="bottom-start"
+    >
+      <Menu.Portal>
+        <Menu.Content
+          aria-label="Actions"
+          class="menu"
+          data-dark={dark ? '' : undefined}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            // Another page or another menu has the keyboard now. On a slow
+            // computer this one can be gone before it gets here.
+            if (after) {
+              after();
+              after = null;
+              return;
+            }
+            if (!done || (asked() && asked() !== props.asked)) return;
+            if (focus instanceof HTMLElement && focus.isConnected) {
+              focus.focus({ preventScroll: true });
+            }
+          }}
+          ref={start}
+        >
+          <Items dark={dark} items={items} />
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+export function Menus(): JSX.Element {
+  // Before the next page is drawn, which may want the keyboard.
+  createComputed(on([place, searchCalls], () => setAsked(null)));
+  return (
+    <Show keyed when={asked()}>
+      {(now) => <Open asked={now} />}
+    </Show>
+  );
+}

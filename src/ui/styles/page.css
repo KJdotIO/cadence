@@ -1,0 +1,519 @@
+.page {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.page-scroll {
+  height: 100%;
+  padding-bottom: calc(var(--bar) + var(--bar-gap) * 2);
+  scroll-padding-block: calc(var(--toolbar) + 8px)
+    calc(var(--bar) + var(--bar-gap) * 2);
+}
+
+.page-scroll::-webkit-scrollbar-track {
+  margin-block: var(--toolbar) calc(var(--bar) + var(--bar-gap));
+}
+
+/* Songs leave before they reach the edge under the bar. A mask would look the
+   same and keep a copy of the whole page in graphics memory. */
+.page::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 56px;
+  pointer-events: none;
+  background: linear-gradient(transparent, var(--page) 44px);
+}
+
+.page {
+  container-type: inline-size;
+}
+
+/* What lies behind a page scrolls away with it. Chromium does this beside the
+   page's own code, so it never lags. */
+.page {
+  timeline-scope: --page;
+}
+
+.page-scroll {
+  position: relative;
+  scroll-timeline: --page;
+}
+
+.page-behind {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+  animation: page-leave linear both;
+  animation-timeline: --page;
+  animation-range: 0 1200px;
+}
+
+@keyframes page-leave {
+  to {
+    transform: translateY(-1200px);
+  }
+}
+
+.page {
+  /* In a low window the first songs still show under the photo. */
+  --hero: clamp(260px, min(66vh, 100vh - 272px), 640px);
+  /* How far the page scrolls before anything reaches the toolbar. */
+  --clear: 0px;
+}
+
+.page:has(.hero:not([data-plain])) {
+  --clear: calc(var(--hero) - 250px);
+}
+
+/* The bar on top */
+
+.toolbar {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--toolbar);
+  padding: 0 24px 0 20px;
+}
+
+.toolbar::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -10px;
+  /* The colour of the page, so that only what runs under it shows it. */
+  background: var(--frost);
+  backdrop-filter: blur(24px) saturate(160%);
+  /* It has no edges, neither below nor against the sidebar. */
+  mask:
+    linear-gradient(90deg, transparent, #000 28px) intersect,
+    linear-gradient(#000 calc(100% - 20px), transparent);
+  opacity: 0;
+  visibility: hidden;
+  animation: toolbar-frost linear both;
+  animation-timeline: --page;
+  animation-range: var(--clear) calc(var(--clear) + 16px);
+}
+
+/* It is there as soon as something could run under the buttons. */
+@keyframes toolbar-frost {
+  to {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+.toolbar-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.toolbar[data-scrolled] .toolbar-title {
+  opacity: 1;
+}
+
+/* Over a photo they need a ground of their own, until the toolbar has one. */
+.toolbar[data-over] .steps {
+  background: var(--floating);
+  animation: steps-clear linear both;
+  animation-timeline: --page;
+  animation-range: var(--clear) calc(var(--clear) + 16px);
+}
+
+@keyframes steps-clear {
+  to {
+    background: transparent;
+  }
+}
+
+/* Back and forward */
+
+.steps {
+  display: flex;
+  flex: none;
+  margin-left: -8px;
+  border-radius: 10px;
+}
+
+.steps .icon-button {
+  width: 28px;
+  height: 30px;
+}
+
+/* Sort and filter */
+
+.sort {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+  border-radius: 8px;
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.sort[data-chosen] {
+  padding-right: 10px;
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.sort[data-expanded] {
+  color: var(--ink);
+  background: var(--selected);
+}
+
+.sort:active {
+  transform: scale(0.97);
+}
+
+.filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 176px;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  color: var(--ink-3);
+  background: var(--hover);
+  border-radius: 8px;
+  -webkit-app-region: no-drag;
+}
+
+.filter:focus-within {
+  outline: 2px solid var(--focus);
+}
+
+.filter svg {
+  flex: none;
+}
+
+.filter input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  outline: 0;
+  user-select: text;
+}
+
+.filter input::placeholder {
+  color: var(--ink-3);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sort:hover:not([data-expanded]) {
+    color: var(--ink);
+    background: var(--pressed);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sort:active {
+    transform: none;
+  }
+}
+
+/* Titles, links and messages */
+
+.page-message {
+  height: 100%;
+}
+
+.link {
+  color: inherit;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.more {
+  padding: 4px 6px;
+  margin: 0 -6px;
+  font-weight: 600;
+  color: var(--ink-2);
+  border-radius: 6px;
+}
+
+.page-title {
+  padding: calc(var(--toolbar) + 12px) 32px 20px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 34px;
+  letter-spacing: -0.02em;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+
+  .more:hover {
+    color: var(--ink);
+    background: var(--hover);
+  }
+}
+
+/* The top of a playlist or an album */
+
+/* Both sizes follow the width of the page, so that nothing jumps while the
+   sidebar or the panel beside it moves. */
+.cover {
+  --side: clamp(144px, calc(184px + (100cqi - 560px) * 0.4), 264px);
+  --name: clamp(28px, calc(28px + (100cqi - 560px) * 0.08), 44px);
+
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(24px, 4.4cqi, 32px);
+  padding: calc(var(--toolbar) + 20px) 32px 28px;
+}
+
+.cover-box {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: var(--shadow-floating);
+}
+
+.cover .cover-art {
+  width: var(--side) !important;
+  height: var(--side) !important;
+}
+
+.cover .art-four .art {
+  width: calc(var(--side) / 2) !important;
+  height: calc(var(--side) / 2) !important;
+}
+
+.cover-box .cover-art {
+  border-radius: inherit;
+  box-shadow: none;
+}
+
+.cover-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.cover-kind {
+  font-weight: 500;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cover h1 {
+  margin-top: 6px;
+  font-size: var(--name);
+  font-weight: 700;
+  line-height: calc(var(--name) + 5px);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.cover-by {
+  margin-top: 4px;
+  font-size: 17px;
+  line-height: 24px;
+  color: var(--ink-2);
+}
+
+.cover-words {
+  max-width: 62ch;
+  margin-top: 8px;
+  color: var(--ink-2);
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.cover-more {
+  width: 36px;
+  height: 36px;
+}
+
+/* With the panel open there is less room, and the panel says what this is. */
+.cover-actions .button[aria-expanded='true'] {
+  gap: 0;
+  width: 36px;
+  padding: 0;
+  font-size: 0;
+}
+
+/* All of them stay on one line. */
+@container (width < 820px) {
+  .cover-actions .button:not([data-main], .save) {
+    gap: 0;
+    width: 36px;
+    padding: 0;
+    font-size: 0;
+  }
+}
+
+@container (460px <= width < 560px) {
+  .cover-actions .button[data-main] {
+    gap: 0;
+    width: 36px;
+    min-width: 0;
+    padding: 0;
+    font-size: 0;
+  }
+}
+
+/* A cover on its way back to a shelf */
+
+.landing {
+  position: fixed;
+  z-index: 1;
+  object-fit: cover;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+/* Small grey words need more strength on top of a picture. */
+.toolbar[data-over]:not([data-scrolled]),
+.toolbar[data-over] ~ .page-scroll {
+  --ink-3: var(--ink-2);
+}
+
+.toolbar[data-over] ~ .page-scroll > .hero {
+  --ink-2: color-mix(in srgb, var(--ink) 86%, transparent);
+}
+
+.toolbar[data-over] ~ .page-scroll > .hero .button:not([data-main]) {
+  background: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.15));
+}
+
+/* A button that saves. Both icon+word states share one grid cell so the
+   shorter state centres optically inside the reserved width. */
+
+.button.save {
+  display: inline-grid;
+  place-items: center;
+  padding: 0 16px;
+}
+
+.save-state {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: opacity 120ms ease;
+}
+
+.save-state > svg {
+  margin-left: -2px;
+  transition: transform 180ms var(--ease-out);
+}
+
+.save-state[data-off] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.save-state[data-off] > svg {
+  transform: scale(0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .save-state[data-off] > svg {
+    transform: none;
+  }
+}
+
+/* Choices above a list */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 32px 8px;
+}
+
+.chip {
+  height: 30px;
+  padding: 0 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+  background: var(--hover);
+  border-radius: 15px;
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.chip[aria-pressed='true'] {
+  color: var(--on-solid);
+  background: var(--solid);
+}
+
+.chip:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover:not([aria-pressed='true']) {
+    color: var(--ink);
+    background: var(--pressed);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip:active {
+    transform: none;
+  }
+}
+
+@container (width < 460px) {
+  .cover {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .cover-text {
+    width: 100%;
+  }
+}

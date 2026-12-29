@@ -1,0 +1,678 @@
+/* The settings page: names on the left, choices beside them. */
+
+.settings {
+  container-type: inline-size;
+  max-width: 900px;
+  padding: 4px 32px 32px;
+}
+
+.settings-group {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 12px 24px;
+}
+
+.settings-group + .settings-group {
+  margin-top: 32px;
+}
+
+.settings-group h2 {
+  padding-top: 15px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+@container (max-width: 620px) {
+  .settings-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-group h2 {
+    padding-top: 0;
+  }
+}
+
+.settings-card {
+  overflow: hidden;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+
+.settings-card fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A line between two choices, from where the words begin. */
+.settings-card > * + * {
+  position: relative;
+}
+
+.settings-card > * + *::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 16px;
+  height: 1px;
+  background: var(--edge);
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+  min-height: 60px;
+  padding: 11px 16px;
+}
+
+label.settings-row {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+label.settings-row:active {
+  background: var(--pressed);
+}
+
+.settings-words {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.settings-words small {
+  max-width: 58ch;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.settings-button {
+  flex: none;
+  height: 30px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.settings-button[data-asking] {
+  color: var(--accent);
+}
+
+/* On and off */
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  appearance: none;
+  background: var(--track);
+  border-radius: 11px;
+  transition: background-color 160ms ease;
+}
+
+.switch::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  background: #fff;
+  border-radius: 9px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  transition: transform 180ms var(--ease-out);
+}
+
+.switch:checked {
+  background: var(--accent);
+}
+
+.switch:checked::before {
+  transform: translateX(16px);
+}
+
+/* One of a few */
+
+.settings-choice h3 {
+  margin: 0;
+  font: inherit;
+  padding: 14px 16px 2px;
+  font-weight: 500;
+}
+
+.settings-choice p {
+  padding: 0 16px 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+.settings-choice .settings-row {
+  gap: 0 12px;
+  align-items: flex-start;
+  min-height: 0;
+  padding-block: 8px;
+}
+
+.settings-choice .settings-row:last-child {
+  padding-bottom: 14px;
+}
+
+.radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  appearance: none;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 50%;
+  transition:
+    border-color 120ms ease,
+    border-width 160ms var(--ease-out);
+}
+
+.radio:checked {
+  background: #fff;
+  border-color: var(--accent);
+  border-width: 5px;
+}
+
+/* Light or dark, as small windows */
+
+.looks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 136px));
+  gap: 20px;
+  padding: 16px !important;
+}
+
+label.look {
+  cursor: pointer;
+}
+
+.look {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  color: var(--ink-2);
+  transition: color 120ms ease;
+}
+
+.look:has(:checked) {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.look-window {
+  position: relative;
+  display: block;
+  height: 86px;
+  border-radius: 9px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition:
+    outline-color 120ms ease,
+    transform 160ms var(--ease-out);
+}
+
+.look:has(:checked) .look-window {
+  outline-color: var(--accent);
+}
+
+.look:has(:focus-visible) .look-window {
+  outline-color: var(--focus);
+}
+
+.look:active .look-window {
+  transform: scale(0.97);
+}
+
+.app-icon {
+  cursor: pointer;
+}
+
+.app-icon + .app-icon {
+  margin-left: -10px;
+}
+
+.app-icon > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition:
+    outline-color 120ms ease,
+    transform 160ms var(--ease-out);
+}
+
+/* These two look the same on a light and on a dark page. */
+.app-icon > [data-icon='dark'] {
+  color: #f0ede6;
+  background: linear-gradient(#1c1c1c, #121212);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
+.app-icon > [data-icon='light'] {
+  color: #161616;
+  background: linear-gradient(#fff, #ececee);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1);
+}
+
+.app-icon svg {
+  width: 73%;
+}
+
+.app-icon:has(:checked) > span {
+  outline-color: var(--accent);
+}
+
+.app-icon:has(:focus-visible) > span {
+  outline-color: var(--focus);
+}
+
+.app-icon:active > span {
+  transform: scale(0.96);
+}
+
+.miniature {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  overflow: hidden;
+  background: var(--page);
+  border-radius: inherit;
+}
+
+/* Over everything in it, so that the window stands out from the card. */
+.miniature::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px
+    light-dark(rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.18));
+}
+
+/* The dark half of the window that is both. */
+.miniature + .miniature {
+  clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%);
+}
+
+.miniature i {
+  display: block;
+  height: 4px;
+  background: var(--track);
+  border-radius: 2px;
+}
+
+.miniature-side {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 16px 7px;
+}
+
+.miniature-page {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 11px 12px;
+}
+
+.miniature-page i:last-child {
+  width: 60%;
+}
+
+.miniature-cover {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 2px;
+  overflow: hidden;
+  background: linear-gradient(150deg, #ff5a76, #c81e4b);
+  border-radius: 4px;
+}
+
+.miniature-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.miniature-bar {
+  position: absolute;
+  inset: auto 5px 5px 39px;
+  height: 12px;
+  background: var(--floating-solid);
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 0.5px var(--edge-strong),
+    0 1px 4px rgb(0 0 0 / 0.14);
+}
+
+/* The seek bar, with and without words. Only its shape changes, so the page
+   does not move. */
+
+.seek-preview {
+  /* See-through colours would add up where two parts overlap. */
+  --track-solid: light-dark(#d6d6d6, #434347);
+
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: 58px;
+  margin-top: 10px;
+}
+
+.seek-preview-track {
+  position: absolute;
+  inset: auto 0 8px;
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+.seek-preview-track i {
+  flex-basis: 0;
+  /* The parts overlap a little, or a seam shows between them. */
+  margin-right: -0.5px;
+  background: var(--track-solid);
+  clip-path: inset(0);
+  transition: clip-path 260ms var(--ease-out);
+}
+
+.seek-preview-track[data-played] {
+  clip-path: inset(0 47% 0 0);
+}
+
+.seek-preview-track[data-played] i {
+  background: var(--ink);
+}
+
+.seek-preview[data-on] i {
+  clip-path: inset(0 3px 0 0 round 3px);
+}
+
+.seek-preview[data-on] i:nth-child(odd) {
+  clip-path: inset(2px 3px 2px 0 round 1px);
+}
+
+.seek-preview-tip {
+  position: absolute;
+  bottom: 24px;
+  left: 53%;
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  background: var(--overlay-solid);
+  border: 1px solid var(--edge-strong);
+  border-radius: 8px;
+  transform: translateX(-50%);
+}
+
+.seek-preview-tip span {
+  margin-left: 6px;
+  animation: appear 200ms ease;
+}
+
+.seek-preview-tip b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  label.settings-row:hover:not(:active) {
+    background: var(--hover);
+  }
+
+  .look:hover {
+    color: var(--ink);
+  }
+}
+
+/* Keys */
+
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 0 32px;
+  margin: 0;
+  padding: 8px 16px;
+}
+
+.shortcuts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+}
+
+.shortcuts dd {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin: 0;
+}
+
+kbd {
+  min-width: 24px;
+  padding: 2px 7px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: center;
+  background: var(--hover);
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch::before,
+  .seek-preview i {
+    transition: none;
+  }
+
+  .app-icon:active > span,
+  .look:active .look-window {
+    transform: none;
+  }
+}
+
+/* One of a few, at the end of a row */
+
+.settings-segments {
+  flex: none;
+  width: 264px;
+  margin: 0;
+}
+
+/* The card on a Discord profile. Discord draws it dark for most people. */
+
+.discord {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  align-items: center;
+  gap: 16px 24px;
+  padding: 16px;
+}
+
+.discord-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.discord-name > :last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.discord-name b,
+.discord-words b {
+  font-weight: 600;
+}
+
+.discord-name .clip {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+.discord-face {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  background: var(--track);
+  border-radius: 50%;
+}
+
+.discord-face::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 9px;
+  height: 9px;
+  background: #23a55a;
+  border: 2px solid var(--page);
+  border-radius: 50%;
+}
+
+.discord-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: #dcdce0;
+  background: #17171a;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 10px;
+}
+
+.discord-song {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.discord-cover {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  color: #f0ede6;
+  background: #0c0c0e;
+  border-radius: 8px;
+}
+
+.discord-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.discord-cover > svg {
+  width: 70%;
+}
+
+.discord-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  background: #121212;
+  border: 3px solid #17171a;
+  border-radius: 50%;
+  box-sizing: content-box;
+}
+
+.discord-badge svg {
+  width: 66%;
+}
+
+.discord-words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.discord-words b {
+  font-size: 13px;
+  line-height: 18px;
+  color: #fff;
+}
+
+.discord-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.discord-time i {
+  position: relative;
+  overflow: hidden;
+  flex: 1;
+  height: 3px;
+  background: rgb(255 255 255 / 0.2);
+  border-radius: 2px;
+}
+
+.discord-time i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  transform: scaleX(var(--share));
+  transform-origin: left;
+}
+
+.discord-button {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  font-weight: 500;
+  color: #fff;
+  background: rgb(255 255 255 / 0.1);
+  border-radius: 7px;
+}
+
+.discord-button + .discord-button {
+  margin-top: -4px;
+}
+
+@container (max-width: 520px) {
+  .discord {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

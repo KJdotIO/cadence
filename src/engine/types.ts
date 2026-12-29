@@ -1,0 +1,392 @@
+import type { Only } from './places';
+import type { Settings } from './settings';
+
+/** Everything the engine, the interface and the player agree on. */
+
+export type Song = {
+  /** What the player plays. The same song can be in a list more than once. */
+  id: string;
+  title: string;
+  artists: string[];
+  /** One for each artist, or `null` for an artist without a page. */
+  artistIds?: (string | null)[];
+  album?: string;
+  albumId?: string;
+  /** "14m plays", as YouTube writes it. */
+  plays?: string;
+  /** Seconds. */
+  duration: number;
+  /** An image address. `{size}` stands for the width wanted, in pixels. */
+  art?: string;
+  /** A sharper picture that YouTube may or may not have. */
+  sharp?: string;
+  explicit?: boolean;
+  liked?: boolean;
+};
+
+/** A song in a playlist. `key` tells two copies of the same song apart. */
+export type Row = Song & {
+  key: string;
+  playable: boolean;
+  /** Its place on the album. */
+  number?: number;
+};
+
+/** Something to open or play, in search results and on shelves. */
+export type Card = {
+  kind:
+    | 'artist'
+    | 'album'
+    | 'playlist'
+    | 'podcast'
+    | 'episode'
+    | 'song'
+    | 'video';
+  id: string;
+  title: string;
+  /** "Album", in the language of the account. */
+  label?: string;
+  about?: string;
+  art?: string;
+  explicit?: boolean;
+  /** What to play, when it is not a page of its own. */
+  song?: Row;
+  /** YouTube saves an album as a playlist, under this other name. */
+  playlistId?: string;
+  /** A playlist of the account itself, which can be changed. */
+  own?: boolean;
+};
+
+export type Shelf = {
+  title: string;
+  /** What the title is about: "Similar to", above an artist's name. */
+  over?: string;
+  cards: Card[];
+  /** Songs in place of covers. */
+  songs?: Row[];
+  /** The page with the rest of it. */
+  more?: string;
+  /** Worth bigger covers than the others. */
+  large?: boolean;
+  /** The order is a ranking. Its songs play in that order. */
+  ranked?: boolean;
+};
+
+export type PlaylistSummary = {
+  id: string;
+  title: string;
+  owner?: string;
+  art?: string;
+};
+
+/** Who can see a playlist. With `unlisted`, everybody who has the link. */
+export type Visibility = 'private' | 'unlisted' | 'public';
+
+/** What the owner of a playlist writes and chooses. */
+export type PlaylistWords = {
+  title: string;
+  description: string;
+  visibility: Visibility;
+};
+
+export type Playlist = PlaylistSummary & {
+  /** "Private, 2026" */
+  about?: string;
+  /** "21 songs, 1 hour, 8 minutes" */
+  size?: string;
+  description?: string;
+  /** Only your own playlists say so. */
+  visibility?: Visibility;
+  /** Only albums have these. Everything else about them is the same. */
+  album?: { artists: string[]; artistIds: (string | null)[] };
+  /** Other albums that YouTube shows with this one. */
+  shelves?: Shelf[];
+  /** Not there when it cannot be saved, because it is your own. */
+  saved?: boolean;
+  /** As on a card. */
+  playlistId?: string;
+  rows: Row[];
+  /** Still loading the rest of a long playlist. */
+  partial: boolean;
+};
+
+/** The top of its page. */
+export type PlaylistHead = Partial<Omit<Playlist, 'id' | 'rows' | 'partial'>>;
+
+export type Page = {
+  playlist: Playlist;
+  /** Asks for the next part of a long playlist. */
+  more?: string;
+};
+
+export type Artist = {
+  kind: 'artist';
+  title: string;
+  /** A large photo, of any shape. */
+  banner?: string;
+  art?: string;
+  /** "212m monthly audience" */
+  audience?: string;
+  followed?: boolean;
+  description?: string;
+  /** The best known songs, and the playlist that has all of them. */
+  songs: Row[];
+  songsId?: string;
+  latest?: Card;
+  shelves: Shelf[];
+};
+
+export type Results = {
+  kind: 'results';
+  only: Only;
+  /** What YouTube searched for, when it corrected the spelling. */
+  corrected?: string;
+  top: Card | null;
+  songs: Row[];
+  cards: Record<'artists' | 'albums' | 'playlists' | 'episodes', Card[]>;
+};
+
+/** All of a shelf. */
+export type Grid = { kind: 'grid'; cards: Card[] };
+
+/** What YouTube recommends. */
+export type Home = { kind: 'home'; shelves: Shelf[] };
+
+/** What is new and popular, for everybody. YouTube can leave out any of it. */
+export type Explore = {
+  kind: 'explore';
+  /** Playlists with new songs, to start with. */
+  first: Card[];
+  albums?: Shelf;
+  /** What people play most, in order. */
+  charts: Shelf[];
+  artists?: Shelf;
+  moods: { title: string; moods: Mood[] }[];
+};
+
+export type Mood = { title: string; params: string };
+
+export type Detail = Artist | Results | Grid | Home | Explore;
+
+export type DetailView = {
+  id: string;
+  detail: Detail | null;
+  status: PlaylistView['status'];
+};
+
+/** Something searched for, or opened straight from what search offered. */
+export type Recent = {
+  words: string;
+  art?: string;
+  card?: Card;
+};
+
+/** What YouTube offers while somebody types. */
+export type Suggestions = { texts: string[]; cards: Card[] };
+
+/** What the library has, while somebody types. */
+export type Found = { songs: Row[]; playlists: PlaylistSummary[] };
+
+/** Songs to put in a playlist. */
+export type Offers = {
+  /** What they go with: the playlist, or the songs with a heart. */
+  from: 'playlist' | 'liked';
+  songs: Song[];
+};
+
+export type Repeat = 'off' | 'all' | 'one';
+
+export type Entry = {
+  uid: number;
+  song: Song;
+  /** Put there by hand, rather than by playing a list. */
+  added?: boolean;
+};
+
+export type Source = { id: string; title: string };
+
+export type QueueState = {
+  entries: Entry[];
+  /** Which entry is current, or -1 for an empty queue. */
+  index: number;
+  /** The order before shuffling, while shuffle is on. */
+  unshuffled: Entry[] | null;
+  repeat: Repeat;
+  source: Source | null;
+  nextUid: number;
+};
+
+type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
+
+export type PlayerState = {
+  status: PlayerStatus;
+  uid: number | null;
+  song: Song | null;
+  /** Seconds into the song at the moment `at`. */
+  position: number;
+  /** Clock time in milliseconds when `position` was true. */
+  at: number;
+  duration: number;
+  volume: number;
+  muted: boolean;
+  error?: string;
+};
+
+export type LyricLine = {
+  time: number;
+  text: string;
+  /** When its last word ends, if the source knows. */
+  end?: number;
+};
+
+export type Lyrics = {
+  songId: string;
+  status: 'loading' | 'synced' | 'plain' | 'none' | 'error';
+  lines: LyricLine[];
+  source?: string;
+};
+
+export type Session = 'starting' | 'signed-out' | 'ready' | 'offline';
+
+/** How a playlist is ordered. `down` turns the order round. */
+export type Sort = {
+  by: 'order' | 'title' | 'artist' | 'album' | 'length';
+  down: boolean;
+};
+
+export type PlaylistView = {
+  id: string;
+  playlist: Playlist | null;
+  status: 'loading' | 'ready' | 'saved' | 'error';
+};
+
+export type LibraryPart = 'albums' | 'artists' | 'playlists';
+
+/** What somebody saved. The latest comes first. */
+export type LibraryView = Record<LibraryPart, Card[]> & {
+  /** Each part comes in its own reply, and can fail on its own. */
+  status: Record<LibraryPart, PlaylistView['status']>;
+  sidebar: SidebarChoice;
+};
+
+/** Every page and saved playlist is in the sidebar, apart from what was chosen
+ *  here. */
+export type SidebarChoice = {
+  /** Albums, artists, and playlists that are not saved. The latest is first. */
+  added: Card[];
+  /** Pages and saved playlists that were taken out. */
+  hidden: string[];
+  /** What was moved by hand, from top to bottom. */
+  order: string[];
+};
+
+export type Snapshot = {
+  /** By playlist. A list that is not here has its own order. */
+  sorts: Record<string, Sort>;
+  settings: Settings;
+  session: Session;
+  player: PlayerState;
+  queue: QueueState;
+  library: LibraryView;
+  lyrics: Lyrics | null;
+  /** The playlist that was open last. The shell adds it. */
+  place?: string | null;
+  /** What stood beside the picture in Now Playing last. Also the shell's. */
+  panel?: 'lyrics' | 'queue' | null;
+  version?: string;
+};
+
+/** How much is remembered about what somebody did. */
+export type Kept = { heard: number; played: number; searches: number };
+
+export type EngineEvent =
+  | { type: 'session'; session: Session }
+  | { type: 'settings'; settings: Settings }
+  | { type: 'player'; player: PlayerState }
+  | { type: 'queue'; queue: QueueState }
+  | { type: 'library'; library: LibraryView }
+  | { type: 'playlist'; view: PlaylistView }
+  | { type: 'detail'; view: DetailView }
+  | { type: 'lyrics'; lyrics: Lyrics | null }
+  | { type: 'forgotten' }
+  | { type: 'liked'; songId: string; liked: boolean }
+  | { type: 'notice'; text: string; undo?: boolean };
+
+/** What the player can do. The YouTube adapter provides it. */
+export type Player = {
+  /** Resolves once the right song is really playing. */
+  play: (id: string, at?: number) => Promise<void>;
+  /** Moves on to the song given to `prepare`. Resolves like `play`. */
+  skip: (id: string) => Promise<void>;
+  /** Lines up what follows, so the change has no gap. `null` means stop. */
+  prepare: (id: string | null) => Promise<void>;
+  resume: () => void;
+  pause: () => void;
+  seek: (seconds: number) => void;
+  volume: (percent: number) => void;
+  loop: (on: boolean) => void;
+};
+
+/** What the player reports. */
+export type Report = {
+  id: string;
+  playing: boolean;
+  position: number;
+  duration: number;
+};
+
+export type Catalogue = {
+  library: (part: LibraryPart) => Promise<Card[]>;
+  /** Saves an album or a playlist, or follows an artist. */
+  save: (card: Card, on: boolean) => Promise<void>;
+  playlist: (id: string) => Promise<Page>;
+  /** Makes a playlist with these songs in it, and gives its id. */
+  newPlaylist: (words: PlaylistWords, songIds: string[]) => Promise<string>;
+  /** The rest changes one of the account's own playlists. The first two give
+   *  back what its page says at the top from now on. */
+  editPlaylist: (id: string, words: PlaylistWords) => Promise<PlaylistHead>;
+  /** `jpeg` is a square picture, in base64. */
+  setCover: (id: string, jpeg: string) => Promise<PlaylistHead>;
+  deletePlaylist: (id: string) => Promise<void>;
+  /** Puts a song in it: before another row, or at the end. Gives the key of its row, or `null` when it was in there. */
+  addTo: (
+    id: string,
+    songId: string,
+    before?: string,
+  ) => Promise<string | null>;
+  removeFrom: (id: string, row: Pick<Row, 'id' | 'key'>) => Promise<void>;
+  more: (token: string) => Promise<{ rows: Row[]; more?: string }>;
+  like: (songId: string, liked: boolean) => Promise<void>;
+  lyrics: (songId: string) => Promise<string | null>;
+  artist: (id: string) => Promise<Artist>;
+  grid: (id: string, params: string) => Promise<Grid>;
+  /** Recommendations come in parts. `more` asks for the next one. */
+  home: (more?: string) => Promise<{ shelves: Shelf[]; more?: string }>;
+  explore: () => Promise<Explore>;
+  /** `hue` goes along to the pages that this one leads to. */
+  mood: (params: string, hue: number) => Promise<Home>;
+  search: (query: string, only: Only) => Promise<Results>;
+  suggest: (typed: string) => Promise<Suggestions>;
+  /** Songs like this one, without the song itself. */
+  radio: (songId: string) => Promise<Song[]>;
+  /** Songs that go with all of a playlist. They are different every time. */
+  playlistRadio: (playlistId: string) => Promise<Song[]>;
+};
+
+export type TimedLyrics = {
+  find: (
+    song: Song,
+    from: Exclude<Settings['lyricsFrom'], 'youtube'>,
+  ) => Promise<{
+    lines: LyricLine[];
+    synced: boolean;
+    /** Who to thank. */
+    source: string;
+  } | null>;
+};
+
+export type Store = {
+  read: <T>(key: string) => { value: T; at: number } | null;
+  write: (key: string, value: unknown) => void;
+  clear: () => void;
+};

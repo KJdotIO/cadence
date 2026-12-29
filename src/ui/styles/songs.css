@@ -1,0 +1,257 @@
+.rows {
+  padding: 0 24px;
+}
+
+.rows:focus-visible {
+  outline: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 5fr) minmax(0, 3fr) 14px 44px 32px;
+  align-items: center;
+  gap: 0 14px;
+  height: 52px;
+  padding: 0 4px 0 8px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.row-art {
+  position: relative;
+  display: block;
+}
+
+.row-mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+  border-radius: 6px;
+  opacity: 0;
+}
+
+.row[data-playing] .row-mark,
+.row-mark[data-shown] {
+  opacity: 1;
+}
+
+.row-name {
+  min-width: 0;
+}
+
+.row-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.explicit {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  text-decoration: none;
+  color: var(--ink-3);
+  background: var(--selected);
+  border-radius: 3px;
+}
+
+.row-artist,
+.row-album,
+.row-time {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+.row-artist {
+  display: block;
+}
+
+.row-album {
+  color: var(--ink-3);
+}
+
+/* Each button is a cell of its own, and stands in the row all the same. */
+.row-cell {
+  display: contents;
+}
+
+/* The heart is a wider target than the column it stands in. */
+.row-liked {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 0 -8px;
+  color: var(--ink-3);
+  border-radius: 8px;
+  opacity: 0;
+  transition: transform 160ms var(--ease-out);
+}
+
+.row-liked[aria-pressed='true']:not([data-quiet]) {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row-liked:active {
+    transform: scale(0.88);
+    transition-duration: 100ms;
+  }
+}
+
+.row-time {
+  color: var(--ink-3);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-more {
+  opacity: 0;
+}
+
+.row[data-off] {
+  cursor: default;
+}
+
+.row[data-off] {
+  .row-title {
+    color: var(--ink-3);
+  }
+
+  .row-art,
+  .row-number {
+    opacity: 0.45;
+  }
+}
+
+.rows:focus-visible .row[aria-selected='true'] {
+  background: var(--selected);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.rows:focus-visible .row[aria-selected='true'] .row-more {
+  opacity: 1;
+}
+
+/* Rows that share their album or their artist */
+.row[data-look='album'] {
+  grid-template-columns: 28px minmax(0, 1fr) 110px 14px 44px 32px;
+  height: 44px;
+}
+
+.row[data-look='artist'] {
+  grid-template-columns: 40px minmax(0, 1fr) 14px 76px 32px;
+}
+
+/* The albums stand right beside these. */
+.row[data-look='artist'] .row-album {
+  display: none;
+}
+
+.row[data-playing] .row-number > :first-child {
+  opacity: 0;
+}
+
+.row[data-look='album'] .row-album {
+  text-align: right;
+}
+
+.row-more:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: var(--hover);
+  }
+
+  .row:not([data-off]):hover .row-mark,
+  .row:hover .row-more,
+  .row:hover .row-liked {
+    opacity: 1;
+  }
+
+  .row-liked:hover {
+    color: var(--ink);
+  }
+
+  .row:not([data-off]):hover .row-number > :first-child {
+    opacity: 0;
+  }
+}
+
+/* What a menu is about stays marked while it is open. */
+.row[data-menu] {
+  background: var(--selected);
+}
+
+.row:not([data-off]):active:not(:has(button:active)) {
+  background: var(--pressed);
+}
+
+@container (width < 640px) {
+  .row {
+    grid-template-columns: 40px minmax(0, 1fr) 14px 44px 32px;
+  }
+
+  .row-album {
+    display: none;
+  }
+
+  .row[data-look='album'] {
+    grid-template-columns: 28px minmax(0, 1fr) 14px 44px 32px;
+  }
+}
+
+@container (width < 380px) {
+  /* This one asks how wide the songs are, and not the page. */
+  .row[data-look='artist'] {
+    grid-template-columns: 40px minmax(0, 1fr) 14px 32px;
+  }
+
+  .row[data-look='artist'] .row-time {
+    display: none;
+  }
+}
+
+/* Numbers, on an album */
+
+.row-number {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 28px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.row-number .row-mark {
+  color: var(--ink);
+  background: none;
+}
+
+/* Zoomed in far. What goes is also in the menu, or on the page of the song. */
+@container (width < 460px) {
+  .rows {
+    padding: 0 8px;
+  }
+
+  .row,
+  .row[data-look] {
+    grid-template-columns: 40px minmax(0, 1fr) 32px;
+  }
+
+  .row :is(.row-liked, .row-time) {
+    display: none;
+  }
+}

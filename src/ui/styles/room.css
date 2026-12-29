@@ -1,0 +1,827 @@
+/* Now Playing is always dark: the cover lights the room. */
+
+.room,
+.mini {
+  color-scheme: dark;
+  color: var(--ink);
+}
+
+.room {
+  --art: min(44vw, 100vh - 300px, 640px);
+
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+}
+
+.room[data-state='closed'] {
+  pointer-events: none;
+}
+
+.room-wash {
+  position: absolute;
+  inset: 0;
+  background: #0b0b0e;
+  transition: opacity 220ms ease;
+}
+
+.room[data-state='closed'] .room-wash {
+  opacity: 0;
+  transition: opacity 200ms ease 60ms;
+}
+
+.fade,
+.fade-layer,
+.wash {
+  position: absolute;
+  inset: 0;
+}
+
+.wash {
+  background:
+    radial-gradient(110% 100% at 8% 0%, var(--a), transparent 78%),
+    radial-gradient(110% 100% at 96% 4%, var(--b), transparent 78%),
+    radial-gradient(150% 100% at 50% 104%, var(--c), transparent 84%), #0b0b0e;
+}
+
+/* A little grain hides the steps in dark gradients. */
+.room-wash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--grain);
+}
+
+.room-top {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: var(--toolbar);
+  padding: 0 24px 0 88px;
+}
+
+[data-platform]:not([data-platform='darwin']) .room-top {
+  padding-left: 20px;
+}
+
+.room-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.room-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--art);
+  margin-top: 10px;
+  transform: translate(-50%, -50%);
+  transition: transform 500ms var(--spring);
+}
+
+.room[data-panel] .room-stage {
+  transform: translate(calc(-50% - 23vw), -50%);
+}
+
+.room-art {
+  position: relative;
+  z-index: 2;
+  width: var(--art);
+  height: var(--art);
+  border-radius: 12px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* The shadow belongs to the room, so it fades with it. */
+.room-art::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  box-shadow:
+    0 24px 64px rgb(0 0 0 / 0.42),
+    0 4px 16px rgb(0 0 0 / 0.24);
+  transition:
+    opacity 320ms ease,
+    transform 360ms var(--spring);
+}
+
+.room[data-state='closed'] .room-art::before {
+  opacity: 0;
+  transition-duration: 160ms;
+}
+
+.room-cover {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #222229;
+  border-radius: inherit;
+  transition: transform 360ms var(--spring);
+}
+
+.room-art[data-paused] .room-cover,
+.room-art[data-paused]::before {
+  transform: scale(0.915);
+}
+
+.room-art[data-paused]::before {
+  opacity: 0.5;
+}
+
+.room-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.room-nothing {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--ink-3);
+}
+
+.room-below {
+  display: grid;
+  /* As wide as the artwork, however long the title is. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.room-names {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* The two buttons are one group. */
+.room-names > .icon-button + .icon-button {
+  margin-left: -8px;
+}
+
+.room-names > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.room-names h1 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.015em;
+}
+
+.room-names p {
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+.room-names p span {
+  color: var(--ink-3);
+}
+
+.controls[data-size='room'] .icon-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.controls[data-size='room'] .controls-play {
+  width: 60px;
+  height: 56px;
+}
+
+.seek-room {
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+}
+
+.seek-room .seek-bar {
+  grid-row: 1;
+  grid-column: 1 / -1;
+}
+
+.seek-room .seek-track {
+  inset: 6px 0;
+}
+
+.seek-room .seek-track i[data-thin] {
+  top: 2px;
+  bottom: 2px;
+}
+
+.seek-room .seek-time:first-child {
+  text-align: left;
+}
+
+.seek-room .seek-time:last-child {
+  text-align: right;
+}
+
+.room-panel {
+  position: absolute;
+  z-index: 1;
+  top: var(--toolbar);
+  right: 0;
+  bottom: 0;
+  width: 46vw;
+  padding-right: 40px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(24px);
+  transition:
+    opacity 140ms ease,
+    transform 180ms var(--ease-out),
+    visibility 140ms;
+}
+
+.room[data-panel] .room-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 240ms ease,
+    transform 360ms var(--spring),
+    visibility 0ms;
+}
+
+/* Coming in: the room, then the words around the artwork, then the panel. */
+
+.room-below,
+.room-top {
+  transition:
+    opacity 240ms ease 80ms,
+    transform 320ms var(--ease-out) 80ms;
+}
+
+.room[data-state='closed'] :is(.room-below, .room-top) {
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.room[data-state='closed'] .room-below {
+  transform: translateY(8px);
+}
+
+.room[data-state='closed'] .room-panel {
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.room[data-still],
+.room[data-still]
+  :is(.room-wash, .room-below, .room-top, .room-panel, .room-stage) {
+  transition: none;
+}
+
+.room[data-still][data-state='closed'] {
+  visibility: hidden;
+}
+
+/* The controls stay as narrow as the artwork in a short window. */
+@media (height < 640px) {
+  .controls[data-size='room'] {
+    gap: 4px;
+  }
+
+  .controls[data-size='room'] :is(.icon-button, .controls-play) {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* Zoomed in, there is room for one thing at a time, and the rest is a scroll
+   away. */
+@media (width < 760px), (height < 460px) {
+  .room {
+    --art: clamp(120px, min(70vw, 100vh - 260px), 640px);
+
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-top: var(--toolbar);
+    overflow-y: auto;
+  }
+
+  .room-wash {
+    position: fixed;
+  }
+
+  .room-top {
+    position: fixed;
+    padding-right: 12px;
+    background: linear-gradient(#0b0b0e 40%, transparent);
+  }
+
+  .room-stage,
+  .room[data-panel] .room-stage {
+    position: relative;
+    inset: auto;
+    flex: none;
+    width: min(100% - 32px, 480px);
+    margin: auto;
+    padding-bottom: 24px;
+    transform: none;
+  }
+
+  .room-art {
+    margin: 0 auto;
+  }
+
+  .room-panel {
+    position: relative;
+    inset: auto;
+    flex: none;
+    order: -1;
+    width: 100%;
+    height: calc(100vh - var(--toolbar) - 48px);
+    padding: 0 16px;
+  }
+
+  .room:not([data-panel]) .room-panel {
+    display: none;
+  }
+}
+
+/* Lyrics */
+
+.lyrics {
+  position: relative;
+  height: 100%;
+}
+
+.lyrics-view {
+  height: 100%;
+  overflow: clip;
+  mask-image: linear-gradient(transparent, #000 14%, #000 78%, transparent 98%);
+}
+
+.lyrics-column {
+  position: relative;
+}
+
+.lyrics-line {
+  display: block;
+  width: 100%;
+  padding: 9px 16px;
+  font-size: clamp(22px, 2.2vw, 40px);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+}
+
+.lyrics-line,
+.lyrics-break,
+.lyrics-from {
+  transition: transform 560ms var(--spring);
+}
+
+/* The current line comes forward. Its size is a transform, so that the words
+   never wrap differently. */
+.lyrics-line span {
+  display: block;
+  opacity: 0.4;
+  transform: scale(0.94);
+  transform-origin: 0 50%;
+  transition:
+    opacity 280ms ease,
+    transform 460ms var(--spring);
+}
+
+.lyrics-line[aria-current] span {
+  opacity: 1;
+  transform: none;
+}
+
+.lyrics-line:active {
+  background: var(--hover);
+}
+
+.lyrics-line:focus-visible {
+  outline-offset: -4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lyrics-line:hover span {
+    opacity: 0.75;
+  }
+
+  .lyrics-line[aria-current]:hover span {
+    opacity: 1;
+  }
+}
+
+.lyrics-break {
+  height: 54px;
+  padding: 0 16px;
+}
+
+/* Dots show only while nobody sings. They grow in, breathe, and leave. */
+.lyrics-break > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  opacity: 0;
+  transform: scale(0.6);
+  transform-origin: 0 50%;
+  transition:
+    opacity 200ms ease,
+    transform 260ms var(--ease-out);
+}
+
+.lyrics-break[data-now] > span {
+  opacity: 1;
+  transform: none;
+  transition-duration: 320ms, 460ms;
+}
+
+.lyrics-break[data-now] b {
+  animation: breathe 1.8s ease-in-out infinite alternate;
+}
+
+.lyrics-break b {
+  display: inline-flex;
+  gap: 8px;
+  transform-origin: 50% 50%;
+}
+
+@keyframes breathe {
+  to {
+    transform: scale(1.14);
+  }
+}
+
+.lyrics-break i {
+  width: 10px;
+  height: 10px;
+  background: var(--ink);
+  border-radius: 50%;
+  transition: opacity 300ms linear;
+}
+
+.lyrics-from {
+  padding: 40px 16px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-3);
+}
+
+.lyrics-back {
+  position: absolute;
+  bottom: 28px;
+  left: 16px;
+  height: 32px;
+  font-size: 12px;
+  background: var(--overlay-solid);
+  border: 1px solid var(--edge-strong);
+  box-shadow: var(--shadow-floating);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  transition:
+    opacity 140ms ease,
+    transform 180ms var(--ease-out),
+    visibility 140ms;
+}
+
+.lyrics-back[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.lyrics-plain {
+  height: 100%;
+  padding: 24px 16px 96px;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 28px;
+  mask-image: linear-gradient(transparent, #000 6%, #000 88%, transparent);
+}
+
+.lyrics-note {
+  margin-bottom: 20px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--ink-3);
+}
+
+.lyrics-bones {
+  display: grid;
+  gap: 26px;
+  padding: 34vh 16px 0;
+}
+
+.lyrics-bones .bone {
+  height: 26px;
+  background: rgb(255 255 255 / 0.1);
+  border-radius: 8px;
+}
+
+.room-panel > .message {
+  height: 80%;
+}
+
+/* Queue */
+
+.queue {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 12px 12px;
+}
+
+.queue-head > div {
+  min-width: 0;
+}
+
+.queue-head h2 {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.queue-head p {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+.queue-head .button {
+  height: 30px;
+  font-size: 12px;
+}
+
+.queue-list {
+  flex: 1;
+  min-height: 0;
+  /* The chosen row stays above the fade, and above Undo. */
+  padding-bottom: 72px;
+  /* Room for the grip, with the covers still under the heading. */
+  margin-left: -14px;
+  scroll-padding-bottom: 72px;
+  mask-image: linear-gradient(#000 88%, transparent);
+}
+
+.queue-list[data-played] {
+  mask-image: linear-gradient(transparent, #000 28px 88%, transparent);
+}
+
+.queue-list:focus-visible {
+  outline: none;
+  mask-image: none;
+}
+
+.queue-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 10px 0 26px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+/* In the space beside the cover, so that nothing moves for it. */
+.queue-grip {
+  position: absolute;
+  left: 5px;
+  display: grid;
+  color: var(--ink-3);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.queue-row[data-lifted] .queue-grip {
+  color: var(--ink);
+  opacity: 1;
+}
+
+.queue-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.queue-text > * {
+  display: block;
+}
+
+.queue-text > :first-child {
+  font-weight: 500;
+}
+
+.queue-text > :last-child,
+.queue-time {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+.queue-time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The length gives its place to the menu while the pointer is there. */
+.queue-end {
+  display: grid;
+  place-items: center end;
+}
+
+.queue-end > * {
+  grid-area: 1 / 1;
+}
+
+/* Seen through or not, it would lie over the button. */
+.queue-end > .queue-time {
+  pointer-events: none;
+}
+
+.queue-heart,
+.queue-more,
+.queue-remove {
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+}
+
+.queue-heart {
+  margin-right: -6px;
+}
+
+.queue-heart[data-liked] {
+  opacity: 1;
+}
+
+.queue-end + .queue-remove {
+  margin-left: -8px;
+}
+
+.queue-row[data-menu]:not([data-moving]) {
+  background: var(--hover);
+}
+
+.queue-row[data-menu] .queue-more {
+  opacity: 1;
+}
+
+.queue-row[data-menu] .queue-time {
+  opacity: 0;
+}
+
+/* Played songs step back, but can still be read. */
+.queue-row[data-played] > .row-art {
+  opacity: 0.5;
+}
+
+.queue-row[data-played] .queue-text > :first-child {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.queue-list:focus-visible .queue-row[aria-selected='true'] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .queue-row:not([data-moving]):hover {
+    background: var(--hover);
+  }
+
+  .queue-row:not([data-moving]):hover
+    :is(.queue-grip, .queue-heart, .queue-more, .queue-remove) {
+    opacity: 1;
+  }
+
+  .queue-row:not([data-moving]):hover .queue-time {
+    opacity: 0;
+  }
+}
+
+/* The menu bar player */
+
+[data-view='mini'],
+[data-view='mini'] body {
+  background: none;
+}
+
+.mini {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 12px;
+  background:
+    linear-gradient(200deg, var(--a), transparent 60%),
+    linear-gradient(20deg, var(--c), transparent 60%), #141419;
+  border: 1px solid var(--edge-strong);
+  border-radius: 16px;
+}
+
+.mini-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  color: var(--ink-3);
+  background: #222229;
+  border-radius: 8px;
+  transition: transform 160ms var(--ease-out);
+}
+
+.mini-art:active {
+  transform: scale(0.985);
+}
+
+.mini-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mini-names {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+
+.mini-names > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.mini-names p:first-child {
+  font-weight: 600;
+}
+
+.mini-names p:last-child {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+.seek-mini {
+  grid-template-columns: minmax(34px, auto) minmax(0, 1fr) minmax(34px, auto);
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.seek-mini .seek-time:first-child {
+  text-align: left;
+}
+
+.seek-mini .seek-time:last-child {
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-stage,
+  .lyrics-line,
+  .lyrics-break,
+  .room-cover,
+  .room-art::before {
+    transition-property: opacity;
+  }
+
+  .room[data-state='closed'] .room-below,
+  .room-panel,
+  .lyrics-back,
+  .mini-art:active {
+    transform: none;
+  }
+
+  .room-art[data-paused] .room-cover,
+  .room-art[data-paused]::before,
+  .lyrics-line span,
+  .lyrics-break > span {
+    transform: none;
+  }
+
+  .lyrics-break[data-now] b {
+    animation: none;
+  }
+}

@@ -1,0 +1,5 @@
+minimumReleaseAge: 360
+allowBuilds:
+  electron: true
+  electron-winstaller: false
+engineStrict: true

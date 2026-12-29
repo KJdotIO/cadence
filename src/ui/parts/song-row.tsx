@@ -1,0 +1,283 @@
+import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
+
+import { Art } from './art';
+import { Bars } from './bars';
+import { Icon, Swap } from './icons';
+import { menuKeys, songMenu } from './menus';
+import { Link, Names } from './names';
+
+import { isLiked, player, send } from '../client';
+import { time } from '../words';
+
+import type { Row } from '@/engine/types';
+
+/** What a list is about, and so what its rows need not repeat. */
+type Look = 'list' | 'album' | 'artist';
+
+/** The song whose cover is still on its way to its row. */
+const [landing, setLanding] = createSignal<string | null>(null);
+export { setLanding };
+
+export function SongRow(props: {
+  song: Row;
+  index: number;
+  /** Where the keyboard is. */
+  active: boolean;
+  /** This row is the one that plays. */
+  current: boolean;
+  look?: Look;
+  /** False in a list of liked songs, where every heart says the same. Then
+   *  they show only under the pointer. */
+  hearts?: boolean;
+  /** The playlist that it is a row of. */
+  list?: string;
+  onActive: () => void;
+  onPress: () => void;
+}): JSX.Element {
+  const song = () => props.song;
+  const look = () => props.look ?? 'list';
+  const mark = () => (
+    <Show fallback={<Icon name="play" size={18} />} when={props.current}>
+      <Bars moving={player().status === 'playing'} />
+    </Show>
+  );
+  return (
+    <div
+      aria-current={props.current ? 'true' : undefined}
+      aria-rowindex={props.index + 1}
+      aria-selected={props.active}
+      class="row"
+      data-look={look()}
+      data-menu-of
+      data-off={song().playable ? undefined : ''}
+      data-playing={props.current ? '' : undefined}
+      data-song={song().id}
+      id={`row-${props.index}`}
+      onClick={() => props.onPress()}
+      onContextMenu={(event) => {
+        props.onActive();
+        songMenu(event, song(), { list: props.list });
+      }}
+      role="row"
+    >
+      <Show
+        fallback={
+          <span
+            class="row-art"
+            data-landing={landing() === song().id ? '' : undefined}
+          >
+            <Art art={song().art} size={40} />
+            <span class="row-mark">{mark()}</span>
+          </span>
+        }
+        when={look() === 'album'}
+      >
+        <span class="row-number">
+          <span>{song().number}</span>
+          <span class="row-mark">{mark()}</span>
+        </span>
+      </Show>
+      <span class="row-name" role="gridcell">
+        <span class="row-title">
+          <span class="clip" title={song().title}>
+            {song().title}
+          </span>
+          <Show when={song().explicit}>
+            <abbr class="explicit" title="Explicit">
+              E
+            </abbr>
+          </Show>
+        </span>
+        <Show when={look() === 'list' || !song().playable}>
+          <span class="row-artist clip">
+            <Show when={look() === 'list'}>
+              <Names of={song()} quiet />
+            </Show>
+            <Show when={!song().playable}>
+              {look() === 'list' && ' · '}Not available
+            </Show>
+          </span>
+        </Show>
+      </span>
+      <span class="row-album clip" role="gridcell">
+        <Switch>
+          <Match when={look() === 'album'}>{song().plays}</Match>
+          <Match when={song().albumId}>
+            {(id) => (
+              <Link quiet to={id()}>
+                {song().album}
+              </Link>
+            )}
+          </Match>
+          <Match when={true}>{song().album}</Match>
+        </Switch>
+      </span>
+      <span class="row-cell" role="gridcell">
+        <button
+          aria-label={`Like ${song().title}`}
+          aria-pressed={isLiked(song())}
+          class="row-liked"
+          data-quiet={props.hearts === false ? '' : undefined}
+          onClick={(event) => {
+            event.stopPropagation();
+            void send('like', song().id, !isLiked(song()));
+          }}
+          tabindex="-1"
+          title={isLiked(song()) ? 'Remove like' : 'Like'}
+          type="button"
+        >
+          <Swap
+            first="heart"
+            second="heartFull"
+            showSecond={isLiked(song())}
+            size={16}
+          />
+        </button>
+      </span>
+      <span class="row-time" role="gridcell">
+        {song().duration > 0 ? time(song().duration) : song().plays}
+      </span>
+      <span class="row-cell" role="gridcell">
+        <button
+          aria-haspopup="menu"
+          aria-label={`More for ${song().title}`}
+          class="icon-button row-more"
+          onClick={(event) => songMenu(event, song(), { list: props.list })}
+          tabindex="-1"
+          type="button"
+        >
+          <Icon name="more" size={18} />
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** The keys that every list of songs has. */
+export const songKeys = (
+  event: KeyboardEvent,
+  list: {
+    songs: Row[];
+    /** Where the keyboard is. */
+    at: number | null;
+    /** How many rows Page Up and Page Down go past. */
+    page?: number;
+    go: (to: number) => void;
+    press: (song: Row) => void;
+  },
+): void => {
+  const at = list.at ?? -1;
+  if (menuKeys(event, document.querySelector(`#row-${at}`))) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  const last = list.songs.length - 1;
+  const to = {
+    ArrowDown: at + 1,
+    ArrowUp: at - 1,
+    Home: 0,
+    End: last,
+    ...(list.page && { PageDown: at + list.page, PageUp: at - list.page }),
+  }[event.key];
+  if (to !== undefined) list.go(Math.min(last, Math.max(0, to)));
+  else if (event.key === 'Enter' && list.songs[at]) list.press(list.songs[at]);
+  else return;
+  event.preventDefault();
+  event.stopPropagation();
+};
+
+/** Tab reaches a list before any row is chosen, and Enter must not be a guess. */
+export const arrives = (event: KeyboardEvent, choose: () => void): void => {
+  if (event.key === 'Tab' && event.target === event.currentTarget) choose();
+};
+
+/** A short list of songs. A playlist can be thousands long and has its own. */
+export function SongList(props: {
+  songs: Row[];
+  label: string;
+  look?: Look;
+  /** Plays a song that is not playing yet. */
+  onPlay: (song: Row) => void;
+}): JSX.Element {
+  let list!: HTMLDivElement;
+  const [active, setActive] = createSignal<number | null>(null);
+  const current = (song: Row) => player().song?.id === song.id;
+  const press = (song: Row) => {
+    if (!song.playable) return;
+    if (current(song)) void send('toggle');
+    else props.onPlay(song);
+  };
+  const keys = (event: KeyboardEvent) =>
+    songKeys(event, {
+      songs: props.songs,
+      at: active(),
+      go: (to) => {
+        setActive(to);
+        list.children[to]?.scrollIntoView({ block: 'nearest' });
+      },
+      press,
+    });
+  return (
+    <div
+      aria-activedescendant={active() === null ? undefined : `row-${active()}`}
+      aria-label={props.label}
+      aria-rowcount={props.songs.length}
+      class="rows"
+      onKeyDown={keys}
+      onKeyUp={(event) => arrives(event, () => setActive(active() ?? 0))}
+      ref={list}
+      role="grid"
+      tabindex="0"
+    >
+      <For each={props.songs}>
+        {(song, index) => (
+          <SongRow
+            active={index() === active()}
+            current={current(song)}
+            index={index()}
+            look={props.look}
+            onActive={() => setActive(index())}
+            onPress={() => press(song)}
+            song={song}
+          />
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** Rows that are on their way. */
+export function RowBones(props: { look?: Look }): JSX.Element {
+  return (
+    <div aria-label="Loading" class="rows bones" role="status">
+      <For each={[210, 150, 260, 180, 230, 140, 200]}>
+        {(width) => (
+          <div class="row" data-look={props.look}>
+            <Show
+              fallback={
+                <div class="art" style={{ width: '40px', height: '40px' }} />
+              }
+              when={props.look === 'album'}
+            >
+              <span />
+            </Show>
+            <span class="row-name">
+              <span
+                class="bone"
+                style={{ width: `${width}px`, height: '12px' }}
+              />
+              <Show when={!props.look}>
+                <span
+                  class="bone"
+                  style={{
+                    width: `${width * 0.55}px`,
+                    height: '10px',
+                    'margin-top': '8px',
+                  }}
+                />
+              </Show>
+            </span>
+          </div>
+        )}
+      </For>
+    </div>
+  );
+}

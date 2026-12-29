@@ -1,0 +1,367 @@
+.shelf {
+  margin-top: 28px;
+  /* What it was, or else about what it will be. */
+  contain-intrinsic-height: auto 286px;
+}
+
+/* Shelves out of view wait until the sidebar is where it goes. */
+:root[data-folding] .shelf {
+  content-visibility: auto;
+}
+
+.shelf > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  margin-bottom: 6px;
+  padding: 0 24px 0 32px;
+}
+
+.shelf h2 {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.012em;
+}
+
+.shelf h2 button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 -4px;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+
+.shelf h2 svg {
+  color: var(--ink-3);
+  transition: transform 160ms var(--ease-out);
+}
+
+.shelf-steps {
+  display: flex;
+}
+
+.shelf-steps .icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+.shelf-row,
+.tiles {
+  --columns: 5;
+  --gap: 20px;
+  --shown: var(--columns);
+}
+
+.shelf-row[data-large] {
+  --shown: calc(var(--columns) - 1);
+}
+
+.shelf-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc(
+    (100% - var(--gap) * (var(--shown) - 1)) / var(--shown)
+  );
+  gap: var(--gap);
+  padding: 4px 32px 8px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-padding: 0 32px;
+  scroll-snap-type: x mandatory;
+  mask: linear-gradient(
+    to right,
+    transparent,
+    #000 32px calc(100% - 28px),
+    transparent
+  );
+}
+
+.shelf-row::-webkit-scrollbar {
+  display: none;
+}
+
+.shelf-row > .tile {
+  scroll-snap-align: start;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 28px var(--gap);
+  padding: 4px 32px 24px;
+}
+
+.shelf h2 small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .shelf h2 button:hover svg {
+    transform: translateX(2px);
+  }
+}
+
+@container (width < 860px) {
+  .shelf-row,
+  .tiles {
+    --columns: 4;
+  }
+}
+
+@container (width < 660px) {
+  .shelf-row,
+  .tiles {
+    --columns: 3;
+    --gap: 16px;
+  }
+}
+
+@container (width >= 1160px) {
+  .shelf-row,
+  .tiles {
+    --columns: 6;
+  }
+}
+
+@container (width >= 1440px) {
+  .shelf-row,
+  .tiles {
+    --columns: 7;
+    --gap: 24px;
+  }
+}
+
+/* Songs on a shelf: four under each other, then on to the side */
+
+.shelf-row[data-songs] {
+  --shown: 2;
+
+  grid-template-rows: repeat(4, 52px);
+  gap: 0 var(--gap);
+  padding-top: 0;
+}
+
+.pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  /* The covers line up with the title. The ground under them reaches out. */
+  margin: 0 -8px;
+  border-radius: 8px;
+}
+
+.pick:nth-child(4n + 1) {
+  scroll-snap-align: start;
+  scroll-margin-left: -8px;
+}
+
+.pick-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 52px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+
+.pick-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.pick > .row-more {
+  flex: none;
+  margin-right: 6px;
+}
+
+.pick[data-playing] .row-mark,
+.pick-open:focus-visible .row-mark {
+  opacity: 1;
+}
+
+.pick[data-menu] {
+  background: var(--selected);
+}
+
+.pick-rank {
+  flex: none;
+  /* Two figures wide, so that the titles line up. */
+  width: 2.4ch;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pick:hover {
+    background: var(--hover);
+  }
+
+  .pick:hover .row-mark,
+  .pick:hover .row-more {
+    opacity: 1;
+  }
+}
+
+@container (width >= 1000px) {
+  .shelf-row[data-songs] {
+    --shown: 3;
+  }
+}
+
+/* One cover with its name */
+
+.tile {
+  position: relative;
+  min-width: 0;
+}
+
+.tile-open {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+}
+
+.tile-art {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+  transition: transform 200ms var(--ease-out);
+}
+
+.tile-art .art {
+  border-radius: inherit;
+}
+
+.tile-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.28);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+[data-round] > button > .tile-art {
+  border-radius: 50%;
+}
+
+.tile-open:active .tile-art {
+  transform: scale(0.97);
+  transition-duration: 100ms;
+}
+
+.tile-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+  font-weight: 500;
+}
+
+.tile-search {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.55);
+  border-radius: 50%;
+}
+
+.tile-about {
+  display: block;
+  margin-top: 1px;
+  /* As much space when there is nothing to say. */
+  min-height: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+.tile[data-round] {
+  text-align: center;
+}
+
+.tile[data-round] .tile-title {
+  justify-content: center;
+}
+
+.tile-play {
+  position: absolute;
+  right: 8px;
+  /* From the corner of the cover, whatever is written under it. */
+  top: calc(100cqw - 44px);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: #111114;
+  background: rgb(255 255 255 / 0.94);
+  border-radius: 50%;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.3);
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity 140ms ease,
+    transform 180ms var(--ease-out);
+}
+
+.tile {
+  container-type: inline-size;
+}
+
+.tile-play:focus-visible,
+.tile[data-on] .tile-play {
+  opacity: 1;
+  transform: none;
+}
+
+.tile-play:active {
+  transform: scale(0.94);
+  transition-duration: 100ms;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover .tile-play {
+    opacity: 1;
+    transform: none;
+  }
+
+  .tile:hover .tile-play:hover {
+    transform: scale(1.06);
+  }
+
+  .tile:hover .tile-play:active {
+    transform: scale(0.94);
+  }
+
+  .tile:hover .tile-art::after {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile-open:active .tile-art,
+  .tile-play,
+  .tile:hover .tile-play:hover,
+  .tile:hover .tile-play:active,
+  .shelf h2 button:hover svg {
+    transform: none;
+  }
+}

@@ -1,0 +1,497 @@
+/* Making, editing and filling a playlist of your own */
+
+.dialog-form {
+  width: min(520px, 100%);
+}
+
+.dialog-form .ask {
+  overflow-y: auto;
+}
+
+.form-body {
+  display: flex;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.form-cover {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  width: 160px;
+  height: 160px;
+  cursor: pointer;
+  border-radius: 10px;
+}
+
+.form-cover .cover-art {
+  background: var(--hover);
+  border-radius: inherit;
+  box-shadow: none;
+}
+
+.form-cover:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.form-choose {
+  position: absolute;
+  inset: auto 8px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: rgb(20 20 20 / 0.62);
+  border-radius: 7px;
+  backdrop-filter: blur(20px) saturate(160%);
+  transition: background-color 120ms ease;
+}
+
+.form-cover[data-over] .form-choose {
+  background: var(--accent);
+}
+
+.form-words {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+
+.form-words .field {
+  width: 100%;
+  margin: 0;
+}
+
+.form-words textarea {
+  height: auto;
+  padding: 9px 12px;
+  font: inherit;
+  line-height: 18px;
+  resize: none;
+}
+
+/* Covers to choose from */
+
+.form-covers {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.form-covers label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  color: var(--ink-2);
+  cursor: pointer;
+  background: var(--hover);
+  border-radius: 8px;
+  transition: transform 160ms var(--ease-out);
+}
+
+.form-covers img,
+.form-covers .cover-art,
+.form-covers .cover-art .art {
+  display: grid;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: inherit;
+}
+
+.form-covers .art-four .art {
+  border-radius: 0;
+}
+
+/* The line keeps a dark cover apart from the dialog. */
+.form-covers label::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--edge-strong);
+  pointer-events: none;
+}
+
+.form-covers label:has(:checked) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.form-covers label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.form-covers label:active {
+  transform: scale(0.95);
+}
+
+/* One of a few, with a tile that slides to it */
+
+.segments {
+  position: relative;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  margin-top: 16px;
+  padding: 2px;
+  background: var(--hover);
+  border-radius: 9px;
+}
+
+.segments::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: calc((100% - 4px) / 3);
+  background: light-dark(#fff, rgb(255 255 255 / 0.16));
+  border-radius: 7px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+  transform: translateX(calc(var(--at) * 100%));
+  transition: transform 220ms var(--ease-out);
+}
+
+.segments label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 30px;
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  border-radius: 7px;
+  transition: color 120ms ease;
+}
+
+.segments label:has(:checked) {
+  color: var(--ink);
+}
+
+.segments label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+}
+
+.form-note {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.form-wrong {
+  flex: 1;
+  align-self: center;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.button[data-danger] {
+  color: #fff;
+  background: #c62828;
+}
+
+/* On its page, the cover is a way to edit it */
+
+.cover-edit {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgb(0 0 0 / 0.42);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+/* Beside the playlist, in the same material as a dialog */
+
+.page {
+  transition: margin-right 360ms var(--spring);
+}
+
+.finder {
+  position: fixed;
+  z-index: 3;
+  inset: var(--bar-gap) var(--bar-gap) calc(var(--bar) + var(--bar-gap) * 2)
+    auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: 340px;
+  background: var(--sheet);
+  border: 1px solid var(--edge-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow-floating);
+  backdrop-filter: blur(40px) saturate(170%);
+  visibility: hidden;
+  transform: translateX(calc(100% + 24px));
+  transition:
+    transform 260ms var(--ease-out),
+    visibility 260ms;
+}
+
+.finder[data-open] {
+  visibility: visible;
+  transform: none;
+  transition:
+    transform 360ms var(--spring),
+    visibility 0ms;
+}
+
+:root:has(.finder[data-open]) .page {
+  margin-right: 352px;
+}
+
+.finder {
+  --finder-top: 56px;
+
+  timeline-scope: --finder;
+}
+
+.finder-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: var(--finder-top);
+  padding: 0 8px 0 10px;
+}
+
+/* Songs blur as they run under the field, as they do under the toolbar. */
+.finder-top::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -14px;
+  pointer-events: none;
+  background: light-dark(rgb(255 255 255 / 0.86), rgb(12 12 15 / 0.8));
+  backdrop-filter: blur(20px) saturate(160%);
+  mask: linear-gradient(#000 calc(100% - 22px), transparent);
+  opacity: 0;
+  animation: finder-frost linear both;
+  animation-timeline: --finder;
+  animation-range: 0 16px;
+}
+
+@keyframes finder-frost {
+  to {
+    opacity: 1;
+  }
+}
+
+.finder-field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  color: var(--ink-2);
+  cursor: text;
+}
+
+.finder-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font-size: 15px;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  outline: none;
+}
+
+.finder-list {
+  flex: 1;
+  min-height: 0;
+  margin-top: calc(var(--finder-top) * -1);
+  padding: var(--finder-top) 8px 12px;
+  scroll-padding-top: calc(var(--finder-top) + 8px);
+  scroll-timeline: --finder;
+  /* The panel is clear, so sharp words would show through the blur. */
+  mask: linear-gradient(transparent 12px, #000 var(--finder-top));
+}
+
+.finder-list::-webkit-scrollbar-track {
+  margin-top: var(--finder-top);
+}
+
+.finder-title {
+  display: grid;
+  padding: 8px 12px 10px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+}
+
+.finder-title > :first-child:not(:last-child) {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.find {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  height: 60px;
+  padding: 0 12px;
+  border-radius: 10px;
+  transition: background-color 120ms ease;
+}
+
+.find-play {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 100%;
+  text-align: left;
+  color: var(--ink-2);
+}
+
+.find-play:focus-visible {
+  outline-offset: -2px;
+}
+
+.find-art {
+  position: relative;
+  flex: none;
+}
+
+.find[data-on] .row-mark {
+  opacity: 1;
+}
+
+.find-add {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-right: -6px;
+}
+
+.find-words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.find-words > :first-child {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.find-words > :last-child {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.find-add .swap {
+  flex: none;
+  transition: transform 160ms var(--ease-out);
+}
+
+.find-add[aria-pressed='true'] .swap {
+  color: var(--ink);
+}
+
+.find-add:active .swap {
+  transform: scale(0.88);
+}
+
+.row-art[data-landing] {
+  visibility: hidden;
+}
+
+.flying {
+  position: fixed;
+  z-index: 4;
+  object-fit: cover;
+  border-radius: 6px;
+  box-shadow: var(--shadow-floating);
+  pointer-events: none;
+}
+
+/* Too narrow for both: the panel lies over the page. */
+@media (width < 1000px) {
+  :root:has(.finder[data-open]) .page {
+    margin-right: 0;
+  }
+}
+
+.chip-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding-left: 10px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .form-cover:hover .form-choose {
+    background: rgb(20 20 20 / 0.82);
+  }
+
+  .segments label:hover,
+  .find:hover .find-add {
+    color: var(--ink);
+  }
+
+  .find:hover {
+    background: var(--hover);
+  }
+
+  .find-play:hover .row-mark {
+    opacity: 1;
+  }
+
+  .button[data-danger]:hover {
+    background: #b71c1c;
+  }
+
+  .cover-box:hover .cover-edit {
+    opacity: 1;
+  }
+}
+
+@media (width < 520px) {
+  .form-body {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segments::before,
+  .page {
+    transition: none;
+  }
+
+  .finder,
+  .finder[data-open] {
+    transform: none;
+    transition: visibility 0ms;
+  }
+
+  .find-add:active .swap,
+  .form-covers label:active {
+    transform: none;
+  }
+}

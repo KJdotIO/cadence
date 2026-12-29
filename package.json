@@ -1,0 +1,53 @@
+{
+  "name": "cadence",
+  "productName": "Cadence",
+  "version": "1.0.0",
+  "description": "A YouTube Music player for the Mac",
+  "main": "./dist/main/main.js",
+  "type": "module",
+  "license": "MIT",
+  "repository": "KJdotIO/cadence",
+  "author": "KJdotIO",
+  "private": true,
+  "scripts": {
+    "postinstall": "pnpm install-electron",
+    "start": "electron-vite build && electron .",
+    "dev": "electron-vite dev --watch",
+    "demo": "vite --config src/ui/vite.config.mts --open /demo/",
+    "build": "electron-vite build",
+    "test": "playwright test src",
+    "test:app": "electron-vite build && playwright test tests",
+    "memory": "node tools/memory/run.mjs",
+    "lint": "oxlint --type-aware src tests",
+    "format": "oxfmt src tests",
+    "format:check": "oxfmt --check src tests",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
+    "dist": "electron-vite build && electron-builder --mac -p never"
+  },
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=12"
+  },
+  "dependencies": {
+    "@kobalte/core": "0.13.15",
+    "@leeoniya/ufuzzy": "1.0.19",
+    "@skyra/jaro-winkler": "1.1.1",
+    "solid-js": "1.9.19"
+  },
+  "devDependencies": {
+    "@electron-toolkit/tsconfig": "2.0.0",
+    "@playwright/test": "1.65.1",
+    "electron": "45.3.2",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "eslint-plugin-perfectionist": "5.13.0",
+    "eslint-plugin-solid": "0.19.0",
+    "oxfmt": "0.78.0",
+    "oxlint": "1.93.0",
+    "oxlint-tsgolint": "7.0.2007",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vite-plugin-solid": "2.11.16"
+  }
+}

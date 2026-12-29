@@ -1,0 +1,241 @@
+import type { SidePage } from '@/engine/sidebar';
+import type { Card, PlaylistWords, Repeat, Song, Sort } from '@/engine/types';
+
+/** What the shell asks of the interface. */
+export type ShellEvent =
+  | { type: 'show'; panel: 'lyrics' | 'queue' | 'art' }
+  | { type: 'go'; place: string }
+  | { type: 'step'; by: number }
+  | { type: 'refresh' };
+
+/**
+ * Everything the interface can ask for. Messages are checked on arrival: the
+ * page is ours, but it shows text and pictures from elsewhere.
+ */
+export type Commands = {
+  snapshot: () => void;
+  /** The window listens now. Answers with what it was opened for. */
+  opened: () => void;
+  openPlaylist: (id: string) => void;
+  /** Every other page that YouTube fills. */
+  openDetail: (id: string) => void;
+  find: (typed: string) => void;
+  suggest: (typed: string) => void;
+  match: (typed: string) => void;
+  searches: () => void;
+  /** What was played lately. */
+  played: () => void;
+  noteSearch: (words: string) => void;
+  noteChoice: (card: Card) => void;
+  forgetSearches: () => void;
+  /** Remembers which page is open, for the next window. */
+  place: (id: string) => void;
+  /** What stands beside the picture in Now Playing. */
+  panel: (panel: 'lyrics' | 'queue' | null) => void;
+  refreshPlaylist: (id: string) => void;
+  refreshDetail: (id: string) => void;
+  openLibrary: () => void;
+  loadLibrary: () => void;
+  /** Saves an album or a playlist, or follows an artist. */
+  save: (card: Card, on: boolean) => void;
+  pin: (card: Card, on: boolean, quiet: boolean) => void;
+  pinPage: (id: SidePage, on: boolean, quiet: boolean) => void;
+  arrange: (ids: string[]) => void;
+  /** Makes a playlist, with a cover and a first song or without them. */
+  newPlaylist: (
+    words: PlaylistWords,
+    cover: string | null,
+    song: Song | null,
+  ) => void;
+  editPlaylist: (
+    id: string,
+    words: PlaylistWords,
+    cover: string | null,
+  ) => void;
+  deletePlaylist: (id: string) => void;
+  /** Songs that may suit a playlist. */
+  offers: (id: string) => void;
+  /** `quiet` when the interface shows it itself. */
+  addTo: (id: string, song: Song, quiet: boolean) => void;
+  removeFrom: (id: string, key: string, quiet: boolean) => void;
+  playList: (id: string, key: string | null, shuffle: boolean) => void;
+  playSong: (song: Song) => void;
+  hear: (song: Song) => void;
+  startRadio: (song: Song) => void;
+  playCard: (card: Card, shuffle: boolean) => void;
+  jump: (uid: number) => void;
+  toggle: () => void;
+  next: () => void;
+  previous: () => void;
+  seek: (seconds: number) => void;
+  setVolume: (percent: number) => void;
+  setMuted: (muted: boolean) => void;
+  setShuffle: (on: boolean) => void;
+  setRepeat: (repeat: Repeat) => void;
+  add: (songs: Song[], last: boolean) => void;
+  /** All the songs of a playlist or an album. */
+  addList: (id: string, last: boolean) => void;
+  remove: (uid: number) => void;
+  move: (uid: number, place: number) => void;
+  clearWaiting: () => void;
+  undo: () => void;
+  like: (songId: string, liked: boolean) => void;
+  retryLyrics: () => void;
+  signIn: () => void;
+  signOut: () => void;
+  /** Changes one of the settings. The engine checks that it exists. */
+  set: (name: string, value: string | boolean) => void;
+  /** How much is remembered about what somebody did. */
+  kept: () => void;
+  forgetHeard: () => void;
+  /** Opens the page of this project, in the browser. */
+  project: () => void;
+  /** Copies the address of something on YouTube Music. */
+  copy: (link: string) => void;
+  sort: (id: string, by: Sort['by'], down: boolean) => void;
+  showWindow: (panel: 'lyrics' | 'queue' | 'art' | null) => void;
+};
+
+type Check = (value: unknown) => boolean;
+
+const text: Check = (value) => typeof value === 'string' && value.length < 300;
+/** The name of a full shelf has YouTube's own long code in it. */
+const address: Check = (value) =>
+  typeof value === 'string' && value.length < 1000;
+const finite: Check = (value) => Number.isFinite(value);
+const flag: Check = (value) => typeof value === 'boolean';
+const orNull =
+  (check: Check): Check =>
+  (value) =>
+    value === null || check(value);
+const song: Check = (value) => {
+  const { id, title, artists, duration } = (value ?? {}) as Partial<Song>;
+  return (
+    text(id) &&
+    typeof title === 'string' &&
+    typeof duration === 'number' &&
+    Array.isArray(artists) &&
+    artists.every((name) => typeof name === 'string')
+  );
+};
+const words: Check = (value) => {
+  const { title, description, visibility } = (value ??
+    {}) as Partial<PlaylistWords>;
+  return (
+    text(title) &&
+    typeof description === 'string' &&
+    description.length <= 5000 &&
+    ['private', 'unlisted', 'public'].includes(visibility as string)
+  );
+};
+/** A picture in base64. YouTube takes up to 10 MB. */
+const picture: Check = (value) =>
+  typeof value === 'string' &&
+  value.length < 10_000_000 &&
+  /^[A-Za-z0-9+/]+=*$/.test(value);
+const KINDS: Record<Card['kind'], true> = {
+  artist: true,
+  album: true,
+  playlist: true,
+  podcast: true,
+  episode: true,
+  song: true,
+  video: true,
+};
+
+const card: Check = (value) => {
+  const { id, title, kind, song: one } = (value ?? {}) as Partial<Card>;
+  return (
+    text(id) &&
+    typeof title === 'string' &&
+    typeof kind === 'string' &&
+    Object.hasOwn(KINDS, kind) &&
+    (one === undefined || song(one))
+  );
+};
+
+const checks: Record<keyof Commands, Check[]> = {
+  snapshot: [],
+  opened: [],
+  openPlaylist: [text],
+  openDetail: [address],
+  find: [text],
+  suggest: [text],
+  match: [text],
+  searches: [],
+  played: [],
+  noteSearch: [text],
+  noteChoice: [card],
+  forgetSearches: [],
+  place: [address],
+  panel: [orNull((value) => value === 'lyrics' || value === 'queue')],
+  refreshPlaylist: [text],
+  refreshDetail: [address],
+  openLibrary: [],
+  loadLibrary: [],
+  save: [card, flag],
+  pin: [card, flag, flag],
+  pinPage: [text, flag, flag],
+  arrange: [(value) => Array.isArray(value) && value.every(text)],
+  newPlaylist: [words, orNull(picture), orNull(song)],
+  editPlaylist: [text, words, orNull(picture)],
+  deletePlaylist: [text],
+  offers: [text],
+  addTo: [text, song, flag],
+  removeFrom: [text, text, flag],
+  playList: [text, orNull(text), flag],
+  playSong: [song],
+  hear: [song],
+  startRadio: [song],
+  playCard: [card, flag],
+  jump: [finite],
+  toggle: [],
+  next: [],
+  previous: [],
+  seek: [finite],
+  setVolume: [finite],
+  setMuted: [flag],
+  setShuffle: [flag],
+  setRepeat: [(value) => ['off', 'all', 'one'].includes(value as string)],
+  add: [(value) => Array.isArray(value) && value.every(song), flag],
+  addList: [text, flag],
+  remove: [finite],
+  move: [finite, finite],
+  clearWaiting: [],
+  undo: [],
+  like: [text, flag],
+  retryLyrics: [],
+  signIn: [],
+  signOut: [],
+  set: [text, (value) => flag(value) || text(value)],
+  kept: [],
+  forgetHeard: [],
+  project: [],
+  copy: [
+    (value) =>
+      address(value) &&
+      (value as string).startsWith('https://music.youtube.com/'),
+  ],
+  sort: [
+    text,
+    (value) =>
+      ['order', 'title', 'artist', 'album', 'length'].includes(value as string),
+    flag,
+  ],
+  showWindow: [
+    orNull((value) => ['lyrics', 'queue', 'art'].includes(value as string)),
+  ],
+};
+
+export const isCommand = (
+  name: unknown,
+  args: unknown,
+): name is keyof Commands => {
+  if (typeof name !== 'string' || !Object.hasOwn(checks, name)) return false;
+  const wanted = checks[name as keyof Commands];
+  return (
+    Array.isArray(args) &&
+    args.length === wanted.length &&
+    wanted.every((check, i) => check(args[i]))
+  );
+};

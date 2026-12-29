@@ -1,0 +1,228 @@
+/* First run: wordmark and sign-in beside an endless drifting wall of sleeves. */
+
+.welcome {
+  --tile: clamp(176px, 22.5vw, 540px);
+  --tile-gap: clamp(10px, 0.9vw, 14px);
+
+  display: grid;
+  grid-template-columns: minmax(290px, 42%) minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+  background: var(--page);
+}
+
+.welcome-left {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Clears macOS window buttons at top left. */
+  padding: max(var(--toolbar), 52px) clamp(28px, 4vw, 56px) 48px
+    clamp(36px, 5vw, 72px);
+  min-width: 0;
+}
+
+.welcome-body {
+  min-width: 0;
+  max-width: 380px;
+}
+
+.welcome-wordmark {
+  color: var(--ink);
+  /* Optical left alignment: the curved C sits 1.5px proud of the straight edge. */
+  margin-left: -1.5px;
+}
+
+.welcome-wordmark svg {
+  width: clamp(188px, 19vw, 276px);
+  height: auto;
+}
+
+.welcome-copy {
+  max-width: 31ch;
+  margin-top: 20px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.welcome-actions {
+  margin-top: 32px;
+}
+
+.welcome-sign-in {
+  height: 40px;
+  padding: 0 20px;
+  font-size: 14px;
+  border: 1px solid transparent;
+}
+
+.welcome-note {
+  min-height: 20px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* The record wall: flush to top, right and bottom edges so the window crops it. */
+.welcome-wall {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+.welcome-columns {
+  display: flex;
+  gap: var(--tile-gap);
+  height: 100%;
+}
+
+.welcome-column {
+  flex: none;
+  width: var(--tile);
+  height: 100%;
+  overflow: visible;
+}
+
+.welcome-track {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+
+.welcome-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tile-gap);
+  padding-bottom: var(--tile-gap);
+}
+
+.welcome-sleeve {
+  width: var(--tile);
+  height: var(--tile);
+  overflow: hidden;
+  border-radius: 3px;
+  background: #0e0e11;
+}
+
+.welcome-sleeve img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Quiet pause/play control (WCAG 2.2.2) over the bottom-right of the wall. */
+.welcome-toggle {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: rgb(255 255 255 / 0.88);
+  background: rgb(14 14 17 / 0.72);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  opacity: 0;
+  transition:
+    opacity 180ms ease,
+    background-color 120ms ease,
+    transform 160ms var(--ease-out);
+}
+
+.welcome-toggle:focus-visible {
+  opacity: 1;
+}
+
+.welcome-toggle:active {
+  transform: scale(0.95);
+  transition-duration: 100ms;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .welcome-wall:hover .welcome-toggle {
+    opacity: 1;
+  }
+
+  .welcome-toggle:hover {
+    background: rgb(14 14 17 / 0.9);
+  }
+}
+
+/* Compact window (760×520): keep the wall visible, tighten left padding. */
+@media (width < 920px) {
+  .welcome {
+    grid-template-columns: minmax(260px, 44%) minmax(0, 1fr);
+  }
+
+  .welcome-left {
+    padding: max(var(--toolbar), 52px) 24px 32px 32px;
+  }
+}
+
+/* Zoomed in (a window is never narrower than 760px or shorter than 520px). */
+@media (width < 680px), (height < 420px) {
+  .welcome {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .welcome-left {
+    align-items: center;
+    padding: 44px 24px 24px;
+  }
+
+  .welcome-wall {
+    display: none;
+  }
+}
+
+@media (height < 320px) {
+  .welcome-left {
+    padding: 20px 20px 16px;
+  }
+
+  .welcome-wordmark svg {
+    width: 164px;
+  }
+
+  .welcome-copy {
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .welcome-actions {
+    margin-top: 16px;
+  }
+
+  .welcome-sign-in {
+    height: 36px;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+
+  .welcome-note {
+    min-height: 0;
+    margin-top: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-track {
+    will-change: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .welcome-sleeve {
+    border: 1px solid CanvasText;
+  }
+
+  .welcome-sign-in,
+  .welcome-toggle {
+    border-color: ButtonText;
+  }
+}

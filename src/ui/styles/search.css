@@ -1,0 +1,391 @@
+/* The words that are typed are the title of the page. */
+.search-field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 40px;
+  margin-left: 10px;
+  color: var(--ink-3);
+  -webkit-app-region: no-drag;
+}
+
+.search-field svg {
+  flex: none;
+}
+
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.016em;
+  color: var(--ink);
+  caret-color: var(--accent);
+  background: none;
+  border: 0;
+  outline: 0;
+  user-select: text;
+}
+
+.search-field input::placeholder {
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.search-clear {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.search {
+  padding-top: calc(var(--toolbar) + 12px);
+}
+
+.search .page-message {
+  height: auto;
+}
+
+.search-empty,
+.search .page-message {
+  padding-top: 22vh;
+}
+
+.search-corrected {
+  padding: 10px 32px 0;
+  color: var(--ink-2);
+}
+
+.search-corrected b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.chips + .rows,
+.search .chips ~ .tiles {
+  margin-top: 12px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .search-clear:hover {
+    color: var(--ink);
+    background: var(--hover);
+  }
+}
+
+/* Suggestions */
+
+.offers {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: 0 20px;
+  max-width: 1080px;
+  padding: 0 24px;
+}
+
+.offers-words {
+  padding-top: 8px;
+}
+
+.offers-things > * + * {
+  margin-top: 10px;
+}
+
+/* The one that is most likely meant is worth a good look at its cover. */
+[data-best] > .option {
+  gap: 18px;
+  padding: 12px;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+}
+
+/* Its place, while YouTube has not said what it is. */
+[data-best] > [data-waiting] {
+  height: 122px;
+  pointer-events: none;
+}
+
+[data-best] .option-text > :first-child {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 26px;
+  letter-spacing: -0.016em;
+}
+
+[data-best] .option-text > :last-child {
+  margin-top: 1px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.offers h2 {
+  padding: 10px 8px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--ink-3);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 8px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.option:has(.option-art) {
+  min-height: 52px;
+}
+
+.option[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.option:active {
+  background: var(--pressed);
+}
+
+.option-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  color: var(--ink-3);
+}
+
+.option-art[data-round] .art {
+  border-radius: 50%;
+}
+
+.option-words {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.option-words b {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.option-text {
+  display: grid;
+  min-width: 0;
+}
+
+.option-text > :first-child {
+  font-weight: 500;
+}
+
+.option-text > :last-child {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .option:hover:not([aria-selected='true']) {
+    background: var(--hover);
+  }
+}
+
+@container (width < 620px) {
+  .offers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* One above the other, the words must leave room for the rest. */
+  .offers-words > :nth-child(n + 5) {
+    display: none;
+  }
+}
+
+/* The best result, and the songs beside it */
+
+.top-open:active .tile-art {
+  transform: scale(0.97);
+  transition-duration: 100ms;
+}
+
+.best {
+  display: grid;
+  grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr);
+  padding-right: 8px;
+}
+
+.best-songs .row[data-look='artist'] {
+  height: 60px;
+}
+
+.best[data-alone] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.best > .shelf {
+  min-width: 0;
+  margin-top: 16px;
+}
+
+.feature {
+  display: flex;
+  flex-direction: column;
+}
+
+.best-songs {
+  container-type: inline-size;
+}
+
+.best-songs > header {
+  padding-left: 20px;
+}
+
+.best-songs .rows {
+  padding: 0 12px;
+}
+
+.top {
+  position: relative;
+  flex: 1;
+  margin: 0 12px 0 32px;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  transition: background-color 120ms ease;
+}
+
+.top-open {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 18px;
+  border-radius: 14px;
+}
+
+.top-open .tile-art {
+  width: fit-content;
+}
+
+.top-title {
+  max-width: 100%;
+  margin-top: 14px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: -0.018em;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.top-about {
+  max-width: calc(100% - 40px);
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+
+.top .tile-play {
+  top: auto;
+  right: 16px;
+  bottom: 16px;
+  width: 42px;
+  height: 42px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .top:hover .tile-play {
+    opacity: 1;
+    transform: none;
+  }
+
+  .top:hover {
+    background: light-dark(#fff, #1a1a20);
+  }
+}
+
+@container (width < 680px) {
+  .best {
+    grid-template-columns: minmax(0, 1fr);
+    padding-right: 0;
+  }
+
+  .best:not(:has(> .latest)) .best-songs > header {
+    padding-left: 32px;
+  }
+
+  .best:not(:has(> .latest)) .best-songs .rows {
+    padding: 0 24px;
+  }
+
+  /* Lying down it leaves the songs in view. */
+  .top-open {
+    display: grid;
+    grid-template: 1fr auto auto 1fr / auto minmax(0, 1fr);
+    gap: 0 18px;
+    padding: 14px;
+  }
+
+  .top-open .tile-art {
+    grid-row: 1 / -1;
+  }
+
+  .top-title {
+    grid-area: 2 / 2;
+    margin: 0;
+  }
+
+  .top-about {
+    grid-area: 3 / 2;
+  }
+
+  .top .tile-play {
+    top: calc(50% - 21px);
+    bottom: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-open:active .tile-art {
+    transform: none;
+  }
+}
+
+/* Paired short shelves (Artists beside Albums, Playlists beside Episodes) on
+   wide search pages, lining up with Top result and Songs above. */
+@container (width >= 920px) {
+  .search-pair[data-pair] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 32px;
+    padding: 0 32px;
+  }
+
+  .search-pair[data-pair] > .shelf {
+    min-width: 0;
+  }
+
+  .search-pair[data-pair] > .shelf > header {
+    padding: 0;
+  }
+
+  .search-pair[data-pair] .shelf-row {
+    --columns: 3;
+    --shown: 3;
+    --gap: 16px;
+
+    padding: 4px 0 8px;
+    scroll-padding: 0;
+    mask: none;
+  }
+}

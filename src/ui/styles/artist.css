@@ -1,0 +1,270 @@
+.hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: var(--hero);
+  margin-bottom: 8px;
+}
+
+.hero-behind {
+  position: relative;
+  height: calc(var(--hero) + 40px);
+}
+
+.hero-photo {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: calc(var(--hero) + 40px);
+  object-fit: cover;
+  /* Faces are in the upper half. */
+  object-position: 50% 22%;
+  mask: linear-gradient(
+    #000 34%,
+    rgb(0 0 0 / 0.86) 48%,
+    rgb(0 0 0 / 0.55) 66%,
+    rgb(0 0 0 / 0.2) 82%,
+    rgb(0 0 0 / 0.05) 92%,
+    transparent
+  );
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+
+.hero-photo[data-shown] {
+  opacity: 1;
+}
+
+/* A soft patch of the page's own colour, where the name stands. */
+.hero-behind::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  /* All of it fits in here, so no edge cuts it off. */
+  background: radial-gradient(
+    ellipse 68% calc(var(--hero) * 0.62) at 16% calc(var(--hero) * 0.88),
+    color-mix(in srgb, var(--page) 60%, transparent) 10%,
+    color-mix(in srgb, var(--page) 34%, transparent) 52%,
+    color-mix(in srgb, var(--page) 10%, transparent) 80%,
+    transparent
+  );
+}
+
+.hero-text {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  padding: 0 32px 24px;
+}
+
+.hero h1 {
+  font-size: clamp(40px, 7cqw, 76px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.hero p {
+  margin-top: 4px;
+  color: var(--ink-2);
+}
+
+.hero .cover-actions {
+  margin-top: 18px;
+}
+
+.hero .button:not([data-main]) {
+  background: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.15));
+}
+
+.hero[data-plain] {
+  align-items: center;
+  height: auto;
+  margin-bottom: 28px;
+  padding: calc(var(--toolbar) + 20px) 0 0 32px;
+}
+
+.hero[data-plain] .hero-text {
+  padding-bottom: 0;
+}
+
+.hero-face {
+  flex: none;
+  border-radius: 50%;
+}
+
+.best:has(> .latest) {
+  grid-template-columns: 284px minmax(0, 1fr);
+}
+
+/* As tall as the five songs beside it. */
+.latest .tile {
+  margin: 4px 0 0 32px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The photo stays behind a little as the page moves over it. */
+  .hero-photo {
+    animation: hero-behind linear both;
+    animation-timeline: --page;
+    animation-range: 0 640px;
+  }
+
+  @keyframes hero-behind {
+    to {
+      transform: translateY(14%);
+    }
+  }
+}
+
+@container (width < 680px) {
+  .best:has(> .latest) {
+    grid-template-columns: 228px minmax(0, 1fr);
+  }
+}
+
+/* About an artist */
+
+.about-card {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  width: calc(100% - 64px);
+  min-height: 264px;
+  margin: 12px 32px 24px;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+}
+
+.about-card .about-photo {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 62%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+  mask: linear-gradient(to right, transparent, #000 60%);
+  transition: transform 400ms var(--ease-out);
+}
+
+.about-text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  width: 54%;
+  padding: 26px 0 26px 28px;
+}
+
+.about-title {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: -0.018em;
+}
+
+.about-audience {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+
+.about-words {
+  margin-top: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.about-open {
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+.dialog-top {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: 120px;
+}
+
+.dialog-top .about-photo {
+  width: 100%;
+  aspect-ratio: 2;
+  object-fit: cover;
+  object-position: 50% 22%;
+  mask: linear-gradient(#000 45%, transparent);
+}
+
+.dialog-title {
+  position: absolute;
+  inset: auto 28px 0;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 40px;
+  letter-spacing: -0.028em;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .about-card:hover .about-open {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .about-card:hover .about-photo {
+    transform: scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-card:hover .about-photo {
+    transform: none;
+  }
+}
+
+/* About */
+
+.about h2 {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.012em;
+}
+
+.about {
+  max-width: 760px;
+  margin: 32px 0 24px;
+  padding: 0 32px;
+}
+
+.about p {
+  margin: 8px 0 4px;
+  line-height: 20px;
+  color: var(--ink-2);
+  white-space: pre-line;
+  text-wrap: pretty;
+  user-select: text;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+}
+
+.about p[data-open] {
+  display: block;
+}

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kjdotio.github.io/cadence/sitemap.xml

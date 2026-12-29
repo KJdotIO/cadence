@@ -1,0 +1,448 @@
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  For,
+  type JSX,
+  onCleanup,
+  Show,
+} from 'solid-js';
+
+import { settingsPlace } from '@/engine/places';
+
+import { artAddress } from './art';
+import { Discord } from './discord';
+import { Mark } from './mark';
+import { Page } from './page';
+import { Group, Toggle, Words } from './settings-parts';
+
+import {
+  choose,
+  player,
+  say,
+  send,
+  session,
+  settings,
+  version,
+} from '../client';
+
+import type { Kept } from '@/engine/types';
+
+/** Everything on one page, in the order that people look for it. */
+export function SettingsPage(): JSX.Element {
+  return (
+    <Page after={70} id={settingsPlace} ready title="Settings">
+      <h1 class="page-title">Settings</h1>
+      <div class="settings">
+        <Look />
+        <Listening />
+        <Lyrics />
+        <Discord />
+        <Data />
+        <Shortcuts />
+        <About />
+      </div>
+    </Page>
+  );
+}
+
+const looks = [
+  { value: 'system', title: 'System', schemes: ['light', 'dark'] },
+  { value: 'light', title: 'Light', schemes: ['light'] },
+  { value: 'dark', title: 'Dark', schemes: ['dark'] },
+] as const;
+
+function Look(): JSX.Element {
+  return (
+    <Group title="Appearance">
+      <fieldset class="looks">
+        <legend class="unseen">Light or dark</legend>
+        <For each={looks}>
+          {(look) => (
+            <label class="look">
+              <input
+                checked={settings().look === look.value}
+                class="unseen"
+                name="look"
+                onChange={() => choose('look', look.value)}
+                type="radio"
+              />
+              <span aria-hidden="true" class="look-window">
+                <For each={look.schemes}>
+                  {(scheme) => <Miniature scheme={scheme} />}
+                </For>
+              </span>
+              <span>{look.title}</span>
+            </label>
+          )}
+        </For>
+      </fieldset>
+      <Show when={onMac()}>
+        <AppIcon />
+      </Show>
+      <Toggle
+        about="Less blur and animation. Saves memory and battery."
+        name="lighter"
+        title="Reduce effects"
+      />
+      <Toggle
+        about="Otherwise they’re cut short."
+        name="slideTitles"
+        title="Scroll long song titles"
+      />
+    </Group>
+  );
+}
+
+const icons = [
+  { value: 'dark', title: 'Black' },
+  { value: 'light', title: 'White' },
+] as const;
+
+function AppIcon(): JSX.Element {
+  const id = createUniqueId();
+  return (
+    <div aria-labelledby={id} class="settings-row" role="radiogroup">
+      <span class="settings-words">
+        <span id={id}>App icon</span>
+        <small>Shown in the Dock.</small>
+      </span>
+      <For each={icons}>
+        {(icon) => (
+          <label class="app-icon" title={icon.title}>
+            <input
+              aria-label={icon.title}
+              checked={settings().icon === icon.value}
+              class="unseen"
+              name="icon"
+              onChange={() => choose('icon', icon.value)}
+              type="radio"
+            />
+            <span aria-hidden="true" data-icon={icon.value}>
+              <Mark />
+            </span>
+          </label>
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** Cadence in small, with the cover of the song that plays. */
+function Miniature(props: { scheme: 'light' | 'dark' }): JSX.Element {
+  const cover = () => artAddress(player().song?.art, 60);
+  return (
+    <span class="miniature" style={{ 'color-scheme': props.scheme }}>
+      <span class="miniature-side">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span class="miniature-page">
+        <span class="miniature-cover">
+          <Show when={cover()}>
+            {(address) => <img alt="" src={address()} />}
+          </Show>
+        </span>
+        <i />
+        <i />
+      </span>
+      <span class="miniature-bar" />
+    </span>
+  );
+}
+
+function Listening(): JSX.Element {
+  return (
+    <Group title="Playback">
+      <Toggle
+        about="Recently played songs come later."
+        name="freshShuffle"
+        title="Avoid recent songs when shuffling"
+      />
+      <Toggle
+        about="Control music with the window closed."
+        name="menuBar"
+        title={`Show in ${onMac() ? 'menu bar' : 'system tray'}`}
+      />
+    </Group>
+  );
+}
+
+const sources = [
+  {
+    value: 'all',
+    title: 'Automatic',
+    about: 'Better Lyrics first, then LRCLIB, then YouTube Music.',
+  },
+  {
+    value: 'lrclib',
+    title: 'LRCLIB',
+    about: 'YouTube Music if a song is missing.',
+  },
+  {
+    value: 'youtube',
+    title: 'YouTube Music',
+    about: 'Lyrics won’t follow the song.',
+  },
+] as const;
+
+function Lyrics(): JSX.Element {
+  const id = createUniqueId();
+  return (
+    <Group title="Lyrics">
+      <Toggle
+        about="Hover to see a line, click to jump to it."
+        name="seekBarWords"
+        title="Show lyrics in the seek bar"
+      >
+        <SeekPreview on={settings().seekBarWords} />
+      </Toggle>
+      <div aria-labelledby={id} class="settings-choice" role="radiogroup">
+        <h3 id={id}>Lyrics source</h3>
+        <p>Better Lyrics and LRCLIB see the song, never your account.</p>
+        <For each={sources}>
+          {(source) => (
+            <label class="settings-row">
+              <input
+                checked={settings().lyricsFrom === source.value}
+                class="radio"
+                name="lyrics"
+                onChange={() => choose('lyricsFrom', source.value)}
+                type="radio"
+              />
+              <Words about={source.about} title={source.title} />
+            </label>
+          )}
+        </For>
+      </div>
+    </Group>
+  );
+}
+
+/** How long each part of an invented song is, sung and instrumental in turn,
+ *  beginning with an intro. */
+const PARTS = [9, 27, 7, 24, 13, 20];
+
+function SeekPreview(props: { on: boolean }): JSX.Element {
+  const Parts = () => (
+    <For each={PARTS}>{(size) => <i style={{ 'flex-grow': size }} />}</For>
+  );
+  return (
+    <span
+      aria-hidden="true"
+      class="seek-preview"
+      data-on={props.on ? '' : undefined}
+    >
+      <span class="seek-preview-track">
+        <Parts />
+      </span>
+      <span class="seek-preview-track" data-played>
+        <Parts />
+      </span>
+      <span class="seek-preview-tip">
+        <b>1:34</b>
+        <Show when={props.on}>
+          <span>Bring me back around</span>
+        </Show>
+      </span>
+    </span>
+  );
+}
+
+/** Asks once more, in the same place, before something is gone for good. */
+function Sure(props: {
+  label: string;
+  /** What it is about, where the label alone does not say. */
+  name?: string;
+  again: string;
+  disabled?: boolean;
+  onSure: () => void;
+}): JSX.Element {
+  const [asking, setAsking] = createSignal(false);
+  let button!: HTMLButtonElement;
+  // It asks until there is an answer. Anything else that you do is a no.
+  const elsewhere = (event: Event) => {
+    if (!button.contains(event.target as Node)) setAsking(false);
+  };
+  createEffect(() => {
+    if (!asking()) return;
+    const stop = new AbortController();
+    const { signal } = stop;
+    document.addEventListener('pointerdown', elsewhere, { signal });
+    document.addEventListener('focusin', elsewhere, { signal });
+    onCleanup(() => stop.abort());
+  });
+  return (
+    <button
+      aria-label={asking() ? undefined : props.name}
+      class="button settings-button"
+      data-asking={asking() ? '' : undefined}
+      data-plain
+      disabled={props.disabled}
+      onClick={() => {
+        if (asking()) props.onSure();
+        setAsking(!asking());
+      }}
+      onKeyDown={(event) => event.key === 'Escape' && setAsking(false)}
+      ref={button}
+      type="button"
+    >
+      {asking() ? props.again : props.label}
+    </button>
+  );
+}
+
+const count = (many: number, one: string, more: string) =>
+  `${many.toLocaleString('en-GB')} ${many === 1 ? one : more}`;
+
+function Data(): JSX.Element {
+  const [kept, setKept] = createSignal<Kept | null>(null);
+  const look = async () => setKept((await send('kept')) as Kept);
+  void look();
+  const clear = async (
+    what: 'forgetHeard' | 'forgetSearches',
+    done: string,
+  ) => {
+    await send(what);
+    await look();
+    say(done);
+  };
+  const heard = () => kept()?.heard ?? 0;
+  const played = () => kept()?.played ?? 0;
+  const searches = () => kept()?.searches ?? 0;
+  const history = () => {
+    if (heard()) {
+      return `${count(heard(), 'song', 'songs')}. Kept on this computer.`;
+    }
+    // Shuffle can be told not to keep any. Home remembers what you chose.
+    if (played()) {
+      return 'Recently played only. Kept on this computer.';
+    }
+    return 'Empty';
+  };
+  return (
+    <Group title="Data and account">
+      <div class="settings-row">
+        <Words about={history()} title="Listening history" />
+        <Sure
+          again="Clear history?"
+          disabled={!heard() && !played()}
+          label="Clear"
+          name="Clear listening history"
+          onSure={() => void clear('forgetHeard', 'Listening history cleared')}
+        />
+      </div>
+      <div class="settings-row">
+        <Words
+          about={searches() ? count(searches(), 'search', 'searches') : 'Empty'}
+          title="Recent searches"
+        />
+        <Sure
+          again="Clear searches?"
+          disabled={!searches()}
+          label="Clear"
+          name="Clear recent searches"
+          onSure={() => void clear('forgetSearches', 'Recent searches cleared')}
+        />
+      </div>
+      <div class="settings-row">
+        <Words
+          about={
+            session() === 'signed-out'
+              ? 'Signed out'
+              : 'Signing out clears your queue and history.'
+          }
+          title="YouTube Music"
+        />
+        <Show
+          fallback={
+            <button
+              class="button settings-button"
+              data-plain
+              onClick={() => void send('signIn')}
+              type="button"
+            >
+              Sign in
+            </button>
+          }
+          when={session() !== 'signed-out'}
+        >
+          <Sure
+            again="Sign out?"
+            label="Sign out"
+            onSure={() => void send('signOut')}
+          />
+        </Show>
+      </div>
+    </Group>
+  );
+}
+
+const shortcuts: [string, ...string[]][] = [
+  ['Play or pause', 'Space'],
+  ['Skip 5 seconds', '←', '→'],
+  ['Previous or next song', '⌘←', '⌘→'],
+  ['Volume', '⌘↑', '⌘↓'],
+  ['Search', '⌘K'],
+  ['Filter this page', '⌘F'],
+  ['Go back or forward', '⌘[', '⌘]'],
+  ['Now Playing', '⇧⌘F'],
+  ['Lyrics', '⌥⌘L'],
+  ['Queue', '⌥⌘U'],
+  ['Go to current song', '⌘L'],
+  ['Like current song', '⇧⌘L'],
+  ['Open the menu', '⌃↩'],
+  ['Move a song in the queue', '⌥↑', '⌥↓'],
+  ['Remove a song from the queue', '⌫'],
+  ['Undo', '⌘Z'],
+  ['Zoom in or out', '⌘+', '⌘−'],
+];
+
+const onMac = () => document.documentElement.dataset.platform === 'darwin';
+
+/** Other systems write the same keys as words. */
+const written = (keys: string) =>
+  onMac()
+    ? keys
+    : keys.replace('⇧', 'Shift+').replace('⌥', 'Alt+').replace('⌘', 'Ctrl+');
+
+function Shortcuts(): JSX.Element {
+  return (
+    <Group title="Shortcuts">
+      <dl class="shortcuts">
+        <For each={shortcuts}>
+          {([what, ...keys]) => (
+            <div>
+              <dt>{what}</dt>
+              <dd>
+                <For each={keys}>{(key) => <kbd>{written(key)}</kbd>}</For>
+              </dd>
+            </div>
+          )}
+        </For>
+      </dl>
+    </Group>
+  );
+}
+
+function About(): JSX.Element {
+  return (
+    <Group title="About">
+      <div class="settings-row">
+        <Words
+          about="Free and open source. Not affiliated with YouTube or Google."
+          title={`Cadence ${version()}`}
+        />
+        <button
+          class="button settings-button"
+          data-plain
+          onClick={() => void send('project')}
+          type="button"
+        >
+          View on GitHub
+        </button>
+      </div>
+    </Group>
+  );
+}

@@ -1,0 +1,15 @@
+{
+  "extends": "./node_modules/@electron-toolkit/tsconfig/tsconfig.node.json",
+  "compilerOptions": {
+    "lib": ["dom", "dom.iterable", "es2024"],
+    "types": ["electron-vite/node", "vite/client"],
+    "jsxImportSource": "solid-js",
+    "noImplicitAny": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@assets/*": ["./assets/*"]
+    }
+  },
+  "exclude": ["./dist"],
+  "include": ["./src/**/*", "./tests/**/*", "*.config.*ts"]
+}

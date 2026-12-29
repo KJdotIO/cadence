@@ -1,0 +1,402 @@
+import { Engine } from '@/engine/engine';
+import { parseLrc } from '@/engine/lyrics';
+
+import { albumId, artistId, createCatalogue } from './catalogue';
+import { covers } from './covers';
+
+import type { Bridge } from '../client';
+import type { Card, EngineEvent, Playlist, Row } from '@/engine/types';
+import type { ShellEvent } from '@/shell/commands';
+
+type Method = (...values: unknown[]) => unknown;
+
+/**
+ * The real engine with a pretend player and an invented library. It lets the
+ * interface run in any browser, in any state, with nobody's account.
+ */
+
+const art = Object.values(covers);
+const tracks: [string, string, string, number, number][] = [
+  ['Slow Tide', 'Maren Vale', 'Harbour Lights', 214, 4],
+  ['Paper Lanterns', 'Oda Finch', 'Evening, Mostly', 187, 0],
+  ['Glasshouse', 'The Allotments', 'Things That Grow', 243, 1],
+  ['Interference', 'Null Hypothesis', 'Interference', 301, 2],
+  ['Red Circle Line', 'Kasper & June', 'Red Circle Line', 176, 3],
+  ['Violet Hour', 'Ines Okoro', 'After Closing', 228, 5],
+  ['Low Water', 'Maren Vale', 'Harbour Lights', 199, 4],
+  [
+    'A Very Long Goodbye to a City That Never Really Knew Your Name (Extended Mix)',
+    'The Midnight Correspondence Society, Oda Finch, Ines Okoro',
+    'Letters We Never Sent and Other Unfinished Things',
+    512,
+    0,
+  ],
+  ['ö', 'X', 'ö', 61, 2],
+  ['夜の電車', '青い窓', '夜の電車', 254, 5],
+];
+
+const row = (i: number): Row => {
+  const [title, artists, album, duration, cover] = tracks[i % tracks.length];
+  return {
+    id: `song-${i % 40}`,
+    key: `row-${i}`,
+    title,
+    artists: artists.split(', '),
+    artistIds: artists.split(', ').map(artistId),
+    album,
+    albumId: albumId(album),
+    duration,
+    art: art[cover],
+    explicit: i % 7 === 3,
+    liked: i % 5 === 1,
+    playable: i % 17 !== 12,
+  };
+};
+
+const ABOUT = { private: 'Private', unlisted: 'Unlisted', public: 'Public' };
+
+const playlist = (
+  id: string,
+  title: string,
+  count: number,
+  extra: Partial<Playlist> = {},
+): Playlist => ({
+  id,
+  title,
+  owner: 'You',
+  about: 'Private, 2026',
+  ...(id !== 'LM' && { visibility: 'private' }),
+  size: `${count.toLocaleString('en-GB')} songs`,
+  rows: Array.from({ length: count }, (_, i) => row(i)),
+  partial: false,
+  ...extra,
+});
+
+const lists: Playlist[] = [
+  playlist('LM', 'Liked Music', 1200, { about: 'Auto playlist' }),
+  playlist('evening', 'Evening, windows open', 24, {
+    art: covers.dusk,
+    description:
+      'For the hour when the light goes orange and nobody has turned a lamp on yet.',
+  }),
+  playlist('work', 'Deep work', 60, { art: covers.static }),
+  playlist('green', 'Things that grow', 12, { art: covers.garden }),
+  playlist('plain', 'No cover of its own', 18),
+  playlist('one', 'One song', 1, { art: covers.violet }),
+  playlist('none', 'Nothing in here yet', 0),
+  playlist(
+    'long',
+    'A playlist with a name that goes on for much longer than anybody would reasonably expect it to',
+    30,
+    { art: covers.signal },
+  ),
+  playlist('broken', 'One that fails to load', 5),
+];
+
+const words = parseLrc(`
+[00:14.00]The harbour lights are coming on
+[00:18.20]One window at a time
+[00:22.60]You said the sea keeps everything
+[00:26.90]I left it one of mine
+[00:33.00]Slow tide, slow tide
+[00:37.40]Bring me back around
+[00:41.80]Slow tide, slow tide
+[00:46.00]I was never one for solid ground
+[00:51.00]
+[01:12.00]The ferry sounds its only note
+[01:16.40]The gulls all disagree
+[01:20.80]I practise being somebody
+[01:25.00]Who doesn't watch the quay
+[01:31.00]Slow tide, slow tide
+[01:35.40]Bring me back around
+[01:39.80]Slow tide, slow tide
+[01:44.00]I was never one for solid ground
+[01:49.00]
+[02:24.00]And if the morning finds me here
+[02:28.60]With salt along my sleeves
+[02:33.00]Then tell the town I'm taking time
+[02:37.20]The way the water leaves
+[02:44.00]Slow tide
+[02:49.00]Slow tide
+[02:55.00]
+`);
+
+export const createDemo = (state: string | null): Bridge => {
+  let hear: (event: EngineEvent) => void = () => undefined;
+  const saved = new Map<string, { value: unknown; at: number }>();
+  if (state !== 'empty') {
+    const played: Card[] = [
+      {
+        kind: 'playlist',
+        id: 'evening',
+        title: 'Evening, windows open',
+        about: 'You',
+        art: covers.dusk,
+      },
+      {
+        kind: 'album',
+        id: albumId('Harbour Lights'),
+        title: 'Harbour Lights',
+        about: 'Maren Vale',
+        art: art[4],
+      },
+      {
+        kind: 'song',
+        id: 'song-2',
+        title: 'Glasshouse',
+        about: 'The Allotments',
+        art: art[1],
+        song: row(2),
+      },
+      { kind: 'playlist', id: 'LM', title: 'Liked Music' },
+      {
+        kind: 'playlist',
+        id: 'long',
+        title: lists[7].title,
+        about: 'You',
+        art: covers.signal,
+      },
+      {
+        kind: 'album',
+        id: albumId('After Closing'),
+        title: 'After Closing',
+        about: 'Ines Okoro',
+        art: art[5],
+      },
+      {
+        kind: 'playlist',
+        id: 'work',
+        title: 'Deep work',
+        about: 'You',
+        art: covers.static,
+      },
+      {
+        kind: 'song',
+        id: 'song-9',
+        title: '夜の電車',
+        about: '青い窓',
+        art: art[5],
+        song: row(9),
+      },
+    ];
+    saved.set('played', { value: played, at: Date.now() });
+  }
+
+  let song = { id: '', from: 0, at: 0, playing: false, length: 200 };
+  let next: string | null = null;
+  const length = (id: string) =>
+    tracks[Number(id.split('-')[1]) % tracks.length][3];
+  const now = () =>
+    song.from + (song.playing ? (Date.now() - song.at) / 1000 : 0);
+  const set = (change: Partial<typeof song>) => {
+    song = { ...song, from: now(), at: Date.now(), ...change };
+  };
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  const start = async (id: string, from = 0) => {
+    set({ playing: false });
+    await wait(state === 'slow' ? 4000 : 220);
+    if (state === 'refused') throw new Error('refused');
+    set({ id, from, playing: true, length: length(id) });
+    next = null;
+  };
+
+  const {
+    album,
+    saved: library,
+    ...pages
+  } = createCatalogue(
+    Array.from({ length: 24 }, (_, i) => row(i)),
+    wait,
+  );
+  const engine = new Engine({
+    player: {
+      play: start,
+      skip: (id) => start(id),
+      prepare: async (id) => void (next = id),
+      resume: () => set({ playing: true }),
+      pause: () => set({ playing: false }),
+      seek: (from) => set({ from }),
+      volume: () => undefined,
+      loop: () => undefined,
+    },
+    catalogue: {
+      library: async (part) => {
+        await wait(state === 'loading' ? 1e9 : 60);
+        if (state === 'error') throw new Error('no');
+        if (state === 'partly' && part === 'artists') throw new Error('no');
+        if (part !== 'playlists') {
+          if (state === 'empty') return [];
+          const all = library[part];
+          if (state !== 'many') return all;
+          return Array.from({ length: 2000 }, (_, i) => ({
+            ...all[i % all.length],
+            id: `${all[i % all.length].id}~${i}`,
+            title: `${i + 1} ${all[i % all.length].title}`,
+          }));
+        }
+        return lists.map(({ id, title, art, rows }): Card => ({
+          kind: 'playlist',
+          id,
+          title,
+          about: id === 'LM' ? 'Auto playlist' : `You · ${rows.length} songs`,
+          own: id !== 'LM',
+          ...(art && { art }),
+        }));
+      },
+      save: async () => {
+        await wait(200);
+        if (state === 'refused') throw new Error('no');
+      },
+      newPlaylist: async ({ title, description, visibility }, songIds) => {
+        await wait(300);
+        if (state === 'refused') throw new Error('no');
+        const id = `made-${Date.now()}`;
+        const about = `${ABOUT[visibility]}, 2026`;
+        const made = playlist(id, title, 0, { description, visibility, about });
+        const all = Array.from({ length: 1200 }, (_, i) => row(i));
+        made.rows = all.filter((one) => songIds.includes(one.id));
+        lists.splice(1, 0, made);
+        return id;
+      },
+      editPlaylist: async (id, words) => {
+        await wait(300);
+        if (state === 'refused') throw new Error('no');
+        const about = `${ABOUT[words.visibility]}, 2026`;
+        const list = lists.find((one) => one.id === id)!;
+        return Object.assign(list, words, { about });
+      },
+      setCover: async (id, jpeg) => {
+        await wait(900);
+        if (state === 'refused') throw new Error('no');
+        const list = lists.find((one) => one.id === id)!;
+        return Object.assign(list, { art: `data:image/jpeg;base64,${jpeg}` });
+      },
+      deletePlaylist: async (id) => {
+        await wait(200);
+        if (state === 'refused') throw new Error('no');
+        const at = lists.findIndex((one) => one.id === id);
+        lists.splice(at, 1);
+      },
+      addTo: async (id, songId) => {
+        await wait(200);
+        if (state === 'refused') throw new Error('no');
+        const list = lists.find((one) => one.id === id);
+        if (list?.rows.some((one) => one.id === songId)) return null;
+        return `added-${Date.now()}`;
+      },
+      removeFrom: async () => {
+        await wait(200);
+        if (state === 'refused') throw new Error('no');
+      },
+      playlist: async (id) => {
+        await wait(state === 'loading' ? 1e9 : 120);
+        if (id.startsWith('MPRE')) {
+          await wait(200);
+          return { playlist: album(id) };
+        }
+        const found = lists.find((list) => list.id === id);
+        if (!found || id === 'broken') throw new Error('no');
+        return { playlist: found };
+      },
+      more: async () => ({ rows: [] }),
+      like: () => wait(200).then(() => undefined),
+      lyrics: async () => null,
+      ...pages,
+      home: async (more) => {
+        await wait(state === 'loading' ? 1e9 : 60);
+        if (state === 'error') throw new Error('no');
+        return pages.home(more);
+      },
+    },
+    timedLyrics: {
+      find: async ({ title }) => {
+        await wait(300);
+        if (state === 'no-lyrics') return null;
+        if (title === 'Glasshouse') throw new Error('no');
+        if (title === 'Interference') return null;
+        return {
+          synced: title !== 'Violet Hour',
+          lines: words,
+          source: 'nobody',
+        };
+      },
+    },
+    store: {
+      read: <T>(key: string) =>
+        (saved.get(key) as { value: T; at: number } | undefined) ?? null,
+      write: (key, value) => void saved.set(key, { value, at: Date.now() }),
+      clear: () => saved.clear(),
+    },
+    emit: (event) => {
+      if (event.type === 'settings') {
+        // In the app, Electron does this for every window.
+        const { look } = event.settings;
+        document.documentElement.style.colorScheme =
+          look === 'system' ? '' : look;
+      }
+      hear(event);
+    },
+  });
+
+  setInterval(() => {
+    if (!song.id) return;
+    if (song.playing && now() >= song.length) {
+      if (next) {
+        set({ id: next, from: 0, length: length(next) });
+        next = null;
+      } else {
+        set({ playing: false, from: song.length });
+        engine.ended();
+        return;
+      }
+    }
+    engine.report({
+      id: song.id,
+      playing: song.playing,
+      position: now(),
+      duration: song.length,
+    });
+  }, 200);
+
+  engine.setSession(
+    state === 'signed-out'
+      ? 'signed-out'
+      : state === 'offline'
+        ? 'offline'
+        : 'ready',
+  );
+
+  return {
+    platform: 'darwin',
+    listen: (listener) => {
+      hear = listener;
+      // There are no menus here, so tests speak for them.
+      window.addEventListener('shell', (event) =>
+        listener((event as CustomEvent<ShellEvent>).detail),
+      );
+    },
+    send: async (name, args) => {
+      const run = {
+        snapshot: () => ({ ...engine.snapshot(), version: '1.2.3' }),
+        copy: () => undefined,
+        project: () => undefined,
+        signOut: () => {
+          engine.setSession('signed-out');
+          engine.forget();
+        },
+        showWindow: () => undefined,
+        signIn: () => engine.setSession('ready'),
+        retryLyrics: () => {
+          const { song: playing } = engine.snapshot().player;
+          if (playing) void engine.loadLyrics(playing);
+        },
+      }[name];
+      if (run) return run();
+      for (const part of [engine, engine.pages, engine.search]) {
+        const method = (part as unknown as Record<string, Method>)[name];
+        if (method) return method.apply(part, args);
+      }
+      return undefined;
+    },
+  };
+};

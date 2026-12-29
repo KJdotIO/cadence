@@ -1,0 +1,95 @@
+import { expect, test } from '@playwright/test';
+
+import { lineAt, parseLrc, parseTtml, passages } from './lyrics';
+
+test('reads times, repeated times, offsets and empty lines', () => {
+  const lines = parseLrc(
+    '[ar:Somebody]\n[offset:500]\n[00:10.50]One\n[00:20.00][00:30.5] Two <00:21.00>more\n[00:40]\nnot a line',
+  );
+  expect(lines).toEqual([
+    { time: 10, text: 'One' },
+    { time: 19.5, text: 'Two more' },
+    { time: 30, text: 'Two more' },
+    { time: 39.5, text: '' },
+  ]);
+});
+
+test('finds the line being sung', () => {
+  const lines = parseLrc('[00:05.00]a\n[00:10.00]b\n[00:15.00]c');
+  expect(lineAt(lines, 0)).toBe(-1);
+  expect(lineAt(lines, 5)).toBe(0);
+  expect(lineAt(lines, 14.9)).toBe(1);
+  expect(lineAt(lines, 99)).toBe(2);
+});
+
+test('marks the introduction, a break and the ending', () => {
+  const lines = parseLrc(
+    '[00:20.00]a line of words\n[00:24.00]another line\n[00:60.00]after the solo',
+  );
+  const parts = passages(lines, 100);
+  expect(parts.map((part) => part.sung)).toEqual([
+    false,
+    true,
+    false,
+    true,
+    false,
+  ]);
+  expect(parts[0]).toEqual({ from: 0, to: 20, sung: false });
+  expect(parts[2].to).toBe(60);
+  expect(parts.at(-1)?.to).toBe(100);
+});
+
+test('the passages always cover the song without holes', () => {
+  const lines = parseLrc('[00:01.00]a\n[00:03.00]b\n[00:09.00]\n[00:50.00]c');
+  const parts = passages(lines, 52);
+  expect(parts[0].from).toBe(0);
+  expect(parts.at(-1)?.to).toBe(52);
+  for (const [i, part] of parts.entries()) {
+    if (i > 0) expect(part.from).toBe(parts[i - 1].to);
+  }
+});
+
+test('a song without timed words has no passages', () => {
+  expect(passages([], 200)).toEqual([]);
+  expect(passages([{ time: 0, text: '' }], 200)).toEqual([]);
+});
+
+test('reads lines that say when they end, without the background', () => {
+  const lines = parseTtml(
+    `<tt><body><div><p begin="00:00:10.500" end="0:12.25" ttm:agent="v1"><span begin="10.5" end="11">Rock</span> <span begin="11" end="12">&amp; ro</span><span>ll</span><span ttm:role="x-bg"><span begin="12">(oh</span> <span>yeah)</span></span></p>
+    <p begin="1:02.5" end="65s">It&#39;s<br/>over</p><p begin="70" end="71"><span ttm:role="x-bg">ah</span></p></div></body></tt>`,
+  );
+  expect(lines).toEqual([
+    { time: 10.5, end: 12.25, text: 'Rock & roll' },
+    { time: 62.5, end: 65, text: "It's over" },
+  ]);
+});
+
+test('a long line without an end does not count as a break', () => {
+  const words = 'a line that somebody sings slowly and holds for a while';
+  const known = passages(
+    [
+      { time: 0, end: 4, text: words },
+      { time: 14, text: 'next' },
+    ],
+    18,
+  );
+  expect(known.map(({ from, to, sung }) => [from, to, sung])).toEqual([
+    [0, 4, true],
+    [4, 14, false],
+    [14, 18, true],
+  ]);
+  const unknown = passages(
+    [
+      { time: 0, text: words },
+      { time: 14, text: 'next' },
+    ],
+    18,
+  );
+  expect(unknown.every((part) => part.sung)).toBe(true);
+});
+
+test('reads a long text without ends before the test runs out of time', () => {
+  expect(parseTtml('<p begin="1s">'.repeat(200_000))).toEqual([]);
+  expect(parseTtml(`${'<p '.repeat(200_000)}</p>`)).toEqual([]);
+});
