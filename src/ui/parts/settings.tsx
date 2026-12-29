@@ -201,7 +201,7 @@ function Lyrics(): JSX.Element {
       </Toggle>
       <div aria-labelledby={id} class="settings-choice" role="radiogroup">
         <h3 id={id}>Lyrics source</h3>
-        <p>Better Lyrics and LRCLIB see the song, never your account.</p>
+        <p>Better Lyrics and LRCLIB see the song you play.</p>
         <For each={sources}>
           {(source) => (
             <label class="settings-row">
@@ -464,7 +464,7 @@ function About(): JSX.Element {
         )}
       </Show>
       <Toggle
-        about="Asks GitHub once a day. Sends no account details."
+        about="Asks GitHub once a day."
         name="checkUpdates"
         title="Check for updates"
       />
