@@ -3,3 +3,11 @@ allowBuilds:
   electron: true
   electron-winstaller: false
 engineStrict: true
+# Build tools only, nothing that ships. Their own ranges still allow versions
+# with known security problems. Remove once electron-builder moves on.
+overrides:
+  tar: ^8.2.3
+  minimatch@9: ^11.0.30
+  minimatch@10: ^11.0.30
+  semver@7: ^7.8.6
+  parse5@7: ^8.1.1
