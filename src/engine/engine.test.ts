@@ -589,6 +589,42 @@ test('a late startRadio reply from the previous account does not overwrite the n
   expect(engine.played()).toEqual([]);
 });
 
+test('Review 3 #6: restoring a saved song loads async lyrics instead of staying on loading', async () => {
+  const saved = new Map<string, { value: unknown; at: number }>();
+  const store = {
+    read: <T>(key: string) =>
+      (saved.get(key) as { value: T; at: number } | undefined) ?? null,
+    write: (key: string, value: unknown) =>
+      void saved.set(key, { value, at: Date.now() }),
+    clear: () => saved.clear(),
+  };
+  store.write('playing', {
+    position: 20,
+    queue: {
+      entries: [{ uid: 1, song: song('s1') }],
+      index: 0,
+      unshuffled: null,
+      repeat: 'off',
+      source: null,
+      nextUid: 2,
+    },
+  });
+
+  const { engine } = setUp({
+    store,
+    timedLyrics: {
+      find: async () => ({
+        lines: [{ time: 1, text: 'Restored line' }],
+        synced: true,
+        source: 'test',
+      }),
+    },
+  });
+  await settle();
+  expect(engine.snapshot().lyrics?.status).toBe('synced');
+  expect(engine.snapshot().lyrics?.lines[0]?.text).toBe('Restored line');
+});
+
 // Lyrics
 
 /** Timed lyrics of one line. */

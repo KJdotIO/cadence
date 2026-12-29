@@ -153,9 +153,9 @@ export class Engine {
         position: place?.uid === entry.uid ? place.position : saved.position,
         duration: entry.song.duration,
       };
-      void this.loadLyrics(entry.song);
     }
     this.openAccount();
+    if (saved && entry) void this.loadLyrics(entry.song);
     // It may have got its heart somewhere else since.
     if (entry && !entry.song.liked && this.pages.withHeart(entry.song).liked) {
       this.markLiked(entry.song.id, true);
