@@ -216,7 +216,7 @@ export const openStore = (file: string, most = MOST_BYTES): RootStore => {
         if (hasEvidence) {
           const prefix = `acct:${accountId}:`;
           db.prepare(
-            `INSERT OR IGNORE INTO account_saved (key, value, at)
+            `INSERT OR REPLACE INTO account_saved (key, value, at)
              SELECT ? || key, value, at FROM saved ${where}`,
           ).run(prefix, ...sharedKeys);
         }

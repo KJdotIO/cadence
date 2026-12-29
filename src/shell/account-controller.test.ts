@@ -772,3 +772,101 @@ test('Review 3 #7: an added account saves its hash in its scoped store so removi
   harness.controller.close();
   harness.rootStore.close();
 });
+
+const gated = (rootStore: ReturnType<typeof openStore>) => {
+  const gate = createGate();
+  const sessions: string[] = [];
+  const notices: string[] = [];
+  const log: string[] = [];
+  const controller = createAccountController({
+    rootStore,
+    retryDelayMs: 2,
+    engine: () => ({
+      pause: () => undefined,
+      remember: () => undefined,
+      setSession: (session) => void sessions.push(session),
+      switchStore: () => undefined,
+    }),
+    youtube: () => ({
+      open: () => {
+        gate.close();
+        queueMicrotask(() => void controller.onSignedIn(null));
+      },
+      stop: () => gate.drop(),
+      drop: () => gate.drop(),
+      ready: () => gate.open(),
+      closeSignIn: () => void log.push('closeSignIn'),
+      switchPartition: () => gate.drop(),
+      clearPartition: async () => undefined,
+      signIn: () => undefined,
+      signInNew: () => void log.push('signInNew'),
+    }),
+    onSwitched: () => undefined,
+    onAccounts: () => undefined,
+    onNotice: (text) => void notices.push(text),
+  });
+  return { controller, gate, sessions, notices, log };
+};
+
+const oneAccount: AccountsState = {
+  active: DEFAULT_ACCOUNT,
+  list: [{ id: DEFAULT_ACCOUNT, name: 'Account A', hash: 'hash-a' }],
+};
+
+test('an unverified sign-in after an account expired does not open that account', async () => {
+  const rootStore = openStore(file);
+  rootStore.writeAccount('accounts', oneAccount);
+  const { controller, gate, sessions, notices } = gated(rootStore);
+
+  await controller.onSignedOut();
+  await controller.onSignedIn(null);
+  await expect.poll(() => notices.length).toBe(1);
+
+  expect(gate.isOpen()).toBe(false);
+  expect(sessions.at(-1)).toBe('signed-out');
+  expect(sessions).not.toContain('ready');
+  controller.close();
+  rootStore.close();
+});
+
+test('a database locked past the first retries stays shut, then imports everything', async () => {
+  const seed = openStore(file);
+  seed.write('account', 'hash-legacy');
+  seed.write('heard', ['legacy-song']);
+  seed.close();
+
+  const rootStore = openStore(file);
+  const blocker = new DatabaseSync(file);
+  blocker.exec('BEGIN EXCLUSIVE');
+  const { controller, gate, notices } = gated(rootStore);
+
+  await controller.onSignedIn('hash-legacy');
+  await expect.poll(() => notices.length, { timeout: 5000 }).toBe(1);
+  expect(gate.isOpen()).toBe(false);
+
+  blocker.exec('ROLLBACK');
+  blocker.close();
+  // Anything written for this account before the import must not beat it.
+  rootStore.writeAccount(`${accountPrefix(DEFAULT_ACCOUNT)}heard`, []);
+
+  await expect.poll(() => gate.isOpen(), { timeout: 5000 }).toBe(true);
+  expect(scopeStore(rootStore, DEFAULT_ACCOUNT).read('heard')?.value).toEqual([
+    'legacy-song',
+  ]);
+  expect(notices).toHaveLength(1);
+  controller.close();
+  rootStore.close();
+});
+
+test('adding an account again closes the first sign-in window', () => {
+  const rootStore = openStore(file);
+  rootStore.writeAccount('accounts', oneAccount);
+  const { controller, log } = gated(rootStore);
+
+  controller.addAccount();
+  controller.addAccount();
+
+  expect(log).toEqual(['closeSignIn', 'signInNew', 'closeSignIn', 'signInNew']);
+  controller.close();
+  rootStore.close();
+});

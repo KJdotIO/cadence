@@ -232,6 +232,8 @@ export const createAccountController = (ports: Ports) => {
       const id = newAccountId(accounts.list);
       const partition = partitionFor(id);
       const token = ++signInToken;
+      // A window left open would take the focus and report to nobody.
+      ports.youtube().closeSignIn?.();
       ports.youtube().signInNew(
         partition,
         () => {
@@ -311,22 +313,20 @@ export const createAccountController = (ports: Ports) => {
           return;
         }
         clearRetry();
+        // Nothing may play or be saved until the old data has been imported,
+        // so keep trying: quickly at first, then slowly.
         if (!ensureUpgraded()) {
-          if (upgradeRetries < MAX_IDENTITY_RETRIES) {
-            upgradeRetries++;
-            const delay = ports.retryDelayMs ?? 1500;
-            retryTimer = setTimeout(
-              () => void controller.onSignedIn(hash, fromPartition),
-              delay,
+          upgradeRetries++;
+          if (upgradeRetries === MAX_IDENTITY_RETRIES + 1) {
+            ports.onNotice(
+              'Couldn’t read your saved data. Try restarting Cadence.',
             );
-            return;
           }
-          upgradeRetries = 0;
-          ports.onNotice(
-            'Couldn’t read your saved data. Try restarting Cadence.',
+          const delay = ports.retryDelayMs ?? 1500;
+          retryTimer = setTimeout(
+            () => void controller.onSignedIn(hash, fromPartition),
+            upgradeRetries > MAX_IDENTITY_RETRIES ? delay * 5 : delay,
           );
-          ports.youtube().ready?.();
-          ports.engine().setSession('ready');
           return;
         }
         upgradeRetries = 0;
@@ -414,9 +414,18 @@ export const createAccountController = (ports: Ports) => {
             retryTimer = setTimeout(() => ports.youtube().open(), delay);
             return;
           }
-          // Retries exhausted: carry on without erasing local data so the app
-          // never hangs with a closed gate.
           identityRetries = 0;
+          // After a sign-out this could be anybody, so their session must not
+          // be joined to this account's data.
+          if (expired.has(accounts.active)) {
+            ports.youtube().drop();
+            ports.engine().setSession('signed-out');
+            ports.onNotice(
+              'Couldn’t check which account this is. Try signing in again.',
+            );
+            return;
+          }
+          // Otherwise this is the session already in use: carry on.
           ports.youtube().ready?.();
           ports.engine().setSession('ready');
           return;
