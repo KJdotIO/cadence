@@ -68,7 +68,7 @@ header { align-items: center; }
   text-wrap: balance;
 }
 
-.actions, nav, footer, .download, .guide {
+.actions, nav, footer, .download, .guide, .source {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -82,7 +82,7 @@ header { align-items: center; }
   letter-spacing: -.015em;
 }
 
-.download, .guide, nav a {
+.download, .guide, .source, nav a {
   min-height: 44px;
   text-decoration: none;
 }
@@ -96,7 +96,7 @@ header { align-items: center; }
   border-radius: 99rem;
 }
 
-.guide { gap: .35rem; }
+.guide, .source { gap: .35rem; }
 .requirements, figcaption, .privacy, footer {
   color: var(--muted);
   font-size: .9375rem;
@@ -204,7 +204,7 @@ nav a { display: grid; align-items: center; }
 
 @media (max-width: 540px) {
   .actions { gap: .25rem 1rem; font-size: .9375rem; margin-block: 1.5rem 1rem; }
-  .download { padding-inline: 1rem; }
+  .download { width: 100%; justify-content: center; }
   figure { margin-top: .5rem; }
   figcaption { text-align: left; text-wrap: pretty; }
 }
