@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import {
   test,
 } from '@playwright/test';
 
+import { accountPrefix, DEFAULT_ACCOUNT, partitionFor } from '@/shell/accounts';
 import { openStore } from '@/shell/store';
 
 /**
@@ -213,4 +215,238 @@ test('the zoom is still there in the next window', async () => {
   await expect.poll(ratio).toBeCloseTo(before * 1.25);
   await choose('Actual Size');
   await expect.poll(ratio).toBeCloseTo(before);
+});
+
+const signedInPage = (datasyncId: string, name: string) => `<!doctype html>
+<ytmusic-app></ytmusic-app><div id="movie_player"></div><div id="queue"></div>
+<script>
+  window.ytcfg = {
+    get: (key) => (key === 'LOGGED_IN' ? true : key === 'DATASYNC_ID' ? ${JSON.stringify(datasyncId)} : ''),
+  };
+  const find = (selector) => document.querySelector(selector);
+  find('ytmusic-app').networkManager = {
+    fetch: async (path) => {
+      if (path === '/account/account_menu') {
+        return {
+          actions: [{
+            openPopupAction: {
+              popup: {
+                multiPageMenuRenderer: {
+                  header: {
+                    activeAccountHeaderRenderer: {
+                      accountName: { runs: [{ text: ${JSON.stringify(name)} }] },
+                    },
+                  },
+                },
+              },
+            },
+          }],
+        };
+      }
+      return {};
+    },
+  };
+  find('#movie_player').loadVideoById = () => {};
+  find('#movie_player').setVolume = () => {};
+  find('#movie_player').pauseVideo = () => {};
+  find('#queue').dispatch = () => {};
+</script>`;
+
+test('existing single-account data stays signed in with queue and history intact after upgrade', async () => {
+  const datasyncId = 'user-one-datasync';
+  const hash = createHash('sha256').update(datasyncId).digest('hex');
+  const store = openStore(path.join(profile, 'cadence.db'));
+  store.write('account', hash);
+  store.write('settings', { look: 'dark', freshShuffle: false });
+  store.write('playing', {
+    position: 45,
+    queue: {
+      entries: [
+        {
+          uid: 1,
+          song: {
+            id: 's1',
+            title: 'Paper Lanterns',
+            artists: ['Oda Finch'],
+            duration: 187,
+          },
+        },
+      ],
+      index: 0,
+      unshuffled: null,
+      repeat: 'off',
+      source: null,
+      nextUid: 2,
+    },
+  });
+  store.write('place-in-song', { uid: 1, position: 74 });
+  store.write('heard', ['s1']);
+  store.write('library:playlists', [
+    { kind: 'playlist', id: 'p1', title: 'Evening, windows open', own: true },
+  ]);
+  store.close();
+
+  app = await electron.launch({
+    args: [
+      '-r',
+      path.join(import.meta.dirname, 'quiet.cjs'),
+      path.resolve(import.meta.dirname, '..'),
+      `--user-data-dir=${profile}`,
+      '--rehearse',
+      '--host-resolver-rules=MAP * ~NOTFOUND',
+    ],
+  });
+  await app.evaluate(
+    ({ session }, page) => {
+      session
+        .fromPartition('persist:youtube')
+        .protocol.handle(
+          'https',
+          () =>
+            new Response(page, { headers: { 'content-type': 'text/html' } }),
+        );
+    },
+    signedInPage(datasyncId, 'Maren Vale'),
+  );
+
+  const window = await opened();
+  await expect(window.locator('.bar')).toContainText('Paper Lanterns', {
+    timeout: 15_000,
+  });
+  await expect(window.locator('.bar')).toContainText('1:14');
+  await expect(
+    window.locator('.sidebar .place', { hasText: 'Evening, windows open' }),
+  ).toBeVisible();
+  await expect(
+    window.getByRole('button', { name: 'Account: Maren Vale' }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    window.getByRole('button', { name: 'Sign in again' }),
+  ).toHaveCount(0);
+});
+
+test('switches between two accounts with only one hidden page running at a time', async () => {
+  const hash1 = createHash('sha256').update('acct-1').digest('hex');
+  const hash2 = createHash('sha256').update('acct-2').digest('hex');
+  const store = openStore(path.join(profile, 'cadence.db'));
+  store.write('accounts', {
+    active: DEFAULT_ACCOUNT,
+    list: [
+      { id: DEFAULT_ACCOUNT, name: 'Maren Vale', hash: hash1 },
+      { id: 'second', name: 'Oda Finch', hash: hash2 },
+    ],
+  });
+  store.write(`${accountPrefix(DEFAULT_ACCOUNT)}account`, hash1);
+  store.write(`${accountPrefix(DEFAULT_ACCOUNT)}playing`, {
+    position: 30,
+    queue: {
+      entries: [
+        {
+          uid: 1,
+          song: {
+            id: 'a1',
+            title: 'Slow Tide',
+            artists: ['Maren'],
+            duration: 200,
+          },
+        },
+      ],
+      index: 0,
+      unshuffled: null,
+      repeat: 'off',
+      source: null,
+      nextUid: 2,
+    },
+  });
+  store.write(`${accountPrefix('second')}account`, hash2);
+  store.write(`${accountPrefix('second')}playing`, {
+    position: 95,
+    queue: {
+      entries: [
+        {
+          uid: 1,
+          song: {
+            id: 'b1',
+            title: 'Glasshouse',
+            artists: ['Oda'],
+            duration: 240,
+          },
+        },
+      ],
+      index: 0,
+      unshuffled: null,
+      repeat: 'off',
+      source: null,
+      nextUid: 2,
+    },
+  });
+  store.close();
+
+  app = await electron.launch({
+    args: [
+      '-r',
+      path.join(import.meta.dirname, 'quiet.cjs'),
+      path.resolve(import.meta.dirname, '..'),
+      `--user-data-dir=${profile}`,
+      '--rehearse',
+      '--host-resolver-rules=MAP * ~NOTFOUND',
+    ],
+  });
+  await app.evaluate(
+    ({ session }, pages) => {
+      for (const [part, html] of pages) {
+        session
+          .fromPartition(part)
+          .protocol.handle(
+            'https',
+            () =>
+              new Response(html, { headers: { 'content-type': 'text/html' } }),
+          );
+      }
+    },
+    [
+      [partitionFor(DEFAULT_ACCOUNT), signedInPage('acct-1', 'Maren Vale')],
+      [partitionFor('second'), signedInPage('acct-2', 'Oda Finch')],
+    ] as const,
+  );
+
+  const window = await opened();
+  await expect(window.locator('.bar')).toContainText('Slow Tide', {
+    timeout: 15_000,
+  });
+
+  const hiddenCount = () =>
+    app.evaluate(
+      ({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().filter(
+          (w) => !w.webContents.getURL().includes('view=main'),
+        ).length,
+    );
+  expect(await hiddenCount()).toBe(1);
+
+  // Switch to Oda Finch from the sidebar.
+  await window.getByRole('button', { name: 'Account: Maren Vale' }).click();
+  await window
+    .getByRole('menu')
+    .getByRole('menuitemradio', { name: /Oda Finch/ })
+    .click();
+
+  await expect(window.locator('.bar')).toContainText('Glasshouse', {
+    timeout: 15_000,
+  });
+  await expect(window.locator('.bar')).toContainText('1:35');
+  expect(await hiddenCount()).toBe(1);
+
+  // Remove Oda Finch in Settings and verify it deletes her data and switches back.
+  await window.getByRole('button', { name: 'Settings' }).click();
+  await window.getByRole('button', { name: 'Remove Oda Finch' }).click();
+  await window
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Remove' })
+    .click();
+
+  await expect(window.locator('.bar')).toContainText('Slow Tide', {
+    timeout: 15_000,
+  });
+  expect(await hiddenCount()).toBe(1);
 });

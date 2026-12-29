@@ -848,3 +848,99 @@ test('shows a dismissible update notice and lists the release in Settings', asyn
   await expect(toggle).not.toBeChecked();
   await expect(page.getByText('Cadence 1.3.0 is available')).toHaveCount(0);
 });
+
+test('switches accounts from the sidebar and keeps each account’s queue and playlists', async ({
+  page,
+}) => {
+  await play(page);
+  await expect(page.locator('.bar')).toContainText('Slow Tide');
+
+  // Switch from Maren Vale to Oda Finch using the sidebar menu.
+  await page.getByRole('button', { name: 'Account: Maren Vale' }).click();
+  await expect(menu(page)).toContainText('Maren Vale');
+  await expect(menu(page)).toContainText('Oda Finch');
+  await menu(page)
+    .getByRole('menuitemradio', { name: /Oda Finch/ })
+    .click();
+
+  await expect(
+    page.getByRole('button', { name: 'Account: Oda Finch' }),
+  ).toBeVisible();
+  await expect(
+    page.locator('.sidebar .place', { hasText: 'Morning coffee' }),
+  ).toBeVisible();
+  await expect(
+    page.locator('.sidebar .place', { hasText: 'Evening, windows open' }),
+  ).toHaveCount(0);
+  await expect(page.locator('.bar')).not.toContainText('Slow Tide');
+
+  // Switch back to Maren Vale: her song returns paused in the bar.
+  await page.getByRole('button', { name: 'Account: Oda Finch' }).click();
+  await menu(page)
+    .getByRole('menuitemradio', { name: /Maren Vale/ })
+    .click();
+  await expect(page.locator('.bar')).toContainText('Slow Tide');
+  await expect(page.getByLabel('Play', { exact: true }).first()).toBeVisible();
+  await expect(
+    page.locator('.sidebar .place', { hasText: 'Evening, windows open' }),
+  ).toBeVisible();
+});
+
+test('manages, adds and removes accounts in Settings with confirmation while sharing settings', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const group = page.getByRole('region', { name: 'Accounts' });
+  await expect(group).toContainText('Maren Vale');
+  await expect(group).toContainText('Oda Finch');
+
+  // Change a shared setting before switching.
+  const shuffle = page.getByRole('switch', {
+    name: /Avoid recent songs when shuffling/,
+  });
+  const before = await shuffle.isChecked();
+  await shuffle.click();
+  await expect(shuffle).toBeChecked({ checked: !before });
+
+  // Switch to Oda Finch from Settings.
+  await group.getByRole('button', { name: 'Switch to Oda Finch' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Account: Oda Finch' }),
+  ).toBeVisible();
+  await expect(shuffle).toBeChecked({ checked: !before });
+
+  // Add a third account.
+  await group.getByRole('button', { name: 'Add account' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Account: Ines Okoro' }),
+  ).toBeVisible();
+  await expect(group).toContainText('Ines Okoro');
+
+  // Removing asks for confirmation with Cancel focused first.
+  await group.getByRole('button', { name: 'Remove Ines Okoro' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('Remove “Ines Okoro”?');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(group).toContainText('Ines Okoro');
+
+  // Confirm removal.
+  await group.getByRole('button', { name: 'Remove Ines Okoro' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(group).not.toContainText('Ines Okoro');
+  await expect(
+    page.getByRole('button', { name: 'Account: Maren Vale' }),
+  ).toBeVisible();
+
+  // Removing the remaining accounts returns to the welcome screen.
+  await group.getByRole('button', { name: 'Remove Oda Finch' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(group).not.toContainText('Oda Finch');
+
+  await group.getByRole('button', { name: 'Remove Maren Vale' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Sign in to YouTube Music' }),
+  ).toBeVisible();
+});
