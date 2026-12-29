@@ -209,3 +209,29 @@ test('remembers dismissed versions, opens the release URL, and stops when turned
 
   updater.close();
 });
+
+const release = (tag: string, extra: Record<string, unknown> = {}) => ({
+  tag_name: tag,
+  html_url: `https://github.com/KJdotIO/cadence/releases/tag/${tag}`,
+  ...extra,
+});
+
+test('a beta is offered the highest newer beta and nothing else', async () => {
+  let asked = '';
+  const found = await checkRelease('1.1.0-beta.1', async (input) => {
+    asked = input;
+    return {
+      ok: true,
+      json: async () => [
+        release('v1.2.0'),
+        release('v1.3.0-beta.1', { prerelease: true, draft: true }),
+        release('v1.1.0-beta.3', { prerelease: true }),
+        release('v1.1.0-beta.2', { prerelease: true }),
+      ],
+    };
+  });
+  expect(found?.version).toBe('1.1.0-beta.3');
+  expect(asked).toBe(
+    'https://api.github.com/repos/KJdotIO/cadence/releases?per_page=20',
+  );
+});

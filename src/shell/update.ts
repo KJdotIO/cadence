@@ -1,7 +1,10 @@
 import type { Store, Update } from '@/engine/types';
 
-const RELEASES_URL =
-  'https://api.github.com/repos/KJdotIO/cadence/releases/latest';
+const RELEASES_URL = 'https://api.github.com/repos/KJdotIO/cadence/releases';
+/** GitHub's newest full release. It never names a beta. */
+const LATEST_URL = `${RELEASES_URL}/latest`;
+/** The newest releases of every kind. */
+const RECENT_URL = `${RELEASES_URL}?per_page=20`;
 /** Wait a short while after launch so startup stays fast. */
 const FIRST_CHECK = 10_000;
 const CHECK_EVERY = 24 * 60 * 60 * 1000;
@@ -67,6 +70,9 @@ const comparePre = (a: string[], b: string[]): number => {
   return 0;
 };
 
+const isBeta = (version: string): boolean =>
+  (parseVersion(version)?.pre.length ?? 0) > 0;
+
 /** True only when `latest` is a valid version strictly higher than `current`. */
 export const isNewerVersion = (latest: string, current: string): boolean => {
   const next = parseVersion(latest);
@@ -109,10 +115,23 @@ export const parseRelease = (
     draft?: unknown;
     prerelease?: unknown;
   };
-  if (draft === true || prerelease === true) return null;
+  // Cadence takes full releases, and Cadence Beta takes betas.
+  if (draft === true || (prerelease === true) !== isBeta(current)) return null;
   if (typeof tag_name !== 'string' || !isReleaseUrl(html_url)) return null;
   if (!isNewerVersion(tag_name, current)) return null;
   return { version: tag_name.trim().replace(/^v/i, ''), url: html_url };
+};
+
+/** The highest newer beta in a list of releases. */
+const highest = (body: unknown, current: string): Release | null => {
+  if (!Array.isArray(body)) return null;
+  let best: Release | null = null;
+  for (const item of body) {
+    const since: string = best ? best.version : current;
+    const newer: Release | null = parseRelease(item, since);
+    if (newer) best = newer;
+  }
+  return best;
 };
 
 /** Asks GitHub for the latest release. Every error is silent. */
@@ -123,8 +142,9 @@ export const checkRelease = async (
 ): Promise<Release | null> => {
   const timeout = AbortSignal.timeout(TIMEOUT);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const beta = isBeta(current);
   try {
-    const reply = await fetch(RELEASES_URL, {
+    const reply = await fetch(beta ? RECENT_URL : LATEST_URL, {
       signal: combined,
       headers: {
         'user-agent': 'Cadence',
@@ -134,7 +154,7 @@ export const checkRelease = async (
     });
     if (!reply.ok) return null;
     const body: unknown = await reply.json();
-    return parseRelease(body, current);
+    return beta ? highest(body, current) : parseRelease(body, current);
   } catch {
     return null;
   }
@@ -199,8 +219,9 @@ export const createUpdater = ({
     const controller = new AbortController();
     active = controller;
     const release = await checkRelease(current, fetch, controller.signal);
-    if (active === controller) active = null;
-    if (!enabled || closed) return;
+    // A check that was stopped must not set the time of the next one.
+    if (controller.signal.aborted) return;
+    active = null;
     if (release) {
       const dismissed =
         store.read<string>(DISMISSED_KEY)?.value === release.version;

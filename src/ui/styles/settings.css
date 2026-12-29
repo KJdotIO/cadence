@@ -278,6 +278,12 @@ label.look {
   width: 73%;
 }
 
+/* The picture has a margin around its tile, as a Dock icon does. */
+.app-icon img {
+  width: 124%;
+  max-width: none;
+}
+
 .app-icon:has(:checked) > span {
   outline-color: var(--accent);
 }

@@ -10,6 +10,16 @@ Change the version only when the user asks for a build or a release.
 
 Make a beta unless the user asks for a full release. A full release reaches every user.
 
+A change goes out in three stages. The user decides when it moves to the next one:
+
+1. Run the app on the user's Mac. Release nothing.
+2. Publish a beta when the change works for the user and they want others to try it.
+3. Publish a full release when the user has used the beta for a few days without faults.
+
+A beta is public. GitHub marks it as a pre-release. It builds **Cadence Beta**, a second app with its own data. Only Cadence Beta is told about newer betas.
+
+Every build comes from `main`, so a release includes all merged changes. Do not merge unfinished work.
+
 Choose the number from the changes since the last full release:
 
 | Changes | From `1.0.0` |
