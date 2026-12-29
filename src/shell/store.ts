@@ -40,17 +40,29 @@ const prepare = (file: string, most: number): DatabaseSync => {
     ) STRICT;
   `);
   // What YouTube can send again makes room, the oldest first. Your settings,
-  // account, library and queue stay.
+  // accounts, library and queue stay.
   db.exec(`
     DELETE FROM saved WHERE key IN (
       SELECT key FROM (
         SELECT key, sum(octet_length(value)) OVER (ORDER BY at DESC) AS size
         FROM saved
         WHERE key GLOB 'playlist:*' OR key GLOB 'detail:*' OR key GLOB 'lyrics*:*'
+          OR key GLOB 'acct:*:playlist:*' OR key GLOB 'acct:*:detail:*' OR key GLOB 'acct:*:lyrics*:*'
       ) WHERE size > ${most}
     )
   `);
   return db;
+};
+
+export type RootStore = Store & {
+  remove: (key: string) => void;
+  removePrefix: (prefix: string) => void;
+  keys: () => string[];
+  migrateToAccount: (
+    accountId: string,
+    sharedKeys: readonly string[],
+  ) => number;
+  close: () => void;
 };
 
 /**
@@ -58,10 +70,7 @@ const prepare = (file: string, most: number): DatabaseSync => {
  * more than saving, so a value that cannot be read is missing, and one that
  * cannot be written is lost.
  */
-export const openStore = (
-  file: string,
-  most = MOST_BYTES,
-): Store & { close: () => void } => {
+export const openStore = (file: string, most = MOST_BYTES): RootStore => {
   const db = openFile(file, most);
   const attempt = <T>(work: () => T): T | null => {
     try {
@@ -75,6 +84,9 @@ export const openStore = (
   const upsert = db.prepare(
     'INSERT INTO saved (key, value, at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, at = excluded.at',
   );
+  const del = db.prepare('DELETE FROM saved WHERE key = ?');
+  const delPrefix = db.prepare('DELETE FROM saved WHERE key GLOB ?');
+  const allKeys = db.prepare('SELECT key FROM saved');
   return {
     read: <T>(key: string) =>
       attempt(() => {
@@ -91,6 +103,36 @@ export const openStore = (
     clear: () => {
       attempt(() => db.exec('DELETE FROM saved'));
     },
+    remove: (key) => {
+      attempt(() => del.run(key));
+    },
+    removePrefix: (prefix) => {
+      // Escape GLOB special characters in the prefix.
+      const escaped = prefix.replace(/[?*[\]]/g, '[$&]');
+      attempt(() => delPrefix.run(`${escaped}*`));
+    },
+    keys: () =>
+      attempt(() =>
+        (allKeys.all() as { key: string }[]).map((row) => row.key),
+      ) ?? [],
+    migrateToAccount: (accountId, sharedKeys) =>
+      attempt(() => {
+        const placeholders = sharedKeys.map(() => '?').join(', ');
+        const prefix = `acct:${accountId}:`;
+        const sql =
+          sharedKeys.length > 0
+            ? `UPDATE OR IGNORE saved SET key = ? || key WHERE key NOT GLOB 'acct:*' AND key NOT IN (${placeholders})`
+            : `UPDATE OR IGNORE saved SET key = ? || key WHERE key NOT GLOB 'acct:*'`;
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          const result = db.prepare(sql).run(prefix, ...sharedKeys);
+          db.exec('COMMIT');
+          return Number(result.changes);
+        } catch (error) {
+          db.exec('ROLLBACK');
+          throw error;
+        }
+      }) ?? 0,
     close: () => db.close(),
   };
 };
