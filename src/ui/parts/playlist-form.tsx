@@ -161,11 +161,10 @@ export function PlaylistForm(): JSX.Element {
   const [where, setWhere] = createSignal<'youtube' | 'mac'>('youtube');
   /** The songs of the queue that YouTube Music can hold: not files. */
   const theirs = () => (mac()?.songs ?? []).filter((one) => !isLocal(one.id));
-  const canChoose = () =>
-    Boolean(mac()?.queue) &&
-    session() === 'ready' &&
-    !offline() &&
-    theirs().length > 0;
+  const reachable = () => session() === 'ready' && !offline();
+  /** Decided as the form opens. A lost connection must not move a choice to
+   *  this Mac, where every account can see it. */
+  const [canChoose, setCanChoose] = createSignal(false);
   const onMac = () =>
     mac() !== undefined && !(canChoose() && where() === 'youtube');
   const left = () => (mac()?.songs?.length ?? 0) - theirs().length;
@@ -184,6 +183,11 @@ export function PlaylistForm(): JSX.Element {
       setDescription('');
       setVisibility('private');
       setWhere('youtube');
+      setCanChoose(
+        Boolean(now.mac?.queue) &&
+          reachable() &&
+          Boolean(now.mac?.songs?.some((one) => !isLocal(one.id))),
+      );
       // An empty playlist has nothing to make a cover from.
       setCover(
         now.id || now.song || now.mac ? null : coverFor(String(Date.now())),
@@ -221,6 +225,12 @@ export function PlaylistForm(): JSX.Element {
     event.preventDefault();
     const now = forming();
     if (!now || !clean(title()) || busy() || !filled()) return;
+    // Read before anything is waited for.
+    const toMac = onMac();
+    if (now.mac && !toMac && !reachable()) {
+      setWrong('You’re offline. Try again, or choose This Mac.');
+      return;
+    }
     setBusy(true);
     setWrong('');
     const words: PlaylistWords = {
@@ -232,7 +242,7 @@ export function PlaylistForm(): JSX.Element {
     const picture = chosen
       ? (await painted(chosen)).slice(JPEG.length)
       : chosen;
-    if (now.mac && onMac()) {
+    if (now.mac && toMac) {
       const made = now.mac.list
         ? await send(
             'editMacPlaylist',
@@ -452,28 +462,30 @@ export function PlaylistForm(): JSX.Element {
                   )}
                 </For>
               </div>
-              <Show when={canChoose()}>
-                <div
-                  aria-label="Where to save it"
-                  class="segments"
-                  role="radiogroup"
-                  style={{ '--at': where() === 'youtube' ? 0 : 1, '--of': 2 }}
-                >
-                  <For each={['youtube', 'mac'] as const}>
-                    {(one) => (
-                      <label>
-                        <input
-                          checked={where() === one}
-                          class="unseen"
-                          name="where"
-                          onChange={() => setWhere(one)}
-                          type="radio"
-                        />
-                        {one === 'youtube' ? 'YouTube Music' : 'This Mac'}
-                      </label>
-                    )}
-                  </For>
-                </div>
+              <Show when={mac()?.queue}>
+                <Show when={canChoose()}>
+                  <div
+                    aria-label="Where to save it"
+                    class="segments"
+                    role="radiogroup"
+                    style={{ '--at': where() === 'youtube' ? 0 : 1, '--of': 2 }}
+                  >
+                    <For each={['youtube', 'mac'] as const}>
+                      {(one) => (
+                        <label>
+                          <input
+                            checked={where() === one}
+                            class="unseen"
+                            name="where"
+                            onChange={() => setWhere(one)}
+                            type="radio"
+                          />
+                          {one === 'youtube' ? 'YouTube Music' : 'This Mac'}
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                </Show>
                 <p class="form-note">
                   {onMac()
                     ? 'Every account on this Mac can see it.'
