@@ -53,7 +53,12 @@ export const createDownloads = (ports: {
   fetch: (
     id: string,
     into: string,
-    options: { signal: AbortSignal; progress: (percent: number) => void },
+    options: {
+      signal: AbortSignal;
+      progress: (percent: number) => void;
+      /** What `add` was told about the song. */
+      owner: string;
+    },
   ) => Promise<string>;
   /** The cover as a JPEG in base64, or `null`. */
   cover: (song: Song) => Promise<string | null>;
@@ -70,6 +75,8 @@ export const createDownloads = (ports: {
     ),
   );
   let waiting: Song[] = [];
+  /** Which account asked for each song that waits. */
+  const owners = new Map<string, string>();
   let now: { song: Song; progress: number; stop: AbortController } | null =
     null;
   let running = false;
@@ -113,6 +120,7 @@ export const createDownloads = (ports: {
     try {
       const file = await ports.fetch(song.id, into, {
         signal,
+        owner: owners.get(song.id) ?? '',
         progress: (percent) => {
           if (!now || now.progress === Math.floor(percent)) return;
           now.progress = Math.floor(percent);
@@ -178,12 +186,13 @@ export const createDownloads = (ports: {
   return {
     view,
     /** Leaves out what is here or on its way. */
-    add: (songs: Song[]): Promise<void> => {
+    add: (songs: Song[], owner: string): Promise<void> => {
       const here = view();
       const listed = new Set(here.pending.map((one) => one.id));
       for (const song of songs) {
         if (here.saved[song.id] || listed.has(song.id)) continue;
         listed.add(song.id);
+        owners.set(song.id, owner);
         waiting.push(song);
       }
       ports.changed();

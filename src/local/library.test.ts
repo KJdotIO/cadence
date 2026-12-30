@@ -227,5 +227,8 @@ test('changes a front cover and keeps the other pictures', () => {
   expect(kinds()).toEqual([PictureType.FrontCover, PictureType.BackCover]);
   writeDetails(file, details, '');
   expect(kinds()).toEqual([PictureType.BackCover]);
+  // A back cover alone is not taken for the front one.
+  writeDetails(file, details, Buffer.from([255, 216, 255]).toString('base64'));
+  expect(kinds()).toEqual([PictureType.FrontCover, PictureType.BackCover]);
   expect(fs.readdirSync(folder)).toEqual(['two.wav']);
 });

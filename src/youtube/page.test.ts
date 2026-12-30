@@ -59,6 +59,7 @@ test('silences an ad and runs it to its end, with ad blocking on', () => {
     const player = {
       isConnected: true,
       classList: { contains: () => true },
+      querySelector: () => video,
       getVideoData: () => ({ video_id: 'a' }),
       getPlayerState: () => 1,
       getCurrentTime: () => 1,
@@ -73,8 +74,7 @@ test('silences an ad and runs it to its end, with ad blocking on', () => {
       },
       document: {
         querySelector: (what: string) => {
-          if (what === '#movie_player') return player;
-          return what === 'video' ? video : null;
+          return what === '#movie_player' ? player : null;
         },
       },
       navigator: { mediaSession: { setActionHandler: () => undefined } },

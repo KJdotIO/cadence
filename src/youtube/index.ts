@@ -600,6 +600,12 @@ export const createYouTube = (events: Events, options: Options) => {
     }),
     open,
     stop,
+    /** A new window for the same partition: what it is told at its start has
+     *  changed. */
+    remake: () => {
+      mount(currentPartition);
+      open();
+    },
     switchPartition: (partition: string) => {
       mount(partition);
       open();

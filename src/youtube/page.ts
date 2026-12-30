@@ -24,7 +24,7 @@ export type PageApi = {
   upload: (jpeg: string) => Promise<string>;
   load: (id: string, at: number) => void;
   skip: () => void;
-  read: () => Reading & { refused: boolean };
+  read: () => Reading & { refused: boolean; ad: boolean };
   prepare: (id: string | null) => Promise<void>;
   resume: () => void;
   pause: () => void;
@@ -90,22 +90,27 @@ export function install(): void {
     };
   };
 
-  /** Whether the ad that is playing was silenced here. */
-  let silenced = false;
+  /** The player's own element that was silenced here, to be undone. */
+  let silenced: any = null;
+  const adShowing = (): boolean =>
+    player()?.classList?.contains('ad-showing') === true;
   /** An ad that got through is silenced and run to its end. Only with ad
    *  blocking on. Says whether one is playing. */
   const passAd = (): boolean => {
     if (!page.cadenceBlockAds) return false;
-    const video = find('video');
-    const ad = player()?.classList?.contains('ad-showing') === true;
-    if (ad && video) {
-      if (!video.muted) silenced = true;
-      video.muted = true;
+    const ad = adShowing();
+    // The element that the player plays through, and no other on the page.
+    const video = ad ? player()?.querySelector?.('video') : null;
+    if (video) {
+      if (!video.muted) {
+        video.muted = true;
+        silenced = video;
+      }
       if (Number.isFinite(video.duration)) video.currentTime = video.duration;
       find('.ytp-ad-skip-button, .ytp-skip-ad-button')?.click();
-    } else if (silenced && video) {
-      video.muted = false;
-      silenced = false;
+    } else if (!ad && silenced) {
+      silenced.muted = false;
+      silenced = null;
     }
     return ad;
   };
@@ -263,7 +268,11 @@ export function install(): void {
     },
     read: () => {
       const status = player()?.getPlayerResponse?.()?.playabilityStatus?.status;
-      return { ...read(), refused: Boolean(status) && status !== 'OK' };
+      return {
+        ...read(),
+        refused: Boolean(status) && status !== 'OK',
+        ad: adShowing(),
+      };
     },
     prepare: async (id) => {
       const mine = ++lining;

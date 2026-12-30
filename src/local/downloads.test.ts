@@ -88,10 +88,10 @@ const queue = (broken: string[] = []) => {
 test('keeps a song as a tagged file, once', async () => {
   test.skip(process.platform !== 'darwin', 'uses a macOS tool');
   const { downloads, out } = queue();
-  await downloads.add([song('aaaaaaaaaaa'), song('aaaaaaaaaaa')]);
-  await downloads.add([song('aaaaaaaaaaa')]);
+  await downloads.add([song('aaaaaaaaaaa'), song('aaaaaaaaaaa')], 'mine');
+  await downloads.add([song('aaaaaaaaaaa')], 'mine');
   // Another song of the same name does not take its place.
-  await downloads.add([song('bbbbbbbbbbb')]);
+  await downloads.add([song('bbbbbbbbbbb')], 'mine');
 
   const first = path.join(out, 'Maren Vale - Slow Tide.m4a');
   expect(fs.readdirSync(out).toSorted()).toEqual([
@@ -114,7 +114,10 @@ test('keeps a song as a tagged file, once', async () => {
 test('gives up after three failures in a row', async () => {
   const ids = ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', 'ddddddddddd'];
   const { downloads, failures } = queue(ids);
-  await downloads.add(ids.map((id) => song(id)));
+  await downloads.add(
+    ids.map((id) => song(id)),
+    'mine',
+  );
   expect(failures).toEqual([
     ['aaaaaaaaaaa', 0],
     ['bbbbbbbbbbb', 0],
@@ -133,7 +136,7 @@ test('names a file so that any disk takes it', () => {
 test('leaves alone a file that took the place of a download', async () => {
   test.skip(process.platform !== 'darwin', 'uses a macOS tool');
   const { downloads, out } = queue();
-  await downloads.add([song('aaaaaaaaaaa')]);
+  await downloads.add([song('aaaaaaaaaaa')], 'mine');
   const file = path.join(out, 'Maren Vale - Slow Tide.m4a');
   fs.rmSync(file);
   m4a(file);

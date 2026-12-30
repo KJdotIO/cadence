@@ -58,11 +58,19 @@ export const createPlayer = (link: Link): Player => {
 
     let position: number | null = null;
     let last = 0;
+    /** How long ads have held the song back. */
+    let held = 0;
     for (;;) {
       await sleep(STEP);
       check();
       const now = await call('read').catch(() => null);
       check();
+      // The song has not begun while an ad plays, so none of this time counts.
+      if (now?.ad && held < 180_000) {
+        held += STEP;
+        began += STEP;
+        continue;
+      }
       const waited = clock() - began;
       /** Whether this moment has come, once. */
       const due = (ms: number) => {

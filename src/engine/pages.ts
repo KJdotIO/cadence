@@ -192,6 +192,10 @@ export class Pages {
   async allSongs(id: string): Promise<Row[] | null> {
     if (!(await this.arrive(id))) return null;
     await this.loading.get(id);
+    // One that stopped partway before is fetched again.
+    if (this.playlists.get(id)?.partial && this.around.ready()) {
+      await this.refreshPlaylist(id);
+    }
     const playlist = this.playlists.get(id);
     // Part of a list is not the list: the rest failed to load.
     return playlist && !playlist.partial ? this.playable(playlist) : null;

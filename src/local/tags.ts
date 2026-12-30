@@ -1,5 +1,11 @@
 /** Reads and writes what an audio file says about itself. */
-import { copyFileSync, constants, renameSync, rmSync } from 'node:fs';
+import {
+  constants,
+  copyFileSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 
 import {
@@ -148,8 +154,10 @@ export const writeDetails = (
   cover: string | null,
   note?: string,
 ): void => {
-  // Hidden, so that a scan passes it by, and with the same kind of ending.
-  const copy = join(dirname(path), `.cadence-edit${extname(path)}`);
+  // A folder of its own, so that no file of somebody's can be in the way. It is
+  // hidden, so that a scan passes it by.
+  const work = mkdtempSync(join(dirname(path), '.cadence-edit-'));
+  const copy = join(work, `edit${extname(path)}`);
   try {
     // Shares the disk's blocks where the disk can, and copies where it can't.
     copyFileSync(path, copy, constants.COPYFILE_FICLONE);
@@ -165,7 +173,9 @@ export const writeDetails = (
       if (note !== undefined) tag.comment = note;
       if (cover !== null) {
         const all = tag.pictures;
-        const front = frontOf(all);
+        const front =
+          all.find((one) => one.type === PictureType.FrontCover) ??
+          all.find((one) => one.type === PictureType.Other);
         const others = all.filter((one) => one !== front);
         const chosen = cover
           ? [
@@ -183,6 +193,6 @@ export const writeDetails = (
     });
     renameSync(copy, path);
   } finally {
-    rmSync(copy, { force: true });
+    rmSync(work, { recursive: true, force: true });
   }
 };

@@ -289,7 +289,7 @@ function run() {
   const follow = (settings: Settings) => {
     // The page is told before its scripts run, so it takes a new window.
     if (blocking !== undefined && blocking !== settings.blockAds) {
-      youtube.switchPartition(accounts.activePartition());
+      youtube.remake();
       if (players.active() === 'youtube') engine.playerLost();
     }
     blocking = settings.blockAds;
@@ -347,9 +347,9 @@ function run() {
     folder: downloadFolder,
     temp: downloadWork,
     fetch: async (id, into, options) => {
-      // The account that agreed, checked again when the cookies are read:
-      // yt-dlp may still have to be fetched, and much can change meanwhile.
-      const partition = accounts.activePartition();
+      // Only the account that asked for the song, and still agrees when the
+      // cookies are read: the song may have waited, and much can change.
+      const partition = options.owner;
       const agreed = () =>
         engine.snapshot().settings.downloadCookies &&
         accounts.activePartition() === partition;
@@ -510,8 +510,9 @@ function run() {
       const path = library.path(songId);
       if (path) shell.showItemInFolder(path);
     },
-    download: (songs) => void downloads.add(songs),
+    download: (songs) => void downloads.add(songs, accounts.activePartition()),
     downloadList: async (id) => {
+      const owner = accounts.activePartition();
       const songs = await engine.pages.allSongs(id);
       if (!songs) {
         emit({
@@ -523,6 +524,7 @@ function run() {
       }
       void downloads.add(
         songs.filter((song) => /^[A-Za-z0-9_-]{11}$/.test(song.id)),
+        owner,
       );
     },
     stopDownloads: () => downloads.stop(),
