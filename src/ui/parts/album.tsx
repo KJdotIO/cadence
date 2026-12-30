@@ -6,6 +6,7 @@ import {
   onMount,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 
 import { Art, artAddress } from './art';
@@ -37,7 +38,7 @@ import type { Artist, Card, Shelf } from '@/engine/types';
 /** Made anew for every album, so `id` never changes. */
 export function AlbumPage(props: { id: string }): JSX.Element {
   let cover: HTMLDivElement | undefined;
-  const { id } = props;
+  const id = untrack(() => props.id);
   const hint = takeHint(id);
   const view = () => views()[id];
   const album = () => view()?.playlist ?? null;

@@ -8,6 +8,7 @@ import {
   on,
   onCleanup,
   onMount,
+  untrack,
 } from 'solid-js';
 
 import { calm, spring } from '../motion';
@@ -136,7 +137,7 @@ export function Rows<T>(props: {
           const index = createMemo<number>((last) => shown()[i()] ?? last, 0);
           const item = createMemo<T>(
             (last) => props.items[index()] ?? last,
-            props.items[index()],
+            untrack(() => props.items[index()]),
           );
           let row!: HTMLDivElement;
           onMount(() => {

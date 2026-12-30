@@ -188,7 +188,9 @@ test('changes a front cover and keeps the other pictures', () => {
   const details = readDetails(file);
   const kinds = () => {
     const read = TagFile.createFromPath(file);
-    const found = read.tag.pictures.map((one) => one.type).toSorted();
+    const found = read.tag.pictures
+      .map((one) => one.type)
+      .toSorted((a, b) => a - b);
     read.dispose();
     return found;
   };
