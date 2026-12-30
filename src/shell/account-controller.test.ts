@@ -876,3 +876,24 @@ test('adding an account again closes the first sign-in window', () => {
   controller.close();
   rootStore.close();
 });
+
+test('an account that signed out is still refused after a restart', async () => {
+  const rootStore = openStore(file);
+  rootStore.writeAccount('accounts', oneAccount);
+  const before = gated(rootStore);
+  await before.controller.onSignedOut();
+  before.controller.close();
+
+  const { controller, gate, sessions, notices } = gated(rootStore);
+  await controller.onSignedIn(null);
+  await expect.poll(() => notices.length).toBe(1);
+  expect(gate.isOpen()).toBe(false);
+  expect(sessions).not.toContain('ready');
+
+  // Proof that it is the same person lifts the refusal for good.
+  await controller.onSignedIn('hash-a');
+  expect(gate.isOpen()).toBe(true);
+  expect(rootStore.readAccount('expired')?.value).toEqual([]);
+  controller.close();
+  rootStore.close();
+});

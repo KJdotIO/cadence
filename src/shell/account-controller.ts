@@ -58,6 +58,7 @@ type Ports = {
 
 const MAX_IDENTITY_RETRIES = 3;
 const STALE_PARTITIONS_KEY = 'stale-partitions';
+const EXPIRED_KEY = 'expired';
 
 /**
  * Serialises all account lifecycle transitions (switch, provisional addition,
@@ -79,7 +80,17 @@ export const createAccountController = (ports: Ports) => {
 
   let currentStore: Store = scopeStore(ports.rootStore, accounts.active);
   let pending: PendingAddition | null = null;
-  const expired = new Set<string>();
+  // Accounts that signed out and have not proven who came back. Saved, so that
+  // a restart does not forget.
+  const expired = new Set<string>(
+    ports.rootStore.readAccount<string[]>(EXPIRED_KEY)?.value ?? [],
+  );
+  const markExpired = (id: string, is: boolean) => {
+    if (expired.has(id) === is) return;
+    if (is) expired.add(id);
+    else expired.delete(id);
+    ports.rootStore.writeAccount(EXPIRED_KEY, [...expired]);
+  };
   let identityRetries = 0;
   let upgradeRetries = 0;
   let signInToken = 0;
@@ -270,7 +281,7 @@ export const createAccountController = (ports: Ports) => {
         if (!target) return;
         const partition = partitionOf(target);
         const { state, switched, empty } = removeAccountState(accounts, id);
-        expired.delete(id);
+        markExpired(id, false);
 
         if (switched) {
           clearRetry();
@@ -347,7 +358,7 @@ export const createAccountController = (ports: Ports) => {
               // The existing account's session had expired: adopt the new
               // signed-in partition and keep all of its local data intact.
               const oldPartition = partitionOf(existing);
-              expired.delete(existing.id);
+              markExpired(existing.id, false);
               ports.youtube().drop();
               accounts = {
                 active: existing.id,
@@ -424,7 +435,7 @@ export const createAccountController = (ports: Ports) => {
               'Couldn’t check which account this is. Try signing in again.',
             );
             // Its cookies would be taken for this account after a restart.
-            await safeClearPartition(partitionForActive());
+            await safeClearPartition(partitionForActive(), true);
             return;
           }
           // Otherwise this is the session already in use: carry on.
@@ -445,7 +456,7 @@ export const createAccountController = (ports: Ports) => {
           const { existing } = outcome;
           ports.youtube().stop();
           if (current) {
-            expired.add(current.id);
+            markExpired(current.id, true);
             await safeClearPartition(partitionOf(current));
           }
           activateInternal(existing.id, { save: false });
@@ -468,7 +479,7 @@ export const createAccountController = (ports: Ports) => {
             ...accounts.list,
             { id: freshForCurrent.replace(/^persist:youtube-/, ''), name: '' },
           ]);
-          expired.add(current.id);
+          markExpired(current.id, true);
           ports.youtube().drop();
           ports.engine().pause();
           ports.engine().remember();
@@ -498,7 +509,7 @@ export const createAccountController = (ports: Ports) => {
           return;
         }
 
-        expired.delete(accounts.active);
+        markExpired(accounts.active, false);
         if (outcome.updated) {
           accounts = outcome.state;
           persistAccounts();
@@ -543,7 +554,7 @@ export const createAccountController = (ports: Ports) => {
           return;
         }
         if (accounts.list.some((one) => one.id === accounts.active)) {
-          expired.add(accounts.active);
+          markExpired(accounts.active, true);
         }
         ports.engine().setSession('signed-out');
       }),
