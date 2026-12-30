@@ -748,8 +748,14 @@ function run() {
   // Covers that don't arrive leave no other trace. The server and the reason
   // are noted, and not which picture it was.
   const pictures = { urls: ['https://*/*'], types: ['image' as const] };
-  const refused = (url: string, why: string | number) =>
-    note(`art refused: ${new URL(url).hostname} ${why}`);
+  const noted = new Map<string, number>();
+  const refused = (url: string, why: string | number) => {
+    const what = `art refused: ${new URL(url).hostname} ${why}`;
+    // Once a minute: a page can ask for a hundred covers at once.
+    if (Date.now() - (noted.get(what) ?? 0) < 60_000) return;
+    noted.set(what, Date.now());
+    note(what);
+  };
   session.defaultSession.webRequest.onCompleted(pictures, (details) => {
     if (details.statusCode >= 400) refused(details.url, details.statusCode);
   });
