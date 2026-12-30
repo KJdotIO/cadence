@@ -474,7 +474,7 @@ export const createYouTube = (events: Events, options: Options) => {
     });
     signInWindow.webContents.on('did-navigate', (_, address) => {
       if (mine !== signInGeneration) return;
-      if (new URL(address).origin !== ORIGIN) return;
+      if (URL.parse(address)?.origin !== ORIGIN) return;
       completed = true;
       signInWindow?.close();
       onDone();
@@ -511,10 +511,6 @@ export const createYouTube = (events: Events, options: Options) => {
     transport: () => transport,
     open,
     stop,
-    remake: () => {
-      mount(currentPartition);
-      open();
-    },
     switchPartition: (partition: string) => {
       mount(partition);
       open();

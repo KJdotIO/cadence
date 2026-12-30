@@ -5,9 +5,10 @@ import { app } from 'electron';
 const MOST = 100_000;
 
 /**
- * Notes when Cadence starts, quits and loses a part of itself, and what became
- * of ads while they are blocked. Never what was played. A start without a quit before it means that something ended Cadence
- * from outside, which leaves no other trace.
+ * Notes when Cadence starts, quits and loses a part of itself, and what went
+ * wrong with a song. Never what was played. A start without a quit before it
+ * means that something ended Cadence from outside, which leaves no other
+ * trace.
  */
 export const keepDiary = (file: string): ((what: string) => void) => {
   const note = (what: string) => {

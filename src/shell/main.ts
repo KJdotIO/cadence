@@ -59,9 +59,7 @@ import { cookiesFile, createYtdlp } from './ytdlp';
 
 import { version } from '../../package.json';
 
-import type { EngineEvent, PlayerState, Snapshot, Song } from '@/engine/types';
-
-/** `--rehearse` runs against a copied profile without touching the account. */
+import type { EngineEvent, Snapshot, Song } from '@/engine/types';
 const rehearse = process.argv.includes('--rehearse');
 /** How long a pause lasts before YouTube's page is opened afresh. */
 const LONG_PAUSE = 5 * 60_000;
@@ -128,8 +126,7 @@ function run() {
     if (quitting) return;
     window.send(event);
     menuBar.hear(event);
-    if (event.type === 'player') tidyLater(event.player);
-    else if (event.type === 'settings') follow(event.settings);
+    if (event.type === 'settings') follow(event.settings);
     if (event.type === 'player' || event.type === 'settings') share();
   };
 
@@ -152,21 +149,6 @@ function run() {
         }
       : player;
     discord.show(settings.discord ? activityOf(shown, settings) : null);
-  };
-
-  // YouTube's page grows by a few megabytes with every song. A long pause is
-  // the moment to start it again: the engine keeps the song and the place.
-  let used = false;
-  let tidy: ReturnType<typeof setTimeout> | undefined;
-  const tidyLater = ({ status }: PlayerState) => {
-    clearTimeout(tidy);
-    if (status === 'playing') used = true;
-    if (status !== 'paused' || !used) return;
-    tidy = setTimeout(startAfresh, LONG_PAUSE);
-  };
-  const startAfresh = () => {
-    used = false;
-    youtube.open();
   };
 
   const buildSnapshot = (): Snapshot => ({
@@ -223,8 +205,6 @@ function run() {
     onBeforeSwitch: () => {
       history.drop();
       forgetConsent();
-      clearTimeout(tidy);
-      used = false;
     },
     onSwitched: syncAfterSwitch,
     onAccounts: (next) => window.send({ type: 'accounts', accounts: next }),
@@ -846,16 +826,15 @@ function run() {
     engine.remember();
   });
   powerMonitor.on('resume', () => {
-    // Timers stand still while the computer sleeps, so a long sleep is a long
-    // pause that nobody noticed. The addresses of songs run out too.
+    // After a long sleep, what YouTube said about us may be out of date, so it
+    // is asked again.
     const long = Date.now() - asleep > LONG_PAUSE;
-    if (long && engine.snapshot().player.status === 'paused') startAfresh();
+    if (long && engine.snapshot().player.status === 'paused') youtube.open();
     else youtube.wake();
   });
   app.on('before-quit', () => {
     if (quitting) return;
     quitting = true;
-    clearTimeout(tidy);
     accounts.close();
     downloads?.stop();
     library.close();

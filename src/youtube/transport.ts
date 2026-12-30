@@ -12,12 +12,32 @@ type Config = {
   SESSION_INDEX?: string | number;
 };
 
+/** Where the object that starts at `from` ends, or -1. A brace inside a string
+ *  is only a letter. */
+const closing = (text: string, from: number): number => {
+  let depth = 0;
+  let inside = false;
+  for (let at = from; at < text.length; at++) {
+    const one = text[at];
+    if (inside) {
+      if (one === '\\') at++;
+      else if (one === '"') inside = false;
+    } else if (one === '"') inside = true;
+    else if (one === '{') depth++;
+    else if (one === '}' && --depth === 0) return at;
+  }
+  return -1;
+};
+
 /** The settings that the page is served with. */
 export const readConfig = (html: string): Config => {
   const config = {};
-  for (const [, json] of html.matchAll(/ytcfg\.set\((\{.+?\})\);/gs)) {
+  for (const call of html.matchAll(/ytcfg\.set\(\s*(?=\{)/g)) {
+    const from = call.index + call[0].length;
+    const to = closing(html, from);
+    if (to < 0) continue;
     try {
-      Object.assign(config, JSON.parse(json));
+      Object.assign(config, JSON.parse(html.slice(from, to + 1)));
     } catch {
       // Some of them are code and not data.
     }

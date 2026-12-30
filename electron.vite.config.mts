@@ -38,7 +38,15 @@ export default defineConfig({
   renderer: {
     root: 'src/ui',
     resolve: { alias },
-    plugins: [solid()],
+    plugins: [
+      solid(),
+      {
+        // Only the development server is talked to over a socket.
+        name: 'no-socket-when-built',
+        apply: 'build',
+        transformIndexHtml: (html) => html.replace(' ws://localhost:*', ''),
+      },
+    ],
     build: {
       outDir: 'dist/ui',
       minify: true,
