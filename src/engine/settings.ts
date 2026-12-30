@@ -18,6 +18,8 @@ export type Settings = {
   freshShuffle: boolean;
   /** Draws sung and instrumental parts in the seek bar, and clicks on lines. */
   seekBarWords: boolean;
+  /** Milliseconds after the source, across all songs. */
+  lyricsDelay: number;
   /** Who may be asked for lyrics. YouTube Music always comes last. */
   lyricsFrom: 'all' | 'lrclib' | 'youtube';
   /** Shows what plays on your Discord profile. */
@@ -53,6 +55,13 @@ const choices: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   menuBar: [true, false],
   freshShuffle: [true, false],
   seekBarWords: [false, true],
+  lyricsDelay: [
+    0,
+    ...Array.from({ length: 20 }, (_, i) => (i + 1) * 100).flatMap((ms) => [
+      -ms,
+      ms,
+    ]),
+  ],
   lyricsFrom: ['all', 'lrclib', 'youtube'],
   discord: [false, true],
   discordName: ['song', 'artist', 'app'],

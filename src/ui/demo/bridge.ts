@@ -319,7 +319,8 @@ export const createDemo = (state: string | null): Bridge => {
       ].map((name) => ({ id: artistId(name), name })),
     ]);
 
-  if (state === 'timing') storeFor('default').write('timing:song-0', -300);
+  if (state === 'timing')
+    storeFor('default').write('settings', { lyricsDelay: -300 });
   if (state === 'podcast')
     storeFor('default').write('episodes', [{ song: episode, position: 125 }]);
 

@@ -819,20 +819,6 @@ export class Engine {
       await this.playList(card.id, null, shuffle);
   }
 
-  nudgeLyrics(id: string, step: number): void {
-    const words = this.lyrics;
-    if (
-      words?.status !== 'synced' ||
-      words.songId !== id ||
-      ![-1, 0, 1].includes(step)
-    )
-      return;
-    const offset = step === 0 ? 0 : (words.offset ?? 0) + step * 100;
-    this.ports.store.write(`timing:${id}`, offset);
-    this.lyrics = { ...words, offset };
-    this.ports.emit({ type: 'lyrics', lyrics: this.lyrics });
-  }
-
   async loadLyrics(song: Song): Promise<void> {
     /** Only the last question counts, whichever answer comes last. */
     const mine = ++this.lyricsAsked;
@@ -840,11 +826,7 @@ export class Engine {
     const { lyricsFrom } = this.settings;
     const show = (lyrics: Lyrics) => {
       if (pages !== this.pages || this.player.song?.id !== song.id) return;
-      const offset =
-        lyrics.status === 'synced'
-          ? this.ports.store.read<number>(`timing:${song.id}`)?.value
-          : 0;
-      this.lyrics = offset ? { ...lyrics, offset } : lyrics;
+      this.lyrics = lyrics;
       this.ports.emit({ type: 'lyrics', lyrics: this.lyrics });
     };
     // Words in a file come first. They are read each time, as they can change.

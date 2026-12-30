@@ -256,8 +256,6 @@ export type LyricLine = {
 };
 
 export type Lyrics = {
-  /** Milliseconds later than the source. */
-  offset?: number;
   songId: string;
   status: 'loading' | 'synced' | 'plain' | 'none' | 'error';
   lines: LyricLine[];

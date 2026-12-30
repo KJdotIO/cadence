@@ -1070,29 +1070,16 @@ test('a downloaded episode shares progress with the same recording on YouTube', 
   expect(engine.snapshot().episodes).toHaveLength(1);
 });
 
-test('timing adjustments belong to one song and only apply to synced lyrics', async () => {
-  const { engine, store } = setUp({
-    timedLyrics: {
-      find: async (one) => ({ ...timed('words'), synced: one.id !== 'b' }),
-    },
-  });
+test('lyrics timing is shared, bounded and independent of the song', async () => {
+  const { engine, store } = setUp();
+  engine.set('lyricsDelay', -300);
   await engine.playSong(song('a'));
-  await settle();
-  engine.nudgeLyrics('a', -1);
-  engine.nudgeLyrics('a', -1);
-  expect(engine.snapshot().lyrics?.offset).toBe(-200);
   await engine.playSong(song('b'));
-  await settle();
-  engine.nudgeLyrics('a', 1);
-  engine.nudgeLyrics('b', 1);
-  expect(store.read('timing:b')).toBeNull();
-  expect(engine.snapshot().lyrics?.offset).toBeUndefined();
-  const restored = setUp({ store }).engine;
-  await restored.playSong(song('a'));
-  expect(restored.snapshot().lyrics?.offset).toBe(-200);
-  restored.nudgeLyrics('a', 0);
-  await restored.loadLyrics(song('a'));
-  expect(restored.snapshot().lyrics?.offset ?? 0).toBe(0);
+  engine.set('lyricsDelay', 2100);
+  engine.set('lyricsDelay', '200');
+  expect(setUp({ store }).engine.snapshot().settings.lyricsDelay).toBe(-300);
+  engine.set('lyricsDelay', 0);
+  expect(engine.snapshot().settings.lyricsDelay).toBe(0);
 });
 
 test('Fresh Shuffle can pick the last page first and keeps every playable row once', async () => {

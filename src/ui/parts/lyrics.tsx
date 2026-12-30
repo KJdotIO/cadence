@@ -17,7 +17,15 @@ import { BREAK, passages } from '@/engine/lyrics';
 
 import { lineMenu } from './menus';
 
-import { keepTime, lyrics, player, position, seek, send } from '../client';
+import {
+  keepTime,
+  lyrics,
+  player,
+  position,
+  seek,
+  send,
+  settings,
+} from '../client';
 
 import type { LyricLine } from '@/engine/types';
 
@@ -58,7 +66,7 @@ const exact = (): number => {
  * own start, so nothing has to run while they fill.
  */
 function Sung(props: { words: NonNullable<LyricLine['words']> }): JSX.Element {
-  const now = untrack(exact);
+  const now = untrack(() => exact() - delay());
   const still = untrack(() => player().status !== 'playing');
   return (
     <For each={props.words}>
@@ -81,7 +89,7 @@ function Sung(props: { words: NonNullable<LyricLine['words']> }): JSX.Element {
 /** Three dots that fill in turn while nobody sings, each breathing a little
  *  after the one before. */
 function Dots(props: { from: number; to: number }): JSX.Element {
-  const now = untrack(exact);
+  const now = untrack(() => exact() - delay());
   const still = untrack(() => player().status !== 'playing');
   const each = () => (props.to - props.from) / 3;
   return (
@@ -99,38 +107,8 @@ function Dots(props: { from: number; to: number }): JSX.Element {
   );
 }
 
-function Timing(props: { songId: string }): JSX.Element {
-  const offset = () => (lyrics()?.offset ?? 0) / 1000;
-  const change = (step: number) => void send('nudgeLyrics', props.songId, step);
-  return (
-    <div aria-label="Lyrics timing" class="lyrics-timing" role="group">
-      <button
-        class="button"
-        data-plain
-        onClick={() => change(-1)}
-        type="button"
-      >
-        Earlier
-      </button>
-      <output aria-label="Timing adjustment">
-        {offset() > 0 ? '+' : ''}
-        {offset().toFixed(1)} s
-      </output>
-      <button class="button" data-plain onClick={() => change(1)} type="button">
-        Later
-      </button>
-      <button
-        class="button"
-        data-plain
-        disabled={!offset()}
-        onClick={() => change(0)}
-        type="button"
-      >
-        Reset
-      </button>
-    </div>
-  );
-}
+const delay = () => settings().lyricsDelay / 1000;
+const seekTime = (time: number) => Math.max(0, time + delay());
 
 function Timed(props: {
   songId: string;
@@ -145,7 +123,7 @@ function Timed(props: {
   const duration = createMemo(() => player().duration);
   const items = createMemo(() => itemsOf(props.lines, duration()));
   const current = createMemo(() => {
-    const now = position() + LEAD;
+    const now = position() + LEAD - delay();
     return items().findLastIndex((item) => item.time <= now);
   });
 
@@ -189,8 +167,9 @@ function Timed(props: {
 
   createEffect(
     on(
-      () => [current(), items(), following()] as const,
-      ([index, , follow], before) => {
+      () => [current(), items(), following(), delay()] as const,
+      ([index, , follow, adjustment], before) => {
+        if (before && adjustment !== before[3]) return;
         if (follow) place(target(index), before !== undefined);
       },
     ),
@@ -233,7 +212,7 @@ function Timed(props: {
   };
 
   /** Changes when the fill has to start again: after a seek or a pause. */
-  const stamp = () => `${player().at} ${player().status}`;
+  const stamp = () => `${player().at} ${player().status} ${delay()}`;
 
   return (
     <div class="lyrics">
@@ -262,12 +241,12 @@ function Timed(props: {
                     // Together, so that the page goes straight to this line.
                     batch(() => {
                       setFocused(null);
-                      seek(item.time);
+                      seek(seekTime(item.time));
                       setFollowing(true);
                     });
                   }}
                   onContextMenu={(event) =>
-                    lineMenu(event, props.songId, item.time)
+                    lineMenu(event, props.songId, seekTime(item.time))
                   }
                   tabindex={i() === stop() ? 0 : -1}
                   type="button"
@@ -331,7 +310,6 @@ function Timed(props: {
       >
         Back to current line
       </button>
-      <Timing songId={props.songId} />
     </div>
   );
 }

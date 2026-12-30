@@ -111,7 +111,6 @@ export type Commands = {
   clearWaiting: () => void;
   undo: () => void;
   like: (songId: string, liked: boolean) => void;
-  nudgeLyrics: (id: string, step: number) => void;
   retryLyrics: () => void;
   signIn: () => void;
   signOut: () => void;
@@ -125,7 +124,7 @@ export type Commands = {
   /** Stops the music after these minutes, after this song with -1. */
   sleep: (minutes: number) => void;
   /** Changes one of the settings. The engine checks that it exists. */
-  set: (name: string, value: string | boolean) => void;
+  set: (name: string, value: string | boolean | number) => void;
   /** How much is remembered about what somebody did. */
   kept: () => void;
   forgetHeard: () => void;
@@ -337,7 +336,6 @@ const checks: Record<keyof Commands, Check[]> = {
   clearWaiting: [],
   undo: [],
   like: [text, flag],
-  nudgeLyrics: [text, finite],
   retryLyrics: [],
   signIn: [],
   signOut: [],
@@ -347,7 +345,7 @@ const checks: Record<keyof Commands, Check[]> = {
   openLink: [address],
   playDownloaded: [text],
   sleep: [finite],
-  set: [text, (value) => flag(value) || text(value)],
+  set: [text, (value) => flag(value) || text(value) || finite(value)],
   kept: [],
   forgetHeard: [],
   project: [],

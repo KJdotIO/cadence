@@ -1105,27 +1105,21 @@ test('an episode resumes on Home with skip controls, speed and a menu', async ({
   );
 });
 
-test('lyrics timing moves the line’s seek point and resets with the keyboard', async ({
+test('global timing changes the line seek point without adding controls to lyrics', async ({
   page,
 }) => {
   await play(page);
   await page.keyboard.press('Space');
+  await page.keyboard.press('Meta+,');
+  const slider = page.getByRole('slider', { name: 'Lyrics timing' });
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveAttribute('aria-valuetext', '0.1 s earlier');
   await page.locator('.bar').getByLabel('Lyrics').click();
-  const group = page.getByRole('group', { name: 'Lyrics timing' });
-  await group.getByText('Earlier').click();
-  await expect(group).toContainText('-0.1 s');
-  const line = page.locator('.lyrics-line').first();
-  await line.focus();
-  await page.keyboard.press('Enter');
+  await expect(page.locator('.lyrics-timing')).toHaveCount(0);
+  await page.locator('.lyrics-line').first().press('Enter');
   await expect(page.locator('.seek-room .seek-time').first()).toHaveText(
     '0:13',
   );
-  await group.getByText('Later').click();
-  await group.getByText('Later').click();
-  await expect(group).toContainText('+0.1 s');
-  await group.getByText('Reset').press('Enter');
-  await expect(group).toContainText('0.0 s');
-  await expect(group.getByText('Reset')).toBeDisabled();
 });
 
 test('untimed lyrics have no timing controls', async ({ page }) => {

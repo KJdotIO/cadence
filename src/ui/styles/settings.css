@@ -764,3 +764,69 @@ kbd {
 .blocked-list .settings-words {
   overflow-wrap: anywhere;
 }
+
+.timing {
+  row-gap: 12px;
+}
+.timing output {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.timing-range,
+.timing-sample {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.timing-range input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.timing-sample {
+  justify-content: center;
+  gap: clamp(12px, 5%, 32px);
+  background: var(--raised);
+  padding: 14px 0;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.timing-sample span {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+}
+.timing-sample i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: beat 3s var(--beat) linear infinite;
+}
+
+@keyframes beat {
+  0%,
+  19% {
+    opacity: 1;
+  }
+  25%,
+  100% {
+    opacity: 0.3;
+  }
+}
+.timing-sample b {
+  font-weight: inherit;
+  animation: beat 3s calc(var(--beat) + var(--delay)) linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .timing-sample i,
+  .timing-sample b {
+    animation: none;
+  }
+}

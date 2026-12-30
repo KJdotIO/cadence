@@ -6,7 +6,6 @@ import {
   onCleanup,
 } from 'solid-js';
 
-import { shiftLines } from '@/engine/lyrics';
 import { readPlace, searchPlace, settingsPlace } from '@/engine/places';
 import { emptyQueue } from '@/engine/queue';
 import { readSettings, type Settings } from '@/engine/settings';
@@ -78,15 +77,7 @@ const [session, setSession] = createSignal(empty.session);
 const [player, setPlayer] = createSignal(empty.player);
 const [queue, setQueue] = createSignal(empty.queue);
 const [library, setLibrary] = createSignal(empty.library);
-const [sourceLyrics, setLyrics] = createSignal(empty.lyrics);
-const lyrics = createRoot(() =>
-  createMemo(() => {
-    const source = sourceLyrics();
-    return source?.offset
-      ? { ...source, lines: shiftLines(source.lines, source.offset) }
-      : source;
-  }),
-);
+const [lyrics, setLyrics] = createSignal(empty.lyrics);
 const [sorts, setSorts] = createSignal(empty.sorts);
 const [views, setViews] = createSignal<Record<string, PlaylistView>>({});
 const [details, setDetails] = createSignal<Record<string, DetailView>>({});

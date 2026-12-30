@@ -221,6 +221,7 @@ function Lyrics(): JSX.Element {
   const id = createUniqueId();
   return (
     <Group title="Lyrics">
+      <LyricsTiming />
       <Toggle
         about="Hover to see a line, click to jump to it."
         name="seekBarWords"
@@ -659,5 +660,53 @@ function BlockedArtists(): JSX.Element {
         </div>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+function LyricsTiming(): JSX.Element {
+  const delay = () => settings().lyricsDelay;
+  const label = () =>
+    delay() === 0
+      ? 'On time'
+      : (Math.abs(delay()) / 1000).toFixed(1) +
+        ' s ' +
+        (delay() < 0 ? 'earlier' : 'later');
+  const tip = 'If lyrics show up late, move this towards Earlier.';
+  return (
+    <div class="settings-row timing" title={tip}>
+      <Words title="Lyrics timing" />
+      <output>{label()}</output>
+      <div
+        aria-hidden="true"
+        class="timing-sample"
+        style={{ '--delay': delay() + 'ms' }}
+      >
+        <For each={['One', 'two', 'three', 'four']}>
+          {(word, i) => (
+            <span style={{ '--beat': i() * 750 - 3000 + 'ms' }}>
+              <i />
+              <b>{word}</b>
+            </span>
+          )}
+        </For>
+      </div>
+      <label class="timing-range">
+        Earlier
+        <input
+          aria-description={tip}
+          aria-label="Lyrics timing"
+          aria-valuetext={label()}
+          max="2000"
+          min="-2000"
+          onInput={(event) =>
+            choose('lyricsDelay', event.currentTarget.valueAsNumber)
+          }
+          step="100"
+          type="range"
+          value={delay()}
+        />
+        Later
+      </label>
+    </div>
   );
 }

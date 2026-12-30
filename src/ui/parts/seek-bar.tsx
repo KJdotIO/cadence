@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
-import { lineAt, passages } from '@/engine/lyrics';
+import { lineAt, passages, shiftLines } from '@/engine/lyrics';
 
 import { lineMenu } from './menus';
 import { createDrag } from './slider';
@@ -20,14 +20,14 @@ export function SeekBar(props: { class?: string }): JSX.Element {
   /** Never nothing, so that an empty bar still has its line. */
   const length = () => Math.max(1, duration());
   const usable = () => player().song !== null && duration() > 0;
-  const lines = () => {
+  const lines = createMemo(() => {
     const words = lyrics();
     return settings().seekBarWords &&
       words?.status === 'synced' &&
       words.songId === player().song?.id
-      ? words.lines
+      ? shiftLines(words.lines, settings().lyricsDelay)
       : [];
-  };
+  });
   const parts = createMemo(() => {
     const found = passages(lines(), duration());
     return found.length > 0 ? found : [{ from: 0, to: length(), sung: true }];
