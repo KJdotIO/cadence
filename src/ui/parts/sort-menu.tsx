@@ -11,7 +11,7 @@ export type Field = {
   ways: [string, string];
 };
 
-const songFields: Field[] = [
+export const songFields: Field[] = [
   {
     by: 'order',
     name: 'Playlist order',

@@ -19,6 +19,7 @@ import {
 
 import { activityOf } from '@/engine/activity';
 import { Engine } from '@/engine/engine';
+import { toLrc } from '@/engine/lyrics';
 import { readPlace } from '@/engine/places';
 import { createLibrary } from '@/local/library';
 import { combine } from '@/local/router';
@@ -253,6 +254,7 @@ function run() {
     player: players.player,
     catalogue: youtube.catalogue,
     timedLyrics,
+    fileLyrics: (id) => library.lyrics(id),
     store: accounts.store(),
     emit,
   });
@@ -380,8 +382,17 @@ function run() {
         : { id: 'mac', title: 'On this Mac' };
       return engine.playSongs(list?.songs ?? songs, songId, source, shuffle);
     },
-    editTags: async (songId, title, artists, album) =>
-      engine.retag(await library.edit(songId, { title, artists, album })),
+    songDetails: (songId) => library.details(songId),
+    editDetails: async (songId, details, cover) => {
+      engine.retag(await library.edit(songId, details, cover));
+      // The editor stays open unless it hears that the file was written.
+      return true;
+    },
+    findLyrics: async (title, artist, duration) => {
+      const song = { id: '', title, artists: [artist], duration };
+      const found = await timedLyrics.find(song, 'lrclib');
+      return found && toLrc(found);
+    },
     revealSong: (songId) => {
       const path = library.path(songId);
       if (path) shell.showItemInFolder(path);

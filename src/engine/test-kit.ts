@@ -86,6 +86,7 @@ type Options = {
   store?: Store;
   catalogue?: Partial<Catalogue>;
   timedLyrics?: TimedLyrics;
+  fileLyrics?: (songId: string) => string | null;
 };
 
 export const setUp = (options: Options = {}) => {
@@ -159,6 +160,7 @@ export const setUp = (options: Options = {}) => {
       ...options.catalogue,
     },
     timedLyrics: options.timedLyrics ?? { find: async () => null },
+    fileLyrics: options.fileLyrics,
     store,
     emit: (event) => void events.push(event),
   });

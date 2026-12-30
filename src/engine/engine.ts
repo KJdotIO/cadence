@@ -1,5 +1,6 @@
 import { songCard } from './cards';
 import { isLocal } from './local';
+import { parseLrc } from './lyrics';
 import { Pages } from './pages';
 import * as Q from './queue';
 import { Search } from './search';
@@ -29,6 +30,8 @@ type Ports = {
   player: Player;
   catalogue: Catalogue;
   timedLyrics: TimedLyrics;
+  /** The words that a file on this Mac carries. */
+  fileLyrics?: (songId: string) => string | null;
   store: Store;
   emit: (event: EngineEvent) => void;
   now?: () => number;
@@ -633,6 +636,18 @@ export class Engine {
       this.lyrics = lyrics;
       this.ports.emit({ type: 'lyrics', lyrics });
     };
+    // Words in a file come first. They are read each time, as they can change.
+    const own = isLocal(song.id) ? this.ports.fileLyrics?.(song.id) : null;
+    if (own) {
+      const timed = parseLrc(own);
+      const lines =
+        timed.length > 0
+          ? timed
+          : own.split('\n').map((line) => ({ time: 0, text: line.trim() }));
+      const status = timed.length > 0 ? 'synced' : 'plain';
+      show({ songId: song.id, status, lines });
+      return;
+    }
     const key = `${LYRICS[lyricsFrom]}:${song.id}`;
     const saved = this.ports.store.read<Lyrics>(key)?.value;
     if (saved) {
@@ -742,12 +757,14 @@ export class Engine {
   retag(fresh: Song): void {
     for (const { uid, song } of this.queue.entries) {
       if (song.id !== fresh.id) continue;
-      const renewed = { ...song, ...fresh };
+      const renewed = { ...song, art: undefined, album: undefined, ...fresh };
       this.setQueue(Q.renew(this.queue, uid, renewed), false);
     }
     const { song, status } = this.player;
     if (song?.id !== fresh.id) return;
-    this.setPlayer({ song: { ...song, ...fresh } });
+    const renewed = { ...song, art: undefined, album: undefined, ...fresh };
+    this.setPlayer({ song: renewed });
+    void this.loadLyrics(renewed);
     // The file was written under the player, so it has to load it again.
     if (status === 'playing' || status === 'loading') {
       void this.start(this.position());

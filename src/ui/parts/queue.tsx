@@ -7,6 +7,8 @@ import {
   Show,
 } from 'solid-js';
 
+import { isLocal } from '@/engine/local';
+
 import { Art } from './art';
 import { Bars } from './bars';
 import { Icon, Swap } from './icons';
@@ -199,6 +201,10 @@ export function Queue(props: { onGo?: () => void }): JSX.Element {
                     void send('like', song().id, !isLiked(song()));
                   }}
                   onPointerDown={(event) => event.stopPropagation()}
+                  // A file has no heart, and keeps its place empty.
+                  style={{
+                    visibility: isLocal(song().id) ? 'hidden' : undefined,
+                  }}
                   title={isLiked(song()) ? 'Remove like' : 'Like'}
                 >
                   <Swap

@@ -1,5 +1,7 @@
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 
+import { isLocal } from '@/engine/local';
+
 import { Art } from './art';
 import { Bars } from './bars';
 import { Icon, Swap } from './icons';
@@ -113,26 +115,29 @@ export function SongRow(props: {
         </Switch>
       </span>
       <span class="row-cell" role="gridcell">
-        <button
-          aria-label={`Like ${song().title}`}
-          aria-pressed={isLiked(song())}
-          class="row-liked"
-          data-quiet={props.hearts === false ? '' : undefined}
-          onClick={(event) => {
-            event.stopPropagation();
-            void send('like', song().id, !isLiked(song()));
-          }}
-          tabindex="-1"
-          title={isLiked(song()) ? 'Remove like' : 'Like'}
-          type="button"
-        >
-          <Swap
-            first="heart"
-            second="heartFull"
-            showSecond={isLiked(song())}
-            size={16}
-          />
-        </button>
+        {/* A file has no heart, and keeps its column empty. */}
+        <Show when={!isLocal(song().id)}>
+          <button
+            aria-label={`Like ${song().title}`}
+            aria-pressed={isLiked(song())}
+            class="row-liked"
+            data-quiet={props.hearts === false ? '' : undefined}
+            onClick={(event) => {
+              event.stopPropagation();
+              void send('like', song().id, !isLiked(song()));
+            }}
+            tabindex="-1"
+            title={isLiked(song()) ? 'Remove like' : 'Like'}
+            type="button"
+          >
+            <Swap
+              first="heart"
+              second="heartFull"
+              showSecond={isLiked(song())}
+              size={16}
+            />
+          </button>
+        </Show>
       </span>
       <span class="row-time" role="gridcell">
         {song().duration > 0 ? time(song().duration) : song().plays}

@@ -3,315 +3,300 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
-  type JSX,
+  on,
+  onCleanup,
   Show,
 } from 'solid-js';
 
-import { macPlace } from '@/engine/places';
+import { sorted } from '@/engine/sort';
 
-import { Art } from './art';
+import { Cover } from './cover';
+import { Filter, simple } from './filter';
 import { Icon } from './icons';
-import { localMenu, menuKeys } from './menus';
+import { setFolders } from './mac-dialogs';
+import { pageMenu } from './menus';
 import { Page } from './page';
+import { PlayButton, playsFrom } from './play-button';
+import { ROW, Rows, type RowsHandle } from './rows';
+import { arrives, songKeys, SongRow } from './song-row';
+import { songFields, SortMenu } from './sort-menu';
 
-import { local, player, send, show } from '../client';
-import { time } from '../words';
+import { local, player, queue, send, sort, sortOf } from '../client';
+import { total } from '../words';
 
-import type { Song } from '@/engine/types';
+import type { Row } from '@/engine/types';
 
-/** Lists can be long, so they are drawn a part at a time. */
-const SOME = 200;
-
-const [editing, setEditingTags] = createSignal<Song | null>(null);
-export const editTags = (song: Song) => setEditingTags(song);
+/** The order of the list of all files has no playlist behind it. */
+const fields = songFields.map((field) =>
+  field.by === 'order' ? { ...field, name: 'Usual order' } : field,
+);
 
 export function LocalPage(props: { id: string; list: string | null }) {
-  const [typed, setTyped] = createSignal('');
-  const [most, setMost] = createSignal(SOME);
-  const [naming, setNaming] = createSignal(false);
+  let scroller!: HTMLDivElement;
+  let songs!: HTMLDivElement;
+  let handle: RowsHandle | undefined;
+
   const list = () => local().playlists.find((one) => one.id === props.list);
+  /** What the queue calls this list. */
+  const source = () => props.list ?? 'mac';
   const title = () => list()?.title ?? 'On this Mac';
-  const songs = createMemo(() => {
-    const all = props.list ? (list()?.songs ?? []) : local().songs;
-    const words = typed().trim().toLowerCase();
-    if (!words) return all;
-    return all.filter((song) =>
-      [song.title, song.album, ...song.artists]
-        .join(' ')
-        .toLowerCase()
-        .includes(words),
-    );
+  const [filter, setFilter] = createSignal('');
+  const [active, setActive] = createSignal<number | null>(null);
+  const [head, setHead] = createSignal(0);
+  createEffect(
+    on(
+      () => props.id,
+      () => {
+        setFilter('');
+        setActive(null);
+      },
+    ),
+  );
+
+  const all = createMemo<Row[]>(() =>
+    (props.list ? (list()?.songs ?? []) : local().songs).map((song) => ({
+      ...song,
+      key: song.id,
+      playable: true,
+    })),
+  );
+  const rows = createMemo(() => {
+    const wanted = simple(filter().trim());
+    const found = wanted
+      ? all().filter((row) =>
+          simple(
+            `${row.title} ${row.artists.join(' ')} ${row.album ?? ''}`,
+          ).includes(wanted),
+        )
+      : all();
+    return sorted(found, sortOf(source()));
   });
+
+  const current = () => {
+    if (queue().source?.id !== source()) return null;
+    return queue().entries[queue().index]?.song.id ?? null;
+  };
   const play = (songId: string | null, shuffle: boolean) =>
     void send('playLocal', props.list, songId, shuffle);
+  const press = (row: Row) => {
+    if (row.id === current() && player().song) void send('toggle');
+    else play(row.id, queue().unshuffled !== null);
+  };
+
+  const keys = (event: KeyboardEvent) =>
+    songKeys(event, {
+      songs: rows(),
+      at: active(),
+      page: Math.floor(scroller.clientHeight / ROW) - 2,
+      go: (to) => {
+        setActive(to);
+        if (to === 0) scroller.scrollTop = 0;
+        else handle?.scrollTo(to, 'nearest');
+      },
+      press,
+    });
+
+  /** "Mac playlist · 12 songs · 48 min" */
+  const about = () => {
+    const count = all().length;
+    const seconds = all().reduce((sum, song) => sum + song.duration, 0);
+    return [
+      props.list ? 'Mac playlist' : 'Your files',
+      `${count} ${count === 1 ? 'song' : 'songs'}`,
+      seconds > 0 && total(seconds),
+      !props.list && local().scanning && 'Scanning…',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  };
 
   return (
-    <Page after={70} id={props.id} ready title={title()}>
-      <h1 class="page-title">{title()}</h1>
-      <div class="mac">
-        <div class="mac-tools">
-          <button
-            class="button"
-            data-main
-            data-plain
-            disabled={songs().length === 0}
-            onClick={() => play(null, false)}
-            type="button"
-          >
-            Play
-          </button>
-          <button
-            class="button"
-            data-plain
-            disabled={songs().length === 0}
-            onClick={() => play(null, true)}
-            type="button"
-          >
-            Shuffle
-          </button>
-          <Show
-            fallback={
-              <button
-                class="button"
-                data-plain
-                onClick={() => {
-                  void send('deleteMacPlaylist', props.list!);
-                  show(macPlace());
-                }}
-                type="button"
-              >
-                Delete playlist
-              </button>
-            }
-            when={!props.list}
-          >
-            <button
-              class="button"
-              data-plain
-              onClick={() => void send('addFolder')}
-              type="button"
-            >
-              Add folder
-            </button>
-            <button
-              class="button"
-              data-plain
-              disabled={local().scanning || local().folders.length === 0}
-              onClick={() => void send('rescanFolders')}
-              type="button"
-            >
-              {local().scanning ? 'Scanning' : 'Rescan'}
-            </button>
-            <button
-              class="button"
-              data-plain
-              onClick={() => setNaming(!naming())}
-              type="button"
-            >
-              New playlist
-            </button>
-          </Show>
-          <input
-            aria-label="Filter songs"
-            class="field mac-filter"
-            onInput={(event) => {
-              setTyped(event.currentTarget.value);
-              setMost(SOME);
+    <Page
+      here={playsFrom(source())}
+      id={props.id}
+      onPlay={rows().length > 0 ? () => play(null, false) : undefined}
+      ready
+      scroller={(element) => (scroller = element)}
+      title={title()}
+      tools={
+        <>
+          <SortMenu
+            fields={props.list ? undefined : fields}
+            onSort={(to) => {
+              setActive(null);
+              sort(source(), to);
             }}
-            placeholder="Filter"
-            type="search"
-            value={typed()}
+            sort={sortOf(source())}
+          />
+          <Filter
+            label="Filter these songs"
+            onDown={() => {
+              if (rows().length === 0) return;
+              setActive(0);
+              songs.focus();
+            }}
+            onValue={(value) => {
+              setFilter(value);
+              setActive(null);
+              if (scroller.scrollTop > head()) scroller.scrollTop = head();
+            }}
+            value={filter()}
+          />
+        </>
+      }
+    >
+      <div
+        class="cover"
+        ref={(element) => {
+          const watcher = new ResizeObserver(() =>
+            setHead(element.offsetHeight),
+          );
+          watcher.observe(element);
+          onCleanup(() => watcher.disconnect());
+        }}
+      >
+        <div class="cover-box">
+          <Cover
+            playlist={{
+              id: source(),
+              title: title(),
+              rows: all(),
+              partial: false,
+            }}
+            size={264}
           />
         </div>
-
-        <Show when={naming()}>
-          <form
-            class="mac-tools"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const name = new FormData(event.currentTarget).get('name');
-              const words = typeof name === 'string' ? name.trim() : '';
-              if (words) void send('newMacPlaylist', words, []);
-              setNaming(false);
-            }}
-          >
-            <input
-              aria-label="Playlist name"
-              autofocus
-              class="field"
-              name="name"
-              placeholder="Playlist name"
+        <div class="cover-text">
+          <p class="cover-kind clip">{about()}</p>
+          <h1>{title()}</h1>
+          <p class="cover-by clip">
+            {props.list ? 'Saved on this Mac' : 'Music from your folders'}
+          </p>
+          <div class="cover-actions">
+            <PlayButton
+              disabled={rows().length === 0}
+              here={playsFrom(source())}
+              onPlay={() => play(null, false)}
             />
-            <button class="button" data-main data-plain type="submit">
-              Create
-            </button>
-          </form>
-        </Show>
-
-        <Show when={!props.list && local().playlists.length > 0}>
-          <h2 class="mac-heading">Mac playlists</h2>
-          <div class="mac-lists">
-            <For each={local().playlists}>
-              {(one) => (
-                <button
-                  class="button"
-                  data-plain
-                  onClick={() => show(macPlace(one.id))}
-                  type="button"
-                >
-                  <Icon name="mac" size={16} />
-                  {one.title}
-                </button>
-              )}
-            </For>
-          </div>
-        </Show>
-
-        <Show
-          fallback={
-            <p class="mac-empty">
-              {typed()
-                ? 'No songs match.'
-                : props.list
-                  ? 'Add songs from a song’s menu.'
-                  : local().folders.length === 0
-                    ? 'Add a folder of music to see it here.'
-                    : 'No songs in these folders yet.'}
-            </p>
-          }
-          when={songs().length > 0}
-        >
-          <ul class="mac-songs">
-            <For each={songs().slice(0, most())}>
-              {(song) => (
-                <li>
-                  <button
-                    class="mac-song"
-                    data-menu-of
-                    data-playing={
-                      player().song?.id === song.id ? '' : undefined
-                    }
-                    onClick={() => play(song.id, false)}
-                    onContextMenu={(event) =>
-                      localMenu(event, song, props.list)
-                    }
-                    onKeyDown={(event) => menuKeys(event, event.currentTarget)}
-                    type="button"
-                  >
-                    <Art art={song.art} lazy size={40} />
-                    <span class="mac-name">
-                      <span class="clip">{song.title}</span>
-                      <span class="clip mac-faint">
-                        {song.artists.join(', ')}
-                      </span>
-                    </span>
-                    <span class="clip mac-faint">{song.album}</span>
-                    <span class="mac-faint">{time(song.duration)}</span>
-                  </button>
-                </li>
-              )}
-            </For>
-          </ul>
-          <Show when={songs().length > most()}>
             <button
               class="button"
-              data-plain
-              onClick={() => setMost(most() + SOME)}
+              disabled={rows().length === 0}
+              onClick={() => play(null, true)}
+              title="Shuffle"
               type="button"
             >
-              Show more
+              <Icon name="shuffle" size={18} />
+              Shuffle
             </button>
-          </Show>
-        </Show>
-
-        <Show when={!props.list && local().folders.length > 0}>
-          <h2 class="mac-heading">Folders</h2>
-          <For each={local().folders}>
-            {(folder) => (
-              <div class="mac-folder">
-                <span class="clip">{folder}</span>
-                <button
-                  class="button"
-                  data-plain
-                  onClick={() => void send('removeFolder', folder)}
-                  type="button"
-                >
-                  Remove
-                </button>
-              </div>
-            )}
-          </For>
-        </Show>
-      </div>
-    </Page>
-  );
-}
-
-/** Changes what a file says about itself. */
-export function TagEditor(): JSX.Element {
-  let dialog!: HTMLDialogElement;
-  createEffect(() => {
-    if (editing() && !dialog.open) dialog.showModal();
-  });
-  return (
-    <dialog class="tags" onClose={() => setEditingTags(null)} ref={dialog}>
-      <Show keyed when={editing()}>
-        {(song) => (
-          <form
-            method="dialog"
-            onSubmit={(event) => {
-              const form = new FormData(event.currentTarget);
-              const read = (name: string) => {
-                const value = form.get(name);
-                return typeof value === 'string' ? value.trim() : '';
-              };
-              void send(
-                'editTags',
-                song.id,
-                read('title') || song.title,
-                read('artists')
-                  .split(';')
-                  .map((one) => one.trim())
-                  .filter(Boolean),
-                read('album'),
-              );
-            }}
-          >
-            <h2>Edit details</h2>
-            <label>
-              Title
-              <input class="field" name="title" value={song.title} />
-            </label>
-            <label>
-              Artists, separated by semicolons
-              <input
-                class="field"
-                name="artists"
-                value={song.artists.join('; ')}
-              />
-            </label>
-            <label>
-              Album
-              <input class="field" name="album" value={song.album ?? ''} />
-            </label>
-            <p class="mac-faint">Saving changes the file.</p>
-            <div class="ask-actions">
+            <Show when={!props.list}>
               <button
                 class="button"
-                data-plain
-                onClick={() => dialog.close()}
+                onClick={(event) => setFolders({ from: event.currentTarget })}
+                title="Folders"
                 type="button"
               >
-                Cancel
+                <Icon name="folder" size={18} />
+                Folders
               </button>
-              <button class="button" data-main data-plain type="submit">
-                Save
-              </button>
-            </div>
-          </form>
-        )}
+            </Show>
+            <button
+              aria-haspopup="menu"
+              aria-label={`More for ${title()}`}
+              class="icon-button cover-more"
+              onClick={(event) => pageMenu(event, props.list)}
+              type="button"
+            >
+              <Icon name="more" size={20} />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <Show
+        fallback={
+          <div class="message">
+            <Show
+              fallback={
+                <Show
+                  fallback={
+                    <>
+                      <strong>No songs yet</strong>
+                      <span>
+                        {props.list
+                          ? 'Right-click a song and choose Add to Mac playlist.'
+                          : local().folders.length === 0
+                            ? 'Add a folder of music to play it here.'
+                            : 'There’s no music in your folders yet.'}
+                      </span>
+                      <Show when={!props.list && local().folders.length === 0}>
+                        <button
+                          class="button"
+                          onClick={() => void send('addFolder')}
+                          type="button"
+                        >
+                          <Icon name="plus" size={18} />
+                          Add folder
+                        </button>
+                      </Show>
+                    </>
+                  }
+                  when={filter()}
+                >
+                  <strong>No songs match “{filter()}”</strong>
+                  <button
+                    class="button"
+                    data-plain
+                    onClick={() => setFilter('')}
+                    type="button"
+                  >
+                    Clear filter
+                  </button>
+                </Show>
+              }
+              when={!props.list && local().scanning}
+            >
+              <strong>Looking through your folders…</strong>
+            </Show>
+          </div>
+        }
+        when={rows().length > 0}
+      >
+        <div
+          aria-activedescendant={
+            active() === null ? undefined : `row-${active()}`
+          }
+          aria-label={title()}
+          aria-rowcount={rows().length}
+          class="rows"
+          onKeyDown={keys}
+          onKeyUp={(event) => arrives(event, () => setActive(active() ?? 0))}
+          ref={songs}
+          role="grid"
+          tabindex="0"
+        >
+          <Rows
+            handle={(ready) => (handle = ready)}
+            items={rows()}
+            keep={active()}
+            key={(row) => row.key}
+            margin={head()}
+            scroller={() => scroller}
+            slides
+          >
+            {(row, index) => (
+              <SongRow
+                active={index() === active()}
+                current={row().id === current()}
+                index={index()}
+                list={props.list ?? undefined}
+                onActive={() => setActive(index())}
+                onPress={() => press(row())}
+                song={row()}
+              />
+            )}
+          </Rows>
+        </div>
       </Show>
-    </dialog>
+    </Page>
   );
 }

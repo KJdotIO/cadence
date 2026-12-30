@@ -68,7 +68,12 @@ export const registerMediaScheme = () =>
   protocol.registerSchemesAsPrivileged([
     {
       scheme: SCHEME,
-      privileges: { standard: true, secure: true, stream: true },
+      privileges: {
+        standard: true,
+        secure: true,
+        stream: true,
+        corsEnabled: true,
+      },
     },
   ]);
 
@@ -112,7 +117,11 @@ export const serveMedia = (library: Library) =>
       const art = readArt(path);
       return art
         ? new Response(art.data.slice().buffer, {
-            headers: { 'content-type': art.type },
+            headers: {
+              'content-type': art.type,
+              // The window reads colours from covers, as it does from YouTube's.
+              'access-control-allow-origin': '*',
+            },
           })
         : new Response(null, { status: 404 });
     }

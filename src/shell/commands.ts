@@ -4,6 +4,7 @@ import type { SidePage } from '@/engine/sidebar';
 import type {
   AccountsState,
   Card,
+  Details,
   LocalView,
   PlaylistWords,
   Repeat,
@@ -128,12 +129,12 @@ export type Commands = {
     songId: string | null,
     shuffle: boolean,
   ) => void;
-  editTags: (
-    songId: string,
-    title: string,
-    artists: string[],
-    album: string,
-  ) => void;
+  /** Answers with the file's `Details`. */
+  songDetails: (songId: string) => void;
+  /** `cover` is a JPEG in base64, `''` to remove it, `null` to leave it. */
+  editDetails: (songId: string, details: Details, cover: string | null) => void;
+  /** Answers with the words, in the LRC format when they are timed. */
+  findLyrics: (title: string, artist: string, duration: number) => void;
   revealSong: (songId: string) => void;
   newMacPlaylist: (title: string, songs: Song[]) => void;
   renameMacPlaylist: (id: string, title: string) => void;
@@ -185,6 +186,24 @@ const picture: Check = (value) =>
   typeof value === 'string' &&
   value.length < 10_000_000 &&
   /^[A-Za-z0-9+/]+=*$/.test(value);
+const newCover: Check = (value) =>
+  value === null || value === '' || picture(value);
+const shortText: Check = (value) =>
+  typeof value === 'string' && value.length < 1000;
+const count: Check = (value) =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0;
+const details: Check = (value) => {
+  const one = (value ?? {}) as Partial<Details>;
+  return (
+    text(one.title) &&
+    names(one.artists) &&
+    [one.album, one.albumArtist, one.genre].every(shortText) &&
+    count(one.year) &&
+    count(one.track) &&
+    typeof one.lyrics === 'string' &&
+    one.lyrics.length < 100_000
+  );
+};
 const KINDS: Record<Card['kind'], true> = {
   artist: true,
   album: true,
@@ -271,7 +290,9 @@ const checks: Record<keyof Commands, Check[]> = {
   removeFolder: [address],
   rescanFolders: [],
   playLocal: [orNull(text), orNull(text), flag],
-  editTags: [text, text, names, text],
+  songDetails: [text],
+  editDetails: [text, details, newCover],
+  findLyrics: [text, shortText, count],
   revealSong: [text],
   newMacPlaylist: [text, songs],
   renameMacPlaylist: [text, text],

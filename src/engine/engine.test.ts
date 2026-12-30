@@ -800,3 +800,24 @@ test('shows new details of the file that plays, and loads it again', async () =>
   expect(engine.snapshot().player.song?.title).toBe('Low Water');
   expect(engine.snapshot().queue.entries[0]?.song.title).toBe('Low Water');
 });
+
+test('shows the words that a file carries, without asking anyone', async () => {
+  let asked = 0;
+  const { engine } = setUp({
+    fileLyrics: () => '[00:00.50] The harbour sleeps',
+    timedLyrics: {
+      find: async () => {
+        asked++;
+        return null;
+      },
+    },
+  });
+  engine.setSession('ready');
+  await engine.playSong(song('local:1'));
+  await settle();
+  expect(engine.snapshot().lyrics).toMatchObject({
+    status: 'synced',
+    lines: [{ time: 0.5, text: 'The harbour sleeps' }],
+  });
+  expect(asked).toBe(0);
+});

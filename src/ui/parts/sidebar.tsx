@@ -16,7 +16,7 @@ import { AccountSwitcher } from './accounts';
 import { Art } from './art';
 import { Bars } from './bars';
 import { Icon, type IconName } from './icons';
-import { cardMenu, placeMenu, sidebarMenu } from './menus';
+import { cardMenu, pageMenu, placeMenu, sidebarMenu } from './menus';
 import { setForming } from './playlist-form';
 import { createReorder, type Reorder } from './reorder';
 
@@ -35,6 +35,7 @@ import {
   setEditing,
   show,
   side,
+  local,
 } from '../client';
 import { calm, spring } from '../motion';
 
@@ -433,9 +434,8 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
           icon="mac"
           name="On this Mac"
           onOpen={() => show(macPlace())}
-          open={
-            props.open === 'mac' || (props.open?.startsWith('mac/') ?? false)
-          }
+          // A Mac playlist has its own row below.
+          open={props.open === macPlace()}
         />
         <For each={rest().pages}>
           {(page) => (
@@ -524,6 +524,43 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
               />
             </Row>
           )}
+        </For>
+        <For each={local().playlists}>
+          {(one) => {
+            const on = () =>
+              queue().source?.id === one.id && player().song !== null;
+            return (
+              <button
+                aria-current={
+                  props.open === macPlace(one.id) ? 'page' : undefined
+                }
+                class="place"
+                data-list
+                data-menu-of
+                data-on={on() ? '' : undefined}
+                data-tip
+                onClick={() => show(macPlace(one.id))}
+                onContextMenu={(event) => pageMenu(event, one.id)}
+                type="button"
+              >
+                <Art
+                  art={one.songs.find((song) => song.art)?.art}
+                  playlist={one.id}
+                  size={36}
+                />
+                <span class="place-words">
+                  <span class="clip">{one.title}</span>
+                  <span class="clip mac-mark">
+                    <Icon name="mac" size={12} />
+                    Mac playlist
+                  </span>
+                </span>
+                <Show when={on()}>
+                  <Bars moving={player().status === 'playing'} />
+                </Show>
+              </button>
+            );
+          }}
         </For>
         <Show when={rest().cards.length > 0}>
           <div class="sidebar-head side-more" data-key="more">

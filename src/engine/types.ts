@@ -316,6 +316,21 @@ export type AccountsState = {
 };
 
 /** A playlist kept on this computer. Its songs can be files or YouTube's. */
+/** What a music file says about itself, as the editor shows it. */
+export type Details = {
+  title: string;
+  artists: string[];
+  album: string;
+  /** Several names or genres are separated by semicolons. */
+  albumArtist: string;
+  genre: string;
+  /** `0` when the file does not say. */
+  year: number;
+  track: number;
+  /** Plain, or in the LRC format with a time on each line. */
+  lyrics: string;
+};
+
 export type MacPlaylist = { id: string; title: string; songs: Song[] };
 
 /** The music on this computer. */

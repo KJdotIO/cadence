@@ -11,11 +11,13 @@ import {
   Switch,
 } from 'solid-js';
 
+import { isLocal } from '@/engine/local';
 import {
   homePlace,
   type Place,
   readPlace,
   settingsPlace,
+  macPlace,
 } from '@/engine/places';
 
 import {
@@ -48,12 +50,14 @@ import { AddSongs } from './parts/add-songs';
 import { AlbumPage } from './parts/album';
 import { ArtistPage } from './parts/artist';
 import { Bar } from './parts/bar';
+import { DetailsForm } from './parts/details';
 import { ExplorePage, MoodPage } from './parts/explore';
 import { GridPage } from './parts/grid';
 import { HomePage } from './parts/home';
 import { Icon } from './parts/icons';
 import { LibraryPage } from './parts/library';
-import { LocalPage, TagEditor } from './parts/local';
+import { LocalPage } from './parts/local';
+import { MacDialogs } from './parts/mac-dialogs';
 import { menuKeys, Menus } from './parts/menus';
 import { NowPlaying } from './parts/now-playing';
 import { toHeading } from './parts/page';
@@ -201,9 +205,13 @@ export function App(): JSX.Element {
       else {
         const source = queue().source?.id;
         // Radio has no page of its own.
-        if (!source || source.startsWith('radio/')) return;
+        if (!source || source.startsWith('radio/') || isLocal(source)) return;
         closeRoom(true);
-        show(source);
+        show(
+          source === 'mac' || source.startsWith('mac:')
+            ? macPlace(source === 'mac' ? undefined : source)
+            : source,
+        );
         setReveal((count) => count + 1);
       }
     } else if (command || event.altKey) return;
@@ -394,7 +402,8 @@ export function App(): JSX.Element {
         <DeletePlaylist />
         <RemoveAccount />
       </Show>
-      <TagEditor />
+      <DetailsForm />
+      <MacDialogs />
       <Toast />
     </Show>
   );

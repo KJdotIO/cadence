@@ -1,118 +1,138 @@
-.mac {
-  padding: 0 32px 32px;
+/* The details of a file */
+
+.dialog-details {
+  width: min(640px, 100%);
 }
 
-.mac-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+.details {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
 }
 
-.mac-tools .field {
-  margin: 0 0 0 auto;
-}
-
-form.mac-tools .field {
-  margin: 0;
-}
-
-.mac-songs {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.mac-heading {
-  margin: 24px 0 8px;
-  font-size: 17px;
-}
-
-.mac-lists {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mac-lists .button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mac-song {
+.details-body {
   display: grid;
-  grid-template-columns: 40px minmax(0, 5fr) minmax(0, 3fr) 48px;
-  align-items: center;
-  gap: 0 14px;
-  width: 100%;
-  height: 52px;
-  padding: 0 8px;
-  text-align: left;
-  cursor: pointer;
-  border-radius: 8px;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 16px 20px;
+  /* Room for the rings around fields, which a scroller would cut off. */
+  margin: 12px -4px 0;
+  padding: 4px;
 }
 
-.mac-song[data-playing] .mac-name > :first-child {
-  color: var(--accent);
-}
-
-.mac-name {
+.details-side {
   display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 8px;
+}
+
+.details-side .cover-art {
+  width: 160px !important;
+  height: 160px !important;
+}
+
+.details-fields {
+  display: grid;
+  gap: 10px;
   min-width: 0;
 }
 
-.mac-faint {
+.details-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 64px;
+  gap: 8px;
+}
+
+.detail {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.detail > span,
+.details-head label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.details .field {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.details-hint {
   font-size: 12px;
   color: var(--ink-2);
 }
 
-.mac-empty {
-  padding: 32px 0;
-  color: var(--ink-2);
+.details-lyrics {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 6px;
 }
 
-.mac-folder {
+.details-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 40px;
 }
 
-.tags {
-  width: min(420px, 90vw);
-  margin: auto;
-  padding: 24px;
-  color: var(--ink);
-  background: var(--page);
-  border: 1px solid var(--edge);
-  border-radius: 14px;
+.details textarea {
+  height: 128px;
+  padding: 9px 12px;
+  font: inherit;
+  line-height: 18px;
+  resize: none;
 }
 
-.tags::backdrop {
-  background: rgb(0 0 0 / 0.5);
+.details-actions {
+  margin-top: 16px;
 }
 
-.tags label + .mac-faint {
-  margin-top: 12px;
-}
-
-.tags label {
-  display: grid;
-  margin-top: 14px;
+.details-actions .form-wrong {
   font-size: 12px;
   color: var(--ink-2);
 }
 
-.tags .field {
-  margin-top: 4px;
-  color: var(--ink);
+/* The folders of music */
+
+.folders {
+  display: grid;
+  gap: 2px;
+  max-height: 260px;
+  margin: 16px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .mac-song:hover {
-    background: var(--hover);
-  }
+.folders li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.folder-words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.folder-words > :last-child {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.folders-actions {
+  justify-content: space-between;
+}
+
+/* A Mac playlist in the sidebar */
+
+.place-words > .clip.mac-mark {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }

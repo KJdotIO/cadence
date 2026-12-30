@@ -79,6 +79,8 @@ const squared = async (file: File): Promise<string> => {
     picture.close();
   }
 };
+export { JPEG, squared };
+
 /** One of ours is a drawing, and YouTube only takes pictures. */
 const painted = async (address: string): Promise<string> => {
   if (address.startsWith(JPEG)) return address;

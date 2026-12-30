@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { lineAt, parseLrc, parseTtml, passages } from './lyrics';
+import { lineAt, parseLrc, parseTtml, passages, toLrc } from './lyrics';
 
 test('reads times, repeated times, offsets and empty lines', () => {
   const lines = parseLrc(
@@ -92,4 +92,13 @@ test('a long line without an end does not count as a break', () => {
 test('reads a long text without ends before the test runs out of time', () => {
   expect(parseTtml('<p begin="1s">'.repeat(200_000))).toEqual([]);
   expect(parseTtml(`${'<p '.repeat(200_000)}</p>`)).toEqual([]);
+});
+
+test('writes timed lyrics so that they read back', () => {
+  const lines = [
+    { time: 0.5, text: 'One' },
+    { time: 119.999, text: 'Two' },
+  ];
+  expect(toLrc({ synced: true, lines })).toBe('[00:00.50] One\n[02:00.00] Two');
+  expect(toLrc({ synced: false, lines })).toBe('One\nTwo');
 });

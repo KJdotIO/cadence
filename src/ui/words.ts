@@ -22,3 +22,10 @@ export const spokenTime = (seconds: number): string => {
 };
 
 export const names = (artists: string[]): string => artists.join(', ');
+
+/** "48 min" or "3 hr 5 min", for a whole list. */
+export const total = (seconds: number): string => {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours} hr ${minutes % 60} min` : `${minutes} min`;
+};

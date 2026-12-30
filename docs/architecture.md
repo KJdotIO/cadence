@@ -83,16 +83,16 @@ Step 3 matters because YouTube can play the wrong thing without saying so: asked
 
 Cadence's queue is the real one. YouTube's queue holds only the current song and the next, because that lets YouTube join the two without a gap.
 
-| Situation | Rule |
-|---|---|
-| You click a song | Load it directly, remove what follows it in YouTube's queue, then add Cadence's next song |
-| Any song starts | Compare it with the one Cadence expected. If it is wrong, load the right one at once |
-| Nothing comes next | Cadence stops, repeats, or asks YouTube for radio songs and puts them in its own queue |
-| You change what is next | Replace it at once. In the last few seconds, being right matters more than having no gap |
-| A song cannot play | Mark it, say why, go to the next. Stop after three in a row |
-| Shuffle | Cadence shuffles its own list. YouTube's shuffle stays off |
-| The same song twice | Each place in the queue has its own identity |
-| Launch | Cadence restores its own queue, never YouTube's |
+| Situation               | Rule                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| You click a song        | Load it directly, remove what follows it in YouTube's queue, then add Cadence's next song |
+| Any song starts         | Compare it with the one Cadence expected. If it is wrong, load the right one at once      |
+| Nothing comes next      | Cadence stops, repeats, or asks YouTube for radio songs and puts them in its own queue    |
+| You change what is next | Replace it at once. In the last few seconds, being right matters more than having no gap  |
+| A song cannot play      | Mark it, say why, go to the next. Stop after three in a row                               |
+| Shuffle                 | Cadence shuffles its own list. YouTube's shuffle stays off                                |
+| The same song twice     | Each place in the queue has its own identity                                              |
+| Launch                  | Cadence restores its own queue, never YouTube's                                           |
 
 YouTube remembers a last queue for each account. Playing in Cadence may replace it on your other devices.
 
@@ -141,16 +141,16 @@ Closing the window destroys Cadence's page and nothing else. The engine and the 
 
 ## When things break
 
-| What breaks | What you see | What we do |
-|---|---|---|
-| One shelf or song has an unknown shape | That item is missing | Leave it out and carry on |
-| One screen's reply changes | The saved copy, with a note | Fix one parser |
-| The player ignores a command | A short wait | Retry, then reload the player |
-| Cadence's page freezes or crashes | The music carries on | Open the page again from the engine's state |
-| The hidden page crashes | The sound stops, then returns | Restart it at the same song and time |
-| The connection drops | Saved pages still work | Retry, slower each time |
-| The session expires | "Sign in again", queue kept | As above |
-| YouTube changes the player itself | Playback stops, with a clear message | Ship an update |
+| What breaks                            | What you see                         | What we do                                  |
+| -------------------------------------- | ------------------------------------ | ------------------------------------------- |
+| One shelf or song has an unknown shape | That item is missing                 | Leave it out and carry on                   |
+| One screen's reply changes             | The saved copy, with a note          | Fix one parser                              |
+| The player ignores a command           | A short wait                         | Retry, then reload the player               |
+| Cadence's page freezes or crashes      | The music carries on                 | Open the page again from the engine's state |
+| The hidden page crashes                | The sound stops, then returns        | Restart it at the same song and time        |
+| The connection drops                   | Saved pages still work               | Retry, slower each time                     |
+| The session expires                    | "Sign in again", queue kept          | As above                                    |
+| YouTube changes the player itself      | Playback stops, with a clear message | Ship an update                              |
 
 Cadence never loads new code while it runs. Whoever controlled that download would control your session.
 

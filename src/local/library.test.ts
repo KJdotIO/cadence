@@ -102,11 +102,28 @@ for (const kind of ['wav', 'm4a'] as const) {
     const [song] = library.view().songs;
     library.createPlaylist('Mine', [song]);
 
-    await library.edit(song.id, {
+    const details = {
       title: 'New name',
       artists: ['One', 'Two'],
       album: 'Record',
-    });
+      albumArtist: 'One',
+      genre: 'Folk; Ambient',
+      year: 2024,
+      track: 3,
+      lyrics: '[00:00.50] The harbour sleeps',
+    };
+    // A one pixel picture, as the editor sends it.
+    const cover =
+      '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=';
+    await library.edit(song.id, details, cover);
+
+    expect(library.details(song.id)).toEqual(details);
+    expect(library.view().songs[0]?.art).toMatch(/^cadence-media:/);
+    await library.edit(song.id, details, null);
+    expect(library.view().songs[0]?.art).toBeDefined();
+    await library.edit(song.id, details, '');
+    expect(library.view().songs[0]?.art).toBeUndefined();
+    expect(library.lyrics(song.id)).toBe(details.lyrics);
 
     expect(readFacts(file)).toMatchObject({
       title: 'New name',

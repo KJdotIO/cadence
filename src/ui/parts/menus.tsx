@@ -13,8 +13,9 @@ import { isLocal } from '@/engine/local';
 
 import { setAdding } from './add-songs';
 import { Art } from './art';
+import { editDetails } from './details';
 import { Icon, type IconName } from './icons';
-import { editTags } from './local';
+import { setDeleting as deleteMac, setFolders, setNaming } from './mac-dialogs';
 import { setDeleting, setForming } from './playlist-form';
 
 import {
@@ -216,12 +217,14 @@ export const songMenu = (
   song: Song & Partial<Pick<Row, 'key' | 'playable'>>,
   { uid, list, onGo }: From = {},
 ): void => {
+  /** The Mac playlist that this row is in, if it is in one. */
+  const mac = list?.startsWith('mac:') ? list : null;
   // YouTube knows nothing of a file.
   if (isLocal(song.id)) {
     ask(
       event,
       tidy([
-        ...localItems(song, null),
+        ...localItems(song, mac),
         ...(uid !== undefined && uid !== player().uid
           ? ([
               'line',
@@ -254,6 +257,7 @@ export const songMenu = (
       'line',
       adding(song),
       addingToMac(song),
+      ...(mac ? [removingFromMac(mac, song)] : []),
       ...(list && song.key && isOwn(list)
         ? [
             {
@@ -295,7 +299,7 @@ const addingToMac = (song: Song): Item => ({
     {
       icon: 'plus',
       name: 'New playlist',
-      run: () => void send('newMacPlaylist', song.title, [{ ...song }]),
+      run: () => setNaming({ songs: [{ ...song }] }),
     },
     ...(local().playlists.length > 0 ? (['line'] as const) : []),
     ...local().playlists.map(({ id, title }) => ({
@@ -309,38 +313,54 @@ const addingToMac = (song: Song): Item => ({
   ],
 });
 
+const removingFromMac = (list: string, song: Song): Item => ({
+  icon: 'minus',
+  name: 'Remove from playlist',
+  run: () => void send('removeFromMacPlaylist', list, song.id),
+});
+
 const localItems = (song: Song, list: string | null): Item[] => [
   ...waiting((last) => void send('add', [{ ...song }], last)),
   'line',
   addingToMac(song),
-  ...(list
-    ? [
-        {
-          icon: 'minus',
-          name: 'Remove from playlist',
-          run: () => void send('removeFromMacPlaylist', list, song.id),
-        } as const,
-      ]
-    : []),
-  ...(isLocal(song.id)
-    ? ([
-        'line',
-        { icon: 'edit', name: 'Edit details', run: () => editTags(song) },
-        {
-          icon: 'library',
-          name: 'Show in Finder',
-          run: () => void send('revealSong', song.id),
-        },
-      ] as const)
-    : []),
+  ...(list ? [removingFromMac(list, song)] : []),
+  'line',
+  { icon: 'edit', name: 'Edit details', run: () => void editDetails(song) },
+  {
+    icon: 'folder',
+    name: 'Show in Finder',
+    run: () => void send('revealSong', song.id),
+  },
 ];
 
-/** The menu of a song on this Mac, or in a Mac playlist. */
-export const localMenu = (
-  event: MouseEvent,
-  song: Song,
-  list: string | null,
-): void => ask(event, tidy(localItems(song, list)));
+/** The menu of a Mac playlist, or with `null` of the files on this Mac. */
+export const pageMenu = (event: MouseEvent, id: string | null): void => {
+  const list = local().playlists.find((one) => one.id === id);
+  if (list) {
+    ask(
+      event,
+      tidy([
+        ...(list.songs.length > 0
+          ? waiting((last) => void send('add', [...list.songs], last))
+          : []),
+        'line',
+        { icon: 'edit', name: 'Rename', run: () => setNaming({ list }) },
+        { icon: 'bin', name: 'Delete', run: () => deleteMac(list) },
+      ]),
+    );
+    return;
+  }
+  ask(event, [
+    { icon: 'plus', name: 'New Mac playlist', run: () => setNaming({}) },
+    'line',
+    { icon: 'folder', name: 'Folders', run: () => setFolders({}) },
+    {
+      icon: 'repeat',
+      name: 'Rescan folders',
+      run: () => void send('rescanFolders'),
+    },
+  ]);
+};
 
 /** Your own playlists cannot be taken out of the library, only deleted. When
  *  Cadence does not know whose it is, it does not offer to. */

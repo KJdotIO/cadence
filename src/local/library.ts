@@ -6,9 +6,15 @@ import { extname, join, sep } from 'node:path';
 
 import { LOCAL } from '@/engine/local';
 
-import { readFacts, type Tags, writeTags } from './tags';
+import { readDetails, readFacts, readLyrics, writeDetails } from './tags';
 
-import type { LocalView, MacPlaylist, Song, Store } from '@/engine/types';
+import type {
+  Details,
+  LocalView,
+  MacPlaylist,
+  Song,
+  Store,
+} from '@/engine/types';
 
 const AUDIO = new Set([
   '.aac',
@@ -174,6 +180,12 @@ export const createLibrary = (
     savePlaylists();
   };
 
+  const known = (id: string): Entry => {
+    const entry = entries.get(id);
+    if (!entry) throw new Error('That file is no longer in your folders.');
+    return entry;
+  };
+
   return {
     view,
     scan,
@@ -191,10 +203,14 @@ export const createLibrary = (
     },
     /** The file of a song, only if it is one that the library has. */
     path: (id: string): string | null => entries.get(id)?.path ?? null,
-    edit: async (id: string, tags: Tags) => {
+    details: (id: string): Details => readDetails(known(id).path),
+    lyrics: (id: string): string | null => {
       const entry = entries.get(id);
-      if (!entry) throw new Error('That file is no longer in your folders.');
-      writeTags(entry.path, tags);
+      return entry ? readLyrics(entry.path) : null;
+    },
+    edit: async (id: string, details: Details, cover: string | null = null) => {
+      const entry = known(id);
+      writeDetails(entry.path, details, cover);
       await note(entry.path);
       save();
       // A playlist keeps its own copy of what a song is called.

@@ -24,6 +24,19 @@ export const parseLrc = (text: string): LyricLine[] => {
   return lines.toSorted((a, b) => a.time - b.time);
 };
 
+/** The other way round: plain lines without times, or in the LRC format. */
+export const toLrc = (found: { synced: boolean; lines: LyricLine[] }): string =>
+  found.lines
+    .map(({ time, text }) => {
+      if (!found.synced) return text;
+      // Whole hundredths first, so that 59.999 does not become 60 seconds.
+      const all = Math.round(time * 100);
+      const minutes = String(Math.floor(all / 6000)).padStart(2, '0');
+      const seconds = ((all % 6000) / 100).toFixed(2).padStart(5, '0');
+      return `[${minutes}:${seconds}] ${text}`;
+    })
+    .join('\n');
+
 /** Reads "1:02.5", "00:01:02.500" or "62.5s" as seconds. */
 const seconds = (text: string | undefined): number | undefined => {
   if (!text) return undefined;

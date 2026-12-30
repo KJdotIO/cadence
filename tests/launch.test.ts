@@ -458,7 +458,7 @@ test('switches between two accounts with only one hidden page running at a time'
   await expect(window.locator('.bar')).toContainText('Slow Tide');
 });
 
-test('plays, seeks and edits a file from a folder', async () => {
+test('plays a file from a folder, edits it and keeps a Mac playlist', async () => {
   // Ten seconds of silence.
   const data = Buffer.alloc(160_000);
   const head = Buffer.alloc(44);
@@ -511,21 +511,63 @@ test('plays, seeks and edits a file from a folder', async () => {
   await window
     .locator('.sidebar .place', { hasText: 'On this Mac' })
     .click({ timeout: 15_000 });
-  await window.locator('.mac-song', { hasText: 'Slow Tide' }).click();
+  const row = (title: string) => window.locator('.row', { hasText: title });
+  await row('Slow Tide').click();
   const bar = window.locator('.bar');
   await expect(bar).toContainText('Slow Tide');
   // The time only moves when the sound does.
   await expect(bar).toContainText('0:02', { timeout: 10_000 });
   await expect(bar.getByRole('button', { name: 'Like' })).toHaveCount(0);
 
-  await window
-    .locator('.mac-song', { hasText: 'Slow Tide' })
-    .click({ button: 'right' });
+  await row('Slow Tide').click({ button: 'right' });
   await window.getByRole('menuitem', { name: 'Edit details' }).click();
-  await window.getByLabel('Title').fill('Low Water');
-  await window.getByRole('button', { name: 'Save' }).click();
+  const editor = window.getByRole('dialog', { name: 'Edit details' });
+  await expect(editor.getByLabel('Title')).toBeEnabled();
+  await editor.getByLabel('Title').fill('Low Water');
+  await editor.getByLabel('Year').fill('2024');
+  await editor.getByLabel('Lyrics').fill('[00:00.50] The harbour sleeps');
+  const picture = await window.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 300;
+    const on = canvas.getContext('2d')!;
+    on.fillStyle = '#2f6f73';
+    on.fillRect(0, 0, 300, 300);
+    on.fillStyle = '#e8c07d';
+    on.arc(150, 150, 70, 0, 7);
+    on.fill();
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await editor.getByLabel('Cover').setInputFiles({
+    name: 'cover.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(picture, 'base64'),
+  });
   await expect(
-    window.locator('.mac-song', { hasText: 'Low Water' }),
+    editor.getByRole('button', { name: 'Remove cover' }),
   ).toBeVisible();
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeHidden();
+  await expect(row('Low Water')).toBeVisible();
   await expect(bar).toContainText('Low Water');
+  // The cover in the file reaches the screen.
+  await expect
+    .poll(() =>
+      bar
+        .locator('img')
+        .first()
+        .evaluate((image) =>
+          image instanceof HTMLImageElement ? image.naturalWidth : 0,
+        ),
+    )
+    .toBe(300);
+
+  await row('Low Water').click({ button: 'right' });
+  await window.getByRole('menuitem', { name: 'Add to Mac playlist' }).click();
+  await window.getByRole('menuitem', { name: 'New playlist' }).click();
+  const naming = window.getByRole('dialog', { name: 'New Mac playlist' });
+  await naming.getByLabel('Name').fill('Evening');
+  await naming.getByRole('button', { name: 'Create' }).click();
+  await window.locator('.sidebar .place', { hasText: 'Evening' }).click();
+  await expect(window.getByRole('heading', { name: 'Evening' })).toBeVisible();
+  await expect(row('Low Water')).toBeVisible();
 });
