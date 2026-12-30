@@ -299,6 +299,7 @@ export const createDemo = (state: string | null): Bridge => {
       { id: artistId('Oda Finch'), name: 'Oda Finch' },
     ]);
 
+  if (state === 'timing') storeFor('default').write('timing:song-0', -300);
   if (state === 'podcast')
     storeFor('default').write('episodes', [{ song: episode, position: 125 }]);
 

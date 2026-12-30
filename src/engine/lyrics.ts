@@ -1,5 +1,24 @@
 import type { LyricLine } from './types';
 
+// Keep the source untouched. The seek bar, line links and word fills all
+// use the same times as the lyrics panel.
+export const shiftLines = (lines: LyricLine[], offset: number): LyricLine[] => {
+  if (!offset) return lines;
+  const shift = (time: number) => Math.max(0, time + offset / 1000);
+  return lines.map((line) => ({
+    ...line,
+    time: shift(line.time),
+    ...(line.end !== undefined && { end: shift(line.end) }),
+    ...(line.words && {
+      words: line.words.map((word) => ({
+        ...word,
+        time: shift(word.time),
+        end: shift(word.end),
+      })),
+    }),
+  }));
+};
+
 const stamp = /\[(\d+):(\d+)(?:[.:](\d+))?\]/g;
 
 /** Reads timed lyrics in the LRC format. */

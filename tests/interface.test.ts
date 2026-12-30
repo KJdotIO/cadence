@@ -1119,3 +1119,36 @@ test('an episode resumes on Home with skip controls, speed and a menu', async ({
     0,
   );
 });
+
+test('lyrics timing moves the line’s seek point and resets with the keyboard', async ({
+  page,
+}) => {
+  await play(page);
+  await page.keyboard.press('Space');
+  await page.locator('.bar').getByLabel('Lyrics').click();
+  const group = page.getByRole('group', { name: 'Lyrics timing' });
+  await group.getByText('Earlier').click();
+  await expect(group).toContainText('-0.1 s');
+  const line = page.locator('.lyrics-line').first();
+  await line.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.seek-room .seek-time').first()).toHaveText(
+    '0:13',
+  );
+  await group.getByText('Later').click();
+  await group.getByText('Later').click();
+  await expect(group).toContainText('+0.1 s');
+  await group.getByText('Reset').press('Enter');
+  await expect(group).toContainText('0.0 s');
+  await expect(group.getByText('Reset')).toBeDisabled();
+});
+
+test('untimed lyrics have no timing controls', async ({ page }) => {
+  await open(page);
+  await page.locator('.row[id]', { hasText: 'Violet Hour' }).first().click();
+  await page.locator('.bar').getByLabel('Lyrics').click();
+  await expect(page.locator('.lyrics-plain')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Lyrics timing' })).toHaveCount(
+    0,
+  );
+});

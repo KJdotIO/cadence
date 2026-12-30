@@ -4,7 +4,7 @@
 
 Everything is in `~/Library/Application Support/Cadence`.
 
-- `cadence.db` holds your settings and, for each account, its name, handle and picture, a scrambled form (a SHA-256 hash) of its YouTube identifier, your queue and where you left off, your listening history, your blocked artists, unfinished episodes and podcast speed, your recent searches, and saved copies of pages and lyrics.
+- `cadence.db` holds your settings and, for each account, its name, handle and picture, a scrambled form (a SHA-256 hash) of its YouTube identifier, your queue and where you left off, your listening history, your blocked artists, unfinished episodes and podcast speed, your recent searches, your lyrics timing adjustments, and saved copies of pages and lyrics.
 - `diary.log` notes when Cadence starts, quits or crashes. It starts again when it passes 100 KB.
 - `cadence.db` also holds the folders of music you add, what's in them and your Mac playlists. Every account on this Mac shares them. The files stay where they are, and Cadence changes one only when you edit its details.
 - Each account's YouTube sign-in is kept in cookies in its own browser session, as in a web browser. They aren't encrypted, because Electron can only do that in an app signed with an Apple certificate.

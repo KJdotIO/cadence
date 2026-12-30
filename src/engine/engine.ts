@@ -450,15 +450,24 @@ export class Engine {
     const mine = ++this.chosen;
     const { pages } = this;
     const playlist = await pages.arrive(id);
+    // Extending a shuffled queue keeps the first pick. Give the last page
+    // the same chance as the first, unless somebody picked a particular row.
+    const whole =
+      playlist?.partial &&
+      shuffle &&
+      key === null &&
+      this.settings.freshShuffle;
+    const rows = whole
+      ? await pages.allSongs(id)
+      : playlist && pages.playable(playlist);
     // Something else was chosen in the meantime.
     if (pages !== this.pages || mine !== this.chosen || turn !== this.turn) {
       return;
     }
-    if (!playlist) {
+    if (!playlist || !rows) {
       this.notice('That didn’t load. Try again.');
       return;
     }
-    const rows = pages.playable(playlist);
     if (rows.length === 0) return;
     const found = rows.findIndex((row) => row.key === key);
     // An artist's page names the same songs by their ids.
@@ -482,7 +491,8 @@ export class Engine {
         this.heard(),
       ),
     );
-    this.filling = playlist.partial ? { id, from: playlist.rows.length } : null;
+    this.filling =
+      !whole && playlist.partial ? { id, from: playlist.rows.length } : null;
     this.failures = 0;
     await this.start();
   }
@@ -788,6 +798,20 @@ export class Engine {
       await this.playList(card.id, null, shuffle);
   }
 
+  nudgeLyrics(id: string, step: number): void {
+    const words = this.lyrics;
+    if (
+      words?.status !== 'synced' ||
+      words.songId !== id ||
+      ![-1, 0, 1].includes(step)
+    )
+      return;
+    const offset = step === 0 ? 0 : (words.offset ?? 0) + step * 100;
+    this.ports.store.write(`timing:${id}`, offset);
+    this.lyrics = { ...words, offset };
+    this.ports.emit({ type: 'lyrics', lyrics: this.lyrics });
+  }
+
   async loadLyrics(song: Song): Promise<void> {
     /** Only the last question counts, whichever answer comes last. */
     const mine = ++this.lyricsAsked;
@@ -795,8 +819,12 @@ export class Engine {
     const { lyricsFrom } = this.settings;
     const show = (lyrics: Lyrics) => {
       if (pages !== this.pages || this.player.song?.id !== song.id) return;
-      this.lyrics = lyrics;
-      this.ports.emit({ type: 'lyrics', lyrics });
+      const offset =
+        lyrics.status === 'synced'
+          ? this.ports.store.read<number>(`timing:${song.id}`)?.value
+          : 0;
+      this.lyrics = offset ? { ...lyrics, offset } : lyrics;
+      this.ports.emit({ type: 'lyrics', lyrics: this.lyrics });
     };
     // Words in a file come first. They are read each time, as they can change.
     const own = isLocal(song.id) ? this.ports.fileLyrics?.(song.id) : null;

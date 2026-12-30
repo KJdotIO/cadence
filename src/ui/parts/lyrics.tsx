@@ -99,6 +99,39 @@ function Dots(props: { from: number; to: number }): JSX.Element {
   );
 }
 
+function Timing(props: { songId: string }): JSX.Element {
+  const offset = () => (lyrics()?.offset ?? 0) / 1000;
+  const change = (step: number) => void send('nudgeLyrics', props.songId, step);
+  return (
+    <div aria-label="Lyrics timing" class="lyrics-timing" role="group">
+      <button
+        class="button"
+        data-plain
+        onClick={() => change(-1)}
+        type="button"
+      >
+        Earlier
+      </button>
+      <output aria-label="Timing adjustment">
+        {offset() > 0 ? '+' : ''}
+        {offset().toFixed(1)} s
+      </output>
+      <button class="button" data-plain onClick={() => change(1)} type="button">
+        Later
+      </button>
+      <button
+        class="button"
+        data-plain
+        disabled={!offset()}
+        onClick={() => change(0)}
+        type="button"
+      >
+        Reset
+      </button>
+    </div>
+  );
+}
+
 function Timed(props: {
   songId: string;
   lines: LyricLine[];
@@ -298,6 +331,7 @@ function Timed(props: {
       >
         Back to current line
       </button>
+      <Timing songId={props.songId} />
     </div>
   );
 }

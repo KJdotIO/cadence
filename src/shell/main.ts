@@ -553,6 +553,7 @@ function run() {
     clearWaiting: () => engine.clearWaiting(),
     undo: () => engine.undo(),
     like: (songId, liked) => engine.pages.like(songId, liked),
+    nudgeLyrics: (id, step) => engine.nudgeLyrics(id, step),
     retryLyrics: () => {
       const { song } = engine.snapshot().player;
       if (song) void engine.loadLyrics(song);

@@ -111,6 +111,7 @@ export type Commands = {
   clearWaiting: () => void;
   undo: () => void;
   like: (songId: string, liked: boolean) => void;
+  nudgeLyrics: (id: string, step: number) => void;
   retryLyrics: () => void;
   signIn: () => void;
   signOut: () => void;
@@ -336,6 +337,7 @@ const checks: Record<keyof Commands, Check[]> = {
   clearWaiting: [],
   undo: [],
   like: [text, flag],
+  nudgeLyrics: [text, finite],
   retryLyrics: [],
   signIn: [],
   signOut: [],

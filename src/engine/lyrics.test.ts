@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { lineAt, parseLrc, parseTtml, passages } from './lyrics';
+import { lineAt, parseLrc, parseTtml, passages, shiftLines } from './lyrics';
 
 test('reads times, repeated times, offsets and empty lines', () => {
   const lines = parseLrc(
@@ -110,4 +110,26 @@ test('has no word times when only part of a line has them', () => {
     '<p begin="1.0"><span begin="1.0" end="1.5">One</span> two</p>',
   );
   expect(line).toEqual({ time: 1, text: 'One two' });
+});
+
+test('nudges lines and words together without changing the original times', () => {
+  const lines = [
+    {
+      time: 0.05,
+      end: 2,
+      text: 'Line',
+      words: [{ time: 1, end: 2, text: 'Line' }],
+    },
+  ];
+  expect(shiftLines(lines, -100)).toEqual([
+    {
+      time: 0,
+      end: 1.9,
+      text: 'Line',
+      words: [{ time: 0.9, end: 1.9, text: 'Line' }],
+    },
+  ]);
+  expect(shiftLines(lines, 100)[0].words?.[0].time).toBe(1.1);
+  expect(shiftLines(lines, 0)).toBe(lines);
+  expect(lines[0].time).toBe(0.05);
 });

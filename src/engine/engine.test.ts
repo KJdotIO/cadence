@@ -1069,3 +1069,116 @@ test('a downloaded episode shares progress with the same recording on YouTube', 
   expect(calls.at(-1)).toBe('play talk 43');
   expect(engine.snapshot().episodes).toHaveLength(1);
 });
+
+test('timing adjustments belong to one song and only apply to synced lyrics', async () => {
+  const { engine, store } = setUp({
+    timedLyrics: {
+      find: async (one) => ({ ...timed('words'), synced: one.id !== 'b' }),
+    },
+  });
+  await engine.playSong(song('a'));
+  await settle();
+  engine.nudgeLyrics('a', -1);
+  engine.nudgeLyrics('a', -1);
+  expect(engine.snapshot().lyrics?.offset).toBe(-200);
+  await engine.playSong(song('b'));
+  await settle();
+  engine.nudgeLyrics('a', 1);
+  engine.nudgeLyrics('b', 1);
+  expect(store.read('timing:b')).toBeNull();
+  expect(engine.snapshot().lyrics?.offset).toBeUndefined();
+  const restored = setUp({ store }).engine;
+  await restored.playSong(song('a'));
+  expect(restored.snapshot().lyrics?.offset).toBe(-200);
+  restored.nudgeLyrics('a', 0);
+  await restored.loadLyrics(song('a'));
+  expect(restored.snapshot().lyrics?.offset ?? 0).toBe(0);
+});
+
+test('Fresh Shuffle can pick the last page first and keeps every playable row once', async () => {
+  const last = Promise.withResolvers<void>();
+  const songs = Array.from({ length: 2000 }, (_, i) => row(`song-${i}`));
+  songs[555].playable = false;
+  const { engine, calls, store } = setUp({
+    catalogue: {
+      playlist: async (id) => ({
+        playlist: {
+          id,
+          title: 'All songs',
+          rows: songs.slice(0, 100),
+          partial: true,
+        },
+        more: '100',
+      }),
+      more: async (token) => {
+        const from = Number(token);
+        if (from === 1900) await last.promise;
+        return {
+          rows: songs.slice(from, from + 100),
+          more: from < 1900 ? String(from + 100) : undefined,
+        };
+      },
+    },
+  });
+  engine.setSession('ready');
+  engine.set('freshShuffle', true);
+  store.write(
+    'heard',
+    songs.slice(0, 100).map((one) => one.id),
+  );
+  const wanted = songs.filter((one) => one.playable).map((one) => one.id);
+  // Give every candidate the same draw: swap the first and last entries.
+  const random = Math.random;
+  let draw = 0;
+  try {
+    Math.random = () => (draw++ % (wanted.length - 1) === 0 ? 0 : 0.99999);
+    const started = engine.playList('p', null, true);
+    await settle();
+    expect(engine.pages.playlist('p')?.rows).toHaveLength(1900);
+    last.resolve();
+    await started;
+    await settle();
+    expect(calls[0]).toBe('play song-1999');
+    const { queue } = engine.snapshot();
+    expect(queue.entries).toHaveLength(wanted.length);
+    expect(new Set(queue.entries.map(({ song }) => song.id)).size).toBe(
+      wanted.length,
+    );
+    expect(queue.unshuffled?.map(({ song }) => song.id)).toEqual(wanted);
+  } finally {
+    Math.random = random;
+    last.resolve();
+  }
+});
+
+test('a later pick wins while a full shuffle loads, and an explicit row starts immediately', async () => {
+  const rest = Promise.withResolvers<void>();
+  const { engine, calls } = setUp({ catalogue: longList(() => rest.promise) });
+  engine.setSession('ready');
+  const loading = engine.playList('p', null, true);
+  await settle();
+  expect(calls).toEqual([]);
+  await engine.playList('p', 'key-b', true);
+  expect(calls).toEqual(['play b']);
+  rest.resolve();
+  await loading;
+  expect(calls).toEqual(['play b']);
+  expect(engine.snapshot().queue.entries).toHaveLength(3);
+});
+
+test('a failed last page keeps the old queue instead of shuffling the first page', async () => {
+  const { engine, events } = setUp({
+    catalogue: longList(async () => {
+      throw new Error('offline');
+    }),
+  });
+  engine.setSession('ready');
+  await engine.playSong(song('before'));
+  const before = queued(engine);
+  await engine.playList('p', null, true);
+  expect(queued(engine)).toBe(before);
+  expect(events.at(-1)).toMatchObject({
+    type: 'notice',
+    text: 'That didn’t load. Try again.',
+  });
+});
