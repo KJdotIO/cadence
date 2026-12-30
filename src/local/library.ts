@@ -1,6 +1,7 @@
 /** The music in the folders that somebody chose, and the playlists kept on
  *  this computer. Both belong to the computer, not to an account. */
 import { createHash, randomUUID } from 'node:crypto';
+import { type FSWatcher, watch } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 
@@ -166,6 +167,7 @@ export const createLibrary = (
       return;
     }
     scanning = true;
+    look();
     tell();
     try {
       do {
@@ -176,6 +178,38 @@ export const createLibrary = (
     } finally {
       scanning = false;
       tell();
+    }
+  };
+
+  /** One for each folder that is there, while somebody watches. */
+  const watchers = new Map<string, FSWatcher>();
+  let watching = false;
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  const look = () => {
+    if (!watching) return;
+    for (const [folder, watcher] of watchers) {
+      if (folders.includes(folder)) continue;
+      watcher.close();
+      watchers.delete(folder);
+    }
+    for (const folder of folders) {
+      if (watchers.has(folder)) continue;
+      try {
+        const watcher = watch(folder, { recursive: true }, (_, name) => {
+          // Cadence's own work on a file is hidden, as is macOS's.
+          if (name?.split(sep).some((part) => part.startsWith('.'))) return;
+          // A copy arrives in many steps. One look after the last is enough.
+          clearTimeout(soon);
+          soon = setTimeout(() => void scan(), 800);
+        });
+        watcher.on('error', () => {
+          watcher.close();
+          watchers.delete(folder);
+        });
+        watchers.set(folder, watcher);
+      } catch {
+        // A disk that isn't there now.
+      }
     }
   };
 
@@ -193,6 +227,17 @@ export const createLibrary = (
   return {
     view,
     scan,
+    /** Notices files that arrive, change or go from now on. */
+    watch: () => {
+      watching = true;
+      look();
+    },
+    close: () => {
+      watching = false;
+      clearTimeout(soon);
+      for (const watcher of watchers.values()) watcher.close();
+      watchers.clear();
+    },
     addFolder: async (folder: string) => {
       if (!folders.includes(folder)) {
         folders = [...folders, folder];

@@ -232,3 +232,21 @@ test('changes a front cover and keeps the other pictures', () => {
   expect(kinds()).toEqual([PictureType.FrontCover, PictureType.BackCover]);
   expect(fs.readdirSync(folder)).toEqual(['two.wav']);
 });
+
+test('notices a file that arrives and one that goes', async () => {
+  const library = createLibrary(memory(), () => undefined);
+  await library.addFolder(folder);
+  library.watch();
+  const file = path.join(folder, 'Late.wav');
+  fs.writeFileSync(file, wav());
+  await expect
+    .poll(() => library.view().songs.map((song) => song.title), {
+      timeout: 8000,
+    })
+    .toEqual(['Late']);
+  fs.rmSync(file);
+  await expect
+    .poll(() => library.view().songs.length, { timeout: 8000 })
+    .toBe(0);
+  library.close();
+});

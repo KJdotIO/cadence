@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync } from 'node:fs';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, stat } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
 import betaLightIcon from '@assets/icon/beta-light.png?asset';
@@ -483,6 +483,22 @@ function run() {
       const [folder] = picked.filePaths;
       if (folder) await library.addFolder(folder);
     },
+    addFolders: async (paths) => {
+      let added = 0;
+      for (const path of paths) {
+        const found = await stat(path).catch(() => null);
+        if (!found?.isDirectory()) continue;
+        await library.addFolder(path);
+        added++;
+      }
+      emit({
+        type: 'notice',
+        text: added
+          ? `Added ${added === 1 ? 'the folder' : `${added} folders`} to On this Mac.`
+          : 'Drop a folder, not a file.',
+        undo: false,
+      });
+    },
     removeFolder: (folder) => library.removeFolder(folder),
     rescanFolders: () => library.scan(),
     playLocal: (listId, songId, shuffle) => {
@@ -642,6 +658,7 @@ function run() {
     clearTimeout(tidy);
     accounts.close();
     downloads.stop();
+    library.close();
     rmSync(downloadWork, { recursive: true, force: true });
     engine.remember();
     const opened = window.get();
@@ -659,6 +676,7 @@ function run() {
   // Our own page first, so that it never waits for YouTube's.
   window.open();
   youtube.open();
+  library.watch();
   void library.scan();
   void accounts.retryStalePartitions();
 }

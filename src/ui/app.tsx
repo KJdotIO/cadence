@@ -52,6 +52,7 @@ import { AlbumPage } from './parts/album';
 import { ArtistPage } from './parts/artist';
 import { Bar } from './parts/bar';
 import { DetailsForm } from './parts/details';
+import { FolderDrop } from './parts/drop';
 import { ExplorePage, MoodPage } from './parts/explore';
 import { GridPage } from './parts/grid';
 import { HomePage } from './parts/home';
@@ -407,6 +408,7 @@ export function App(): JSX.Element {
       <DetailsForm />
       <MacDialogs />
       <Toast />
+      <FolderDrop />
     </Show>
   );
 }

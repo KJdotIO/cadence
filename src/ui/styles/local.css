@@ -115,3 +115,26 @@
   align-items: center;
   gap: 4px;
 }
+
+/* Folders being dragged onto the window */
+
+.drop-here {
+  position: fixed;
+  z-index: 40;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  /* The window below still gets the drag. */
+  pointer-events: none;
+  background: var(--overlay);
+  border: 2px dashed var(--edge-strong);
+  border-radius: 14px;
+  animation: appear 150ms ease;
+}
+
+.drop-here > span {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  font-weight: 600;
+}

@@ -33,6 +33,8 @@ export type Panel = 'lyrics' | 'queue' | null;
 
 export type Bridge = {
   platform: string;
+  /** Where a dropped file is. Not there in the demo. */
+  pathOf?: (file: File) => string;
   send: (name: string, args: unknown[]) => Promise<unknown>;
   listen: (hear: (event: EngineEvent | ShellEvent) => void) => void;
 };
@@ -475,6 +477,8 @@ export const seek = (seconds: number): void => {
 type Listener = (event: ShellEvent) => void;
 const listeners = new Set<Listener>();
 /** Hears what the menus and the small player ask, also from before. */
+export const pathOf = (file: File): string => bridge.pathOf?.(file) ?? '';
+
 export const onShell = (hear: Listener) => {
   listeners.add(hear);
   void send('opened').then((event) => event && hear(event as ShellEvent));
