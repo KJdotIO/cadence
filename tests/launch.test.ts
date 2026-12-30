@@ -102,6 +102,9 @@ const savePlaying = () => {
   store.close();
 };
 
+// Each has its own profile, so they can run beside each other.
+test.describe.configure({ mode: 'parallel' });
+
 test('a first launch asks you to sign in', async () => {
   await launch();
   const window = await opened();

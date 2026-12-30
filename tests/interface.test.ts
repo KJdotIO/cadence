@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import {
   _electron as electron,
+  type ElectronApplication,
   expect,
   type Locator,
   type Page,
@@ -20,7 +21,7 @@ const WIDE = [1200, 800] as const;
 
 const test = base.extend<
   { size: readonly [width: number, height: number] },
-  { address: string }
+  { address: string; app: ElectronApplication }
 >({
   size: [WIDE, { option: true }],
   address: [
@@ -40,24 +41,45 @@ const test = base.extend<
     },
     { scope: 'worker' },
   ],
-  page: async ({ address, size }, use) => {
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-test-'));
-    const app = await electron.launch({
-      args: [
-        path.join(import.meta.dirname, 'window.cjs'),
-        address,
-        `--user-data-dir=${profile}`,
-      ],
-    });
-    const page = await app.firstWindow();
+  // Starting Electron costs more than most tests, so a worker starts it once.
+  app: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-test-'));
+      const app = await electron.launch({
+        args: [
+          path.join(import.meta.dirname, 'window.cjs'),
+          `--user-data-dir=${profile}`,
+        ],
+      });
+      await use(app);
+      await app.close();
+      fs.rmSync(profile, { recursive: true, force: true });
+    },
+    { scope: 'worker' },
+  ],
+  page: async ({ address, app, size }, use) => {
+    const opened = app.waitForEvent('window');
     await app.evaluate(
-      ({ BrowserWindow }, [width, height]) =>
-        BrowserWindow.getAllWindows()[0].setContentSize(width, height),
-      size,
+      ({ BrowserWindow }, { url, width, height }) => {
+        // A session of its own, in memory: nothing is left from other tests.
+        const window = new BrowserWindow({
+          show: false,
+          useContentSize: true,
+          width,
+          height,
+          webPreferences: {
+            backgroundThrottling: false,
+            partition: `test-${Date.now()}-${Math.random()}`,
+          },
+        });
+        void window.loadURL(url);
+      },
+      { url: address, width: size[0], height: size[1] },
     );
+    const page = await opened;
     await use(page);
-    await app.close();
-    fs.rmSync(profile, { recursive: true, force: true });
+    await page.close();
   },
 });
 test.describe.configure({ mode: 'parallel' });
