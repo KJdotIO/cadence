@@ -246,6 +246,13 @@ test('a song can be heard, and then the queue goes on', async () => {
   expect(queue.source?.id).toBe('p');
 });
 
+test('an episode plays on its own, with no music behind it', async () => {
+  const { engine } = await playing();
+  await engine.playSong({ ...song('talk'), kind: 'episode' });
+  expect(queued(engine)).toEqual(['talk'].join(''));
+  expect(engine.snapshot().queue.source?.id).toBe('talk');
+});
+
 test('radio from the song that plays does not start it again', async () => {
   const { engine, calls, report } = await playing();
   report('a', 40);
@@ -1015,6 +1022,7 @@ test('even a short episode resumes in the first and last minute and remembers it
   expect(engine.snapshot().episodes[0].position).toBe(6);
   expect(engine.played()[0].kind).toBe('episode');
   expect(rates).toEqual([1, 1.5]);
+  engine.add([song('tune')], true);
   await engine.next();
   expect(engine.snapshot().player.speed).toBe(1);
   engine.setPodcastSpeed(2);

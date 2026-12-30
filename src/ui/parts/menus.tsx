@@ -391,11 +391,15 @@ export const songMenu = (
         ? []
         : ([
             ...waiting((last) => void send('add', [{ ...song }], last)),
-            {
-              icon: 'radio',
-              name: 'Start radio',
-              run: () => void send('startRadio', { ...song }),
-            },
+            ...(song.kind === 'episode'
+              ? []
+              : [
+                  {
+                    icon: 'radio',
+                    name: 'Start radio',
+                    run: () => void send('startRadio', { ...song }),
+                  } as const,
+                ]),
           ] as const)),
       'line',
       adding(song),

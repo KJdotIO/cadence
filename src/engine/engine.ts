@@ -575,7 +575,7 @@ export class Engine {
     await this.start();
   }
 
-  /** Plays one song, and then songs like it. */
+  /** Plays one song, and then songs like it. An episode plays on its own. */
   async playSong(chosen: Song, from = 0): Promise<void> {
     // A file has no radio. It plays on its own.
     if (isLocal(chosen.id)) {
@@ -584,17 +584,22 @@ export class Engine {
       return;
     }
     const song = this.pages.withHeart(chosen);
-    const source: Source = {
-      id: `radio/${song.id}`,
-      title: `${song.title} radio`,
-    };
+    // A radio is music. Nobody wants it after somebody talking.
+    const alone = song.kind === 'episode';
+    const source: Source = alone
+      ? { id: song.id, title: song.title }
+      : { id: `radio/${song.id}`, title: `${song.title} radio` };
     const shuffle = this.queue.unshuffled !== null;
     this.setQueue(Q.playList(this.queue, [song], 0, source, shuffle));
-    const filling = { id: source.id, from: 0 };
+    const filling = alone ? null : { id: source.id, from: 0 };
     this.filling = filling;
     this.chosen++;
     this.notePlayedSong(song);
     this.failures = 0;
+    if (!filling) {
+      await this.start(from);
+      return;
+    }
     const { pages } = this;
     const started = this.start(from);
     // The song matters more than what follows it.
