@@ -423,6 +423,8 @@ export const createAccountController = (ports: Ports) => {
             ports.onNotice(
               'Couldn’t check which account this is. Try signing in again.',
             );
+            // Its cookies would be taken for this account after a restart.
+            await safeClearPartition(partitionForActive());
             return;
           }
           // Otherwise this is the session already in use: carry on.
@@ -515,6 +517,7 @@ export const createAccountController = (ports: Ports) => {
       serialize(() => {
         if (
           pending ||
+          expired.has(accounts.active) ||
           (fromPartition !== undefined && fromPartition !== expectedPartition())
         ) {
           return;

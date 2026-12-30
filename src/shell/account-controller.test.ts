@@ -797,7 +797,7 @@ const gated = (rootStore: ReturnType<typeof openStore>) => {
       ready: () => gate.open(),
       closeSignIn: () => void log.push('closeSignIn'),
       switchPartition: () => gate.drop(),
-      clearPartition: async () => undefined,
+      clearPartition: async (part) => void log.push(`clear:${part}`),
       signIn: () => undefined,
       signInNew: () => void log.push('signInNew'),
     }),
@@ -816,7 +816,7 @@ const oneAccount: AccountsState = {
 test('an unverified sign-in after an account expired does not open that account', async () => {
   const rootStore = openStore(file);
   rootStore.writeAccount('accounts', oneAccount);
-  const { controller, gate, sessions, notices } = gated(rootStore);
+  const { controller, gate, sessions, notices, log } = gated(rootStore);
 
   await controller.onSignedOut();
   await controller.onSignedIn(null);
@@ -825,6 +825,12 @@ test('an unverified sign-in after an account expired does not open that account'
   expect(gate.isOpen()).toBe(false);
   expect(sessions.at(-1)).toBe('signed-out');
   expect(sessions).not.toContain('ready');
+  // The refused sign-in must not be there to accept after a restart.
+  expect(log).toContain(`clear:${partitionFor(DEFAULT_ACCOUNT)}`);
+  // Nor may it rename the account, even with nothing to identify it by.
+  await controller.onProfile(null, { name: 'Somebody else' });
+  await controller.onProfile('hash-a', { name: 'Somebody else' });
+  expect(controller.state().list[0]?.name).toBe('Account A');
   controller.close();
   rootStore.close();
 });

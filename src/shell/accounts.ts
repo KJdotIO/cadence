@@ -178,7 +178,8 @@ export const applyProfile = (
   const index = state.list.findIndex((account) => account.id === id);
   if (index < 0) return { state, updated: false };
   const current = state.list[index];
-  if (hash && current.hash && current.hash !== hash) {
+  // A known account only takes a profile that is proven to be its own.
+  if (current.hash && current.hash !== hash) {
     return { state, updated: false };
   }
   const next: Account = {
