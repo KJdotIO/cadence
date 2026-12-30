@@ -14,6 +14,8 @@ import {
 
 import { BREAK, passages } from '@/engine/lyrics';
 
+import { lineMenu } from './menus';
+
 import { keepTime, lyrics, player, position, seek, send } from '../client';
 
 import type { LyricLine } from '@/engine/types';
@@ -39,7 +41,11 @@ const ANCHOR = 0.38;
 /** Movement starts a little early, so that a line arrives as it is sung. */
 const LEAD = 0.2;
 
-function Timed(props: { lines: LyricLine[]; source?: string }): JSX.Element {
+function Timed(props: {
+  songId: string;
+  lines: LyricLine[];
+  source?: string;
+}): JSX.Element {
   let view!: HTMLDivElement;
   let column!: HTMLDivElement;
   keepTime();
@@ -172,6 +178,9 @@ function Timed(props: { lines: LyricLine[]; source?: string }): JSX.Element {
                       setFollowing(true);
                     });
                   }}
+                  onContextMenu={(event) =>
+                    lineMenu(event, props.songId, item.time)
+                  }
                   tabindex={i() === stop() ? 0 : -1}
                   type="button"
                 >
@@ -234,7 +243,11 @@ export function Lyrics(): JSX.Element {
         {(found) => (
           // A new song starts with a new view, at its own first line.
           <Show keyed when={found().songId}>
-            <Timed lines={found().lines} source={found().source} />
+            <Timed
+              lines={found().lines}
+              songId={found().songId}
+              source={found().source}
+            />
           </Show>
         )}
       </Match>

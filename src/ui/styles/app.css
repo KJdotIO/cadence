@@ -357,6 +357,12 @@
   background: var(--selected);
 }
 
+/* A song is over it, and can be let go there. */
+.place[data-drop] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .place:hover {
     color: var(--ink);

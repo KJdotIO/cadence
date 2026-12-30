@@ -346,7 +346,9 @@ const checks: Record<keyof Commands, Check[]> = {
   copy: [
     (value) =>
       address(value) &&
-      (value as string).startsWith('https://music.youtube.com/'),
+      ['https://music.youtube.com/', 'https://youtu.be/'].some((start) =>
+        (value as string).startsWith(start),
+      ),
   ],
   sort: [
     text,

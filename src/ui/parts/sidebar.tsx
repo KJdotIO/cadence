@@ -19,6 +19,7 @@ import { Icon, type IconName } from './icons';
 import { cardMenu, pageMenu, placeMenu, sidebarMenu } from './menus';
 import { setForming } from './playlist-form';
 import { createReorder, type Reorder } from './reorder';
+import { takes, toMac, toYouTube } from './song-drag';
 
 import {
   back,
@@ -221,6 +222,7 @@ function List(props: {
       onClick={(event) => props.onOpen(event)}
       onContextMenu={(event) => cardMenu(event, list(), true)}
       type="button"
+      {...takes(list().own ? toYouTube(list().id) : null)}
     >
       <Words card={list()} />
       <Show when={on()}>
@@ -565,6 +567,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
                 onClick={() => show(macPlace(one.id))}
                 onContextMenu={(event) => pageMenu(event, one.id)}
                 type="button"
+                {...takes(toMac(one.id, one.title))}
               >
                 <Art
                   art={one.art ?? one.songs.find((song) => song.art)?.art}

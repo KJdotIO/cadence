@@ -30,6 +30,7 @@ import {
   move,
   place,
   player,
+  position,
   queue,
   say,
   searchCalls,
@@ -39,6 +40,7 @@ import {
   side,
   views,
 } from '../client';
+import { time } from '../words';
 
 import type { SidePage } from '@/engine/sidebar';
 import type { Card, Row, Song } from '@/engine/types';
@@ -146,6 +148,37 @@ const copy = (path: string): Item => ({
     say('Link copied');
   },
 });
+
+/** A link that starts part-way in. It goes to YouTube, which takes a time. */
+const copyAt = (songId: string, seconds: number): Item => {
+  const at = Math.floor(seconds);
+  return {
+    icon: 'link',
+    name: `Copy link at ${time(at)}`,
+    run: () => {
+      void send('copy', `https://youtu.be/${songId}?t=${at}`);
+      say('Link copied');
+    },
+  };
+};
+
+/** Before this, a link to the start says the same. */
+const WORTH = 5;
+
+/** The time link of the song that plays, once it is some way in. */
+const copyHere = (songId: string): Item[] =>
+  player().song?.id === songId && position() >= WORTH
+    ? [copyAt(songId, position())]
+    : [];
+
+/** The menu of a line of lyrics. */
+export const lineMenu = (
+  event: MouseEvent,
+  songId: string,
+  seconds: number,
+): void => {
+  if (!isLocal(songId)) ask(event, [copyAt(songId, seconds)]);
+};
 
 const waiting = (add: (last: boolean) => void): Item[] => [
   { icon: 'playNext', name: 'Play next', run: () => add(false) },
@@ -256,6 +289,7 @@ export const songMenu = (
         ...(file ? downloading(song) : []),
         'line',
         copy(`watch?v=${song.id}`),
+        ...copyHere(song.id),
       ]),
     );
     return;
@@ -298,6 +332,7 @@ export const songMenu = (
         run: () => void send('like', song.id, !liked),
       },
       copy(`watch?v=${song.id}`),
+      ...copyHere(song.id),
       ...(uid !== undefined && uid !== player().uid
         ? ([
             'line',

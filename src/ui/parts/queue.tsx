@@ -12,6 +12,7 @@ import { isLocal } from '@/engine/local';
 import { Art } from './art';
 import { Bars } from './bars';
 import { Icon, Swap } from './icons';
+import { setNaming } from './mac-dialogs';
 import { menuKeys, songMenu } from './menus';
 import { createReorder } from './reorder';
 import { ROW, Rows, type RowsHandle } from './rows';
@@ -33,6 +34,10 @@ export function Queue(props: { onGo?: () => void }): JSX.Element {
   const entries = () => queue().entries;
   const now = () => queue().index;
   const waits = () => entries().length - 1 > now();
+  /** Every song of the queue once, to keep as a playlist. */
+  const queued = () => [
+    ...new Map(entries().map(({ song }) => [song.id, { ...song }])).values(),
+  ];
   /** The row that the keyboard is on. It belongs to the song, not the place. */
   const [chosen, setChosen] = createSignal<number | null>(null);
   const active = createMemo(() => {
@@ -107,16 +112,28 @@ export function Queue(props: { onGo?: () => void }): JSX.Element {
               : 'Nothing plays after this song'}
           </p>
         </div>
-        <Show when={waits()}>
-          <button
-            class="button"
-            data-plain
-            onClick={() => void send('clearWaiting')}
-            type="button"
-          >
-            Clear
-          </button>
-        </Show>
+        <div class="queue-actions">
+          <Show when={entries().length > 1}>
+            <button
+              class="button"
+              data-plain
+              onClick={() => setNaming({ songs: queued() })}
+              type="button"
+            >
+              Save
+            </button>
+          </Show>
+          <Show when={waits()}>
+            <button
+              class="button"
+              data-plain
+              onClick={() => void send('clearWaiting')}
+              type="button"
+            >
+              Clear
+            </button>
+          </Show>
+        </div>
       </div>
       <p class="unseen" role="status">
         {moved()}
