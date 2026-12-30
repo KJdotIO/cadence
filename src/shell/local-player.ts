@@ -7,11 +7,13 @@ import { Readable } from 'node:stream';
 
 import { BrowserWindow, protocol } from 'electron';
 
+import { Superseded } from '@/engine/engine';
 import { LOCAL } from '@/engine/local';
 import { readArt } from '@/local/tags';
 
 import type { Player, Report, Song } from '@/engine/types';
 import type { Library } from '@/local/library';
+import type { Streams } from '@/youtube/stream';
 
 const SCHEME = 'cadence-media';
 const PAGE = `${SCHEME}://local/player`;
@@ -31,35 +33,56 @@ const TYPES: Record<string, string> = {
 };
 
 /** Runs in the hidden page. It talks back through its console. */
-const HTML = `<!doctype html><meta charset="utf-8"><audio id="audio"></audio><script>
-const audio = document.getElementById('audio');
+const HTML = `<!doctype html><meta charset="utf-8"><body><script>
+let audio = new Audio();
+/** The next song, loading behind this one so the change has no gap. */
+let ahead = new Audio();
 let id = null;
+let level = 1;
+let gain = 1;
+let looping = false;
 const say = (what) => console.log('cadence:' + what);
-audio.addEventListener('ended', () => say('ended'));
+for (const one of [audio, ahead]) {
+  one.preload = 'auto';
+  document.body.append(one);
+  one.addEventListener('ended', () => one === audio && say('ended'));
+}
+const loud = () => { audio.volume = level * gain; };
 const media = navigator.mediaSession;
 for (const action of ['play', 'pause', 'nexttrack', 'previoustrack']) {
   media.setActionHandler(action, () => say('media:' + action));
 }
 media.setActionHandler('seekto', (e) => say('media:seekto:' + e.seekTime));
 window.player = {
-  load: async (next, at, about) => {
+  load: async (next, src, at, about, quieter) => {
     id = next;
-    audio.src = '${SCHEME}://local/file/' + next.slice(${LOCAL.length});
+    gain = quieter;
+    audio.pause();
+    if (ahead.src === src) [audio, ahead] = [ahead, audio];
+    else audio.src = src;
+    ahead.removeAttribute('src');
+    audio.loop = looping;
+    loud();
     media.metadata = new MediaMetadata(about);
     audio.playbackRate = 1;
     audio.currentTime = at;
     await audio.play();
   },
+  prepare: (src) => {
+    if (!src) ahead.removeAttribute('src');
+    else if (ahead.src !== src) ahead.src = src;
+  },
   resume: () => void audio.play().catch(() => {}),
   pause: () => audio.pause(),
   speed: (rate) => { audio.playbackRate = rate; },
   seek: (seconds) => { audio.currentTime = seconds; },
-  volume: (percent) => { audio.volume = percent / 100; },
-  loop: (on) => { audio.loop = on; },
+  volume: (percent) => { level = percent / 100; loud(); },
+  loop: (on) => { looping = on; audio.loop = on; },
   read: () => id && !audio.ended ? {
     id,
     playing: !audio.paused,
     position: audio.currentTime,
+    speed: audio.playbackRate,
     duration: Number.isFinite(audio.duration) ? audio.duration : 0,
   } : null,
 };
@@ -106,12 +129,17 @@ const serveFile = async (path: string, range: string | null) => {
 };
 
 /** Only songs that the library has can be read, by their ids. */
-export const serveMedia = (library: Library) =>
+export const serveMedia = (library: Library, streams: Streams) =>
   protocol.handle(SCHEME, async (request) => {
-    // "/player", "/file/<id>" or "/art/<id>".
+    // "/player", "/stream/<id>", "/file/<id>" or "/art/<id>".
     const [, kind, name] = new URL(request.url).pathname.split('/');
     if (kind === 'player') {
       return new Response(HTML, { headers: { 'content-type': 'text/html' } });
+    }
+    if (kind === 'stream') {
+      return streams
+        .serve(name ?? '', request.headers.get('range'))
+        .catch(() => new Response(null, { status: 502 }));
     }
     if (kind === 'cover') {
       const file = library.cover(name ?? '');
@@ -154,7 +182,14 @@ type Events = {
 export const createLocalPlayer = (
   events: Events,
   about: (id: string) => Song | undefined,
+  /** For songs from YouTube: how much to turn each one down. */
+  streams?: Streams,
 ) => {
+  const source = (id: string) =>
+    streams
+      ? `${SCHEME}://local/stream/${encodeURIComponent(id)}`
+      : `${SCHEME}://local/file/${id.slice(LOCAL.length)}`;
+  let turn = 0;
   let window: BrowserWindow | null = null;
   let ready: Promise<void> = Promise.resolve();
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -203,26 +238,48 @@ export const createLocalPlayer = (
 
   const player: Player = {
     play: async (id, at = 0) => {
+      const mine = ++turn;
+      const check = () => {
+        if (mine !== turn) throw new Superseded();
+      };
       open();
       const song = about(id);
       const metadata = {
         title: song?.title ?? '',
         artist: song?.artists.join(', ') ?? '',
         album: song?.album ?? '',
-        artwork: song?.art ? [{ src: song.art }] : [],
+        artwork: song?.art
+          ? [{ src: song.art.replaceAll('{size}', '512') }]
+          : [],
       };
-      const args = [id, at, metadata].map((one) => JSON.stringify(one));
-      await run(`player.load(${args.join(', ')})`);
+      // YouTube turns loud songs down, and never quiet ones up.
+      const loudness = streams ? (await streams.address(id)).loudness : 0;
+      check();
+      const quieter = Math.min(1, 10 ** (-loudness / 20));
+      const args = [id, source(id), at, metadata, quieter].map((one) =>
+        JSON.stringify(one),
+      );
+      const began = run(`player.load(${args.join(', ')})`);
+      await began.catch((error: unknown) => {
+        check();
+        throw error;
+      });
+      check();
       watch();
     },
     skip: (id) => player.play(id),
-    // Nothing to line up: a file starts at once.
-    prepare: () => Promise.resolve(),
+    prepare: async (id) => {
+      // A file starts at once. A song from YouTube is better fetched early.
+      if (!streams) return;
+      if (id) await streams.address(id);
+      await run(`player.prepare(${JSON.stringify(id ? source(id) : null)})`);
+    },
     resume: () => {
       tell('player.resume()');
       watch();
     },
     pause: () => {
+      turn++;
       clearInterval(timer);
       tell('player.pause()');
     },

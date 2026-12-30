@@ -20,14 +20,10 @@ import { openStore } from '@/shell/store';
  * to, so nothing here needs a network.
  */
 
-const YOUTUBE = `<!doctype html>
-<ytmusic-app></ytmusic-app><div id="movie_player"></div><div id="queue"></div>
-<script>
-  const find = (selector) => document.querySelector(selector);
-  find('ytmusic-app').networkManager = {};
-  find('#movie_player').loadVideoById = () => {};
-  find('#queue').dispatch = () => {};
-</script>`;
+const settings = (more: object) =>
+  `<script>ytcfg.set(${JSON.stringify({ INNERTUBE_CONTEXT: { client: {} }, ...more })});</script>`;
+
+const YOUTUBE = `<!doctype html>${settings({ LOGGED_IN: false })}`;
 
 let profile: string;
 let app: ElectronApplication;
@@ -53,14 +49,20 @@ const launch = async (page = YOUTUBE) => {
   await app.evaluate(({ session }, page) => {
     session
       .fromPartition('persist:youtube')
-      .protocol.handle(
-        'https',
-        () => new Response(page, { headers: { 'content-type': 'text/html' } }),
-      );
+      .protocol.handle('https', (request) => {
+        if (!request.url.includes('/youtubei/')) {
+          return new Response(page, {
+            headers: { 'content-type': 'text/html' },
+          });
+        }
+        const menu = /<!--menu:(.*?)-->/.exec(page)?.[1];
+        const asked = request.url.includes('account_menu');
+        return new Response((asked && menu) || '{}');
+      });
   }, page);
 };
 
-/** The window that people see. YouTube's hidden page is a window too. */
+/** The window that people see. A player is a window too. */
 const shown = () =>
   app.windows().find((page) => page.url().includes('view=main'));
 const opened = async () => {
@@ -150,9 +152,10 @@ test('signing in leaves the welcome screen while YouTube reloads', async () => {
       if (new URL(request.url).hostname === 'accounts.google.com') {
         return Response.redirect('https://music.youtube.com/', 302);
       }
-      return new Response('<!doctype html><ytmusic-app></ytmusic-app>', {
-        headers: { 'content-type': 'text/html' },
-      });
+      return new Response(
+        '<script>ytcfg.set({"INNERTUBE_CONTEXT":{"client":{}},"LOGGED_IN":true});</script>',
+        { headers: { 'content-type': 'text/html' } },
+      );
     });
   });
 
@@ -221,40 +224,26 @@ test('the zoom is still there in the next window', async () => {
   await expect.poll(ratio).toBeCloseTo(before);
 });
 
-const signedInPage = (datasyncId: string, name: string) => `<!doctype html>
-<ytmusic-app></ytmusic-app><div id="movie_player"></div><div id="queue"></div>
-<script>
-  window.ytcfg = {
-    get: (key) => (key === 'LOGGED_IN' ? true : key === 'DATASYNC_ID' ? ${JSON.stringify(datasyncId)} : ''),
-  };
-  const find = (selector) => document.querySelector(selector);
-  find('ytmusic-app').networkManager = {
-    fetch: async (path) => {
-      if (path === '/account/account_menu') {
-        return {
-          actions: [{
-            openPopupAction: {
-              popup: {
-                multiPageMenuRenderer: {
-                  header: {
-                    activeAccountHeaderRenderer: {
-                      accountName: { runs: [{ text: ${JSON.stringify(name)} }] },
-                    },
-                  },
+const signedInPage = (datasyncId: string, name: string) => {
+  const menu = {
+    actions: [
+      {
+        openPopupAction: {
+          popup: {
+            multiPageMenuRenderer: {
+              header: {
+                activeAccountHeaderRenderer: {
+                  accountName: { runs: [{ text: name }] },
                 },
               },
             },
-          }],
-        };
-      }
-      return {};
-    },
+          },
+        },
+      },
+    ],
   };
-  find('#movie_player').loadVideoById = () => {};
-  find('#movie_player').setVolume = () => {};
-  find('#movie_player').pauseVideo = () => {};
-  find('#queue').dispatch = () => {};
-</script>`;
+  return `<!doctype html><!--menu:${JSON.stringify(menu)}-->${settings({ LOGGED_IN: true, DATASYNC_ID: datasyncId })}`;
+};
 
 test('existing single-account data stays signed in with queue and history intact after upgrade', async () => {
   const datasyncId = 'user-one-datasync';
@@ -304,11 +293,16 @@ test('existing single-account data stays signed in with queue and history intact
     ({ session }, page) => {
       session
         .fromPartition('persist:youtube')
-        .protocol.handle(
-          'https',
-          () =>
-            new Response(page, { headers: { 'content-type': 'text/html' } }),
-        );
+        .protocol.handle('https', (request) => {
+          if (!request.url.includes('/youtubei/')) {
+            return new Response(page, {
+              headers: { 'content-type': 'text/html' },
+            });
+          }
+          const menu = /<!--menu:(.*?)-->/.exec(page)?.[1];
+          const asked = request.url.includes('account_menu');
+          return new Response((asked && menu) || '{}');
+        });
     },
     signedInPage(datasyncId, 'Maren Vale'),
   );
@@ -329,7 +323,7 @@ test('existing single-account data stays signed in with queue and history intact
   ).toHaveCount(0);
 });
 
-test('switches between two accounts with only one hidden page running at a time', async () => {
+test('switches between two accounts with no hidden page', async () => {
   const hash1 = createHash('sha256').update('acct-1').digest('hex');
   const hash2 = createHash('sha256').update('acct-2').digest('hex');
   const store = openStore(path.join(profile, 'cadence.db'));
@@ -399,13 +393,16 @@ test('switches between two accounts with only one hidden page running at a time'
   await app.evaluate(
     ({ session }, pages) => {
       for (const [part, html] of pages) {
-        session
-          .fromPartition(part)
-          .protocol.handle(
-            'https',
-            () =>
-              new Response(html, { headers: { 'content-type': 'text/html' } }),
-          );
+        session.fromPartition(part).protocol.handle('https', (request) => {
+          if (!request.url.includes('/youtubei/')) {
+            return new Response(html, {
+              headers: { 'content-type': 'text/html' },
+            });
+          }
+          const menu = /<!--menu:(.*?)-->/.exec(html)?.[1];
+          const asked = request.url.includes('account_menu');
+          return new Response((asked && menu) || '{}');
+        });
       }
     },
     [
@@ -426,7 +423,7 @@ test('switches between two accounts with only one hidden page running at a time'
           (w) => !w.webContents.getURL().includes('view=main'),
         ).length,
     );
-  expect(await hiddenCount()).toBe(1);
+  expect(await hiddenCount()).toBe(0);
 
   // Switch to Oda Finch from the sidebar.
   await window.getByRole('button', { name: 'Account: Maren Vale' }).click();
@@ -439,7 +436,7 @@ test('switches between two accounts with only one hidden page running at a time'
     timeout: 15_000,
   });
   await expect(window.locator('.bar')).toContainText('1:35');
-  expect(await hiddenCount()).toBe(1);
+  expect(await hiddenCount()).toBe(0);
 
   // Remove Oda Finch in Settings and verify it deletes her data and switches back.
   await window.getByRole('button', { name: 'Settings' }).click();
@@ -452,7 +449,7 @@ test('switches between two accounts with only one hidden page running at a time'
   await expect(window.locator('.bar')).toContainText('Slow Tide', {
     timeout: 15_000,
   });
-  await expect.poll(hiddenCount).toBe(1);
+  await expect.poll(hiddenCount).toBe(0);
 
   // Finding 11: app menu "Remove Account…" opens confirmation instead of deleting at once.
   await choose('Remove Account…');
@@ -507,11 +504,16 @@ test('plays a file from a folder, edits it and keeps a Mac playlist', async () =
     ({ session }, page) => {
       session
         .fromPartition('persist:youtube')
-        .protocol.handle(
-          'https',
-          () =>
-            new Response(page, { headers: { 'content-type': 'text/html' } }),
-        );
+        .protocol.handle('https', (request) => {
+          if (!request.url.includes('/youtubei/')) {
+            return new Response(page, {
+              headers: { 'content-type': 'text/html' },
+            });
+          }
+          const menu = /<!--menu:(.*?)-->/.exec(page)?.[1];
+          const asked = request.url.includes('account_menu');
+          return new Response((asked && menu) || '{}');
+        });
     },
     signedInPage('files', 'Maren Vale'),
   );
@@ -625,11 +627,16 @@ cp "${sound}" "\${out%/*}/\${1##*v=}.source.m4a"
     ({ session }, page) => {
       session
         .fromPartition('persist:youtube')
-        .protocol.handle(
-          'https',
-          () =>
-            new Response(page, { headers: { 'content-type': 'text/html' } }),
-        );
+        .protocol.handle('https', (request) => {
+          if (!request.url.includes('/youtubei/')) {
+            return new Response(page, {
+              headers: { 'content-type': 'text/html' },
+            });
+          }
+          const menu = /<!--menu:(.*?)-->/.exec(page)?.[1];
+          const asked = request.url.includes('account_menu');
+          return new Response((asked && menu) || '{}');
+        });
     },
     signedInPage('files', 'Maren Vale'),
   );

@@ -33,6 +33,8 @@ import { createDownloads, type DownloadQueue } from '@/local/downloads';
 import { createLibrary, idOf, isAudio } from '@/local/library';
 import { combine } from '@/local/router';
 import { createYouTube } from '@/youtube';
+import { createHistory } from '@/youtube/history';
+import { createStreams } from '@/youtube/stream';
 
 import { createAccountController } from './account-controller';
 import { timedLyrics } from './better-lyrics';
@@ -61,13 +63,13 @@ import type { EngineEvent, PlayerState, Snapshot, Song } from '@/engine/types';
 
 /** `--rehearse` runs against a copied profile without touching the account. */
 const rehearse = process.argv.includes('--rehearse');
-const folder = import.meta.dirname;
 /** How long a pause lasts before YouTube's page is opened afresh. */
 const LONG_PAUSE = 5 * 60_000;
 
-// A beta is a second app, with data of its own.
+// A beta is a second app, with data of its own. So is this trial of playing
+// without YouTube's page.
 const beta = version.includes('-');
-const name = beta ? 'Cadence Beta' : 'Cadence';
+const name = 'Cadence Direct';
 const dockIcons = beta
   ? { dark: betaIcon, light: betaLightIcon }
   : { dark: darkIcon, light: lightIcon };
@@ -104,7 +106,12 @@ function run() {
     if (!downloads) return;
     window.send({ type: 'downloads', downloads: downloads.view() });
   };
-  serveMedia(library);
+  const streams = createStreams({
+    fetch: (url, init) => net.fetch(url, init),
+    fallback: (id) => ytdlp.address(id),
+    note,
+  });
+  serveMedia(library, streams);
 
   const mediaKey = (action: string, time?: number) => {
     if (action === 'play') void engine.resume();
@@ -157,7 +164,6 @@ function run() {
   const startAfresh = () => {
     used = false;
     youtube.open();
-    if (players.active() === 'youtube') engine.playerLost();
   };
 
   const buildSnapshot = (): Snapshot => ({
@@ -215,17 +221,6 @@ function run() {
 
   const youtube = createYouTube(
     {
-      // Only the player that is in use is listened to.
-      report: (report) => {
-        if (players.active() === 'youtube') engine.report(report);
-        // Its pause went missing, and nothing on screen would show it.
-        else if (report.playing) youtube.player.pause();
-      },
-      ended: () => {
-        if (players.active() === 'youtube') engine.ended();
-      },
-      media: mediaKey,
-      note,
       signedIn: (hash, partition) => void accounts.onSignedIn(hash, partition),
       profile: (hash, profile, partition) =>
         void accounts.onProfile(hash, profile, partition),
@@ -238,16 +233,9 @@ function run() {
         if (!accounts.isPending()) engine.setSession('starting');
       },
       offline: (partition) => void accounts.onOffline(partition),
-      lost: () => {
-        if (players.active() === 'youtube') engine.playerLost();
-      },
     },
     {
-      preload: join(folder, '../preload/youtube.cjs'),
       rehearse,
-      // Read from the store: the first window is made before the engine.
-      blockAds: () =>
-        readSettings(accounts.store().read('settings')?.value).blockAds,
       partition: accounts.activePartition(),
     },
   );
@@ -308,7 +296,29 @@ function run() {
     },
     (id) => library.view().songs.find((song) => song.id === id),
   );
-  const players = combine(youtube.player, local.player, (id) => {
+  const history = createHistory(youtube.transport, note);
+  const stream = createLocalPlayer(
+    {
+      report: (report) => {
+        if (players.active() !== 'youtube') return;
+        engine.report(report);
+        if (!rehearse && engine.snapshot().session === 'ready') {
+          history.report(report);
+        }
+      },
+      ended: () => {
+        if (players.active() !== 'youtube') return;
+        history.end();
+        engine.ended();
+      },
+      media: mediaKey,
+    },
+    (id) =>
+      engine.snapshot().queue.entries.find((entry) => entry.song.id === id)
+        ?.song,
+    streams,
+  );
+  const players = combine(stream.player, local.player, (id) => {
     // Offline there is nothing else to play them from.
     const chosen = readSettings(
       accounts.store().read('settings')?.value,
@@ -331,16 +341,8 @@ function run() {
     emit,
   });
 
-  /** What YouTube's page was opened with, once it has been. */
-  let blocking: boolean | undefined;
-  /** Does what the settings say about everything outside the page. */
+  /** Does what the settings say about everything outside the window. */
   const follow = (settings: Settings) => {
-    // The page is told before its scripts run, so it takes a new window.
-    if (blocking !== undefined && blocking !== settings.blockAds) {
-      youtube.remake();
-      if (players.active() === 'youtube') engine.playerLost();
-    }
-    blocking = settings.blockAds;
     nativeTheme.themeSource = settings.look;
     app.dock?.setIcon(dockIcons[settings.icon]);
     menuBar.turn(settings.menuBar);
@@ -353,6 +355,8 @@ function run() {
   const { player: saved, queue } = engine.snapshot();
   local.player.volume(saved.muted ? 0 : saved.volume);
   local.player.loop(queue.repeat === 'one');
+  stream.player.volume(saved.muted ? 0 : saved.volume);
+  stream.player.loop(queue.repeat === 'one');
 
   // Emptied at both ends, so that a crash leaves nothing behind for long.
   const downloadWork = join(app.getPath('userData'), 'download-work');
@@ -832,6 +836,7 @@ function run() {
     const opened = window.get();
     if (opened) rootStore.write('window', opened.getNormalBounds());
     youtube.close();
+    stream.close();
     local.close();
     updater.close();
     menuBar.turn(false);

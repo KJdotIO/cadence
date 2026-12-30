@@ -27,7 +27,6 @@ export default defineConfig({
       rolldownOptions: {
         input: {
           ui: 'src/shell/preload.ts',
-          youtube: 'src/youtube/preload.ts',
         },
         output: { format: 'cjs', entryFileNames: '[name].cjs' },
       },
