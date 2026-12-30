@@ -296,6 +296,8 @@ export const createLocalPlayer = (
   const player: Player = {
     play: async (id, at = 0) => {
       const mine = ++turn;
+      // Nothing more is said about the song before.
+      clearInterval(timer);
       const check = () => {
         if (mine !== turn) throw new Superseded();
       };

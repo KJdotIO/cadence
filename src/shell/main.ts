@@ -301,7 +301,9 @@ function run() {
     {
       report: (report) => {
         engine.report({ ...report, id: players.asked(report.id) });
+        // While a song changes, the report can still be about the file before.
         if (
+          !isLocal(report.id) &&
           players.active() === 'youtube' &&
           !rehearse &&
           engine.snapshot().session === 'ready'
