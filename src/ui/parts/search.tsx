@@ -39,6 +39,7 @@ import type { Recent, Results, Row } from '@/engine/types';
 const filters: [Only, string][] = [
   ['all', 'All'],
   ['songs', 'Songs'],
+  ['videos', 'Videos'],
   ['artists', 'Artists'],
   ['albums', 'Albums'],
   ['playlists', 'Playlists'],
@@ -370,7 +371,7 @@ function Answer(props: { query: string; results: Results }): JSX.Element {
   const play = (song: Row) => void send('playSong', song);
   const cards = () => all().cards;
   const shelf = (only: keyof Results['cards'], title: string) => (
-    <Show when={cards()[only].length > 0}>
+    <Show when={cards()[only]?.length > 0}>
       <ShelfRow
         shelf={{
           title,
@@ -444,6 +445,7 @@ function Answer(props: { query: string; results: Results }): JSX.Element {
             </Show>
           </div>
           {pair(['artists', 'Artists'], ['albums', 'Albums'])}
+          {shelf('videos', 'Videos')}
           {pair(['playlists', 'Playlists'], ['episodes', 'Episodes'])}
         </Match>
         <Match when={all().only === 'songs'}>

@@ -36,7 +36,13 @@ test('has the results of an earlier search when you go back to it', async () => 
           only,
           top: null,
           songs: [row(query)],
-          cards: { artists: [], albums: [], playlists: [], episodes: [] },
+          cards: {
+            artists: [],
+            albums: [],
+            playlists: [],
+            videos: [],
+            episodes: [],
+          },
         };
       },
     },
@@ -85,7 +91,13 @@ test('takes the best match from a search when YouTube suggests only words', asyn
         only,
         top,
         songs: [song],
-        cards: { artists: [], albums: [], playlists: [], episodes: [] },
+        cards: {
+          artists: [],
+          albums: [],
+          playlists: [],
+          videos: [],
+          episodes: [],
+        },
       }),
     },
   });

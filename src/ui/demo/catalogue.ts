@@ -351,6 +351,18 @@ export const createCatalogue = (
           'playlists',
           ['Evening ferry', 'Soft weather'].map(list),
         ),
+        videos: pick(
+          'videos',
+          songs.slice(0, 6).map((row, i) => {
+            const id = `video-${i}`;
+            const title = `${row.title} (Live)`;
+            return {
+              ...songCard({ ...row, id, key: id, title }),
+              kind: 'video' as const,
+              label: 'Video',
+            };
+          }),
+        ),
         episodes: pick('episodes', [
           {
             kind: 'episode' as const,

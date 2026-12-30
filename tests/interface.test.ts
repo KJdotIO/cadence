@@ -1069,3 +1069,21 @@ test('a song menu blocks an artist on Home and Settings restores them', async ({
   await page.locator('.sidebar').getByText('Home', { exact: true }).click();
   await expect(picks.getByText('Slow Tide').first()).toBeVisible();
 });
+
+test('the Videos filter plays the selected performance by its ID', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Search' }).click();
+  const field = page.getByRole('combobox', { name: 'Search' });
+  await field.fill('Maren');
+  await field.press('Enter');
+  await expect(page.getByRole('region', { name: 'Videos' })).toBeVisible();
+  await page
+    .getByRole('group', { name: 'Show', exact: true })
+    .getByText('Videos')
+    .click();
+  const video = page.locator('.tiles [data-card="video-0"]');
+  await video.locator('.tile-open').click();
+  await expect(video).toHaveAttribute('data-on', '');
+  await expect(page.locator('.bar')).toContainText('Slow Tide (Live)');
+});

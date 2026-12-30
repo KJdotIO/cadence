@@ -145,7 +145,10 @@ export type Results = {
   corrected?: string;
   top: Card | null;
   songs: Row[];
-  cards: Record<'artists' | 'albums' | 'playlists' | 'episodes', Card[]>;
+  cards: Record<
+    'artists' | 'albums' | 'playlists' | 'videos' | 'episodes',
+    Card[]
+  >;
 };
 
 /** All of a shelf. */

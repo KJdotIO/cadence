@@ -240,7 +240,11 @@ const card = (from: Json, labelled = false): Card | null => {
   };
 
   const overlay = get(item, 'overlay') ?? get(item, 'thumbnailOverlay');
-  const video = string(findAll(overlay, 'videoId')[0]);
+  const endpoint = get(heading, 'runs.0.navigationEndpoint.watchEndpoint');
+  const video =
+    string(get(item, 'playlistItemData.videoId')) ??
+    string(get(endpoint, 'videoId')) ??
+    string(findAll(overlay, 'videoId')[0]);
   if (page && !page.startsWith('MPED')) {
     const kind = pageKind(link, page);
     const playlistId =
@@ -264,7 +268,10 @@ const card = (from: Json, labelled = false): Card | null => {
     );
   }
   if (!video) return null;
-  const kind = playKind(findAll(overlay, 'musicVideoType')[0]);
+  const kind = playKind(
+    findAll(endpoint, 'musicVideoType')[0] ??
+      findAll(overlay, 'musicVideoType')[0],
+  );
   const song: Row = {
     id: video,
     key: video,
@@ -272,10 +279,22 @@ const card = (from: Json, labelled = false): Card | null => {
     artists:
       line.artists.length > 0
         ? line.artists
-        : [(kind === 'episode' ? line.words.at(-1) : line.words[1]) ?? ''],
+        : [
+            (kind === 'episode'
+              ? line.words.at(-1)
+              : line.words[says ? 1 : 0]) ?? '',
+          ],
     ...(line.artistIds.length > 0 && { artistIds: line.artistIds }),
     ...(line.album && { album: line.album.text, albumId: line.album.id }),
-    duration: seconds(line.clock ?? ''),
+    duration: seconds(
+      line.clock ??
+        text(
+          get(
+            item,
+            'fixedColumns.0.musicResponsiveListItemFixedColumnRenderer.text',
+          ),
+        ),
+    ),
     art,
     ...(sharp && { sharp }),
     liked: hasHeart(get(item, 'menu')),
@@ -773,6 +792,7 @@ const kinds = {
   artists: 'artist',
   albums: 'album',
   playlists: 'playlist',
+  videos: 'video',
   episodes: 'episode',
 } as const;
 
@@ -818,6 +838,7 @@ export const parseSearch = (
       artists: pick('artists'),
       albums: pick('albums'),
       playlists: pick('playlists'),
+      videos: pick('videos'),
       episodes: pick('episodes'),
     },
   };

@@ -46,6 +46,7 @@ const FILTERS: Record<Only, string | undefined> = {
   artists: 'EgWKAQIgAWoMEA4QChADEAQQCRAF',
   albums: 'EgWKAQIYAWoMEA4QChADEAQQCRAF',
   playlists: 'EgeKAQQoAEABagwQDhAKEAMQBBAJEAU%3D',
+  videos: 'EgWKAQIQAWoMEA4QChADEAQQCRAF',
   episodes: 'EgWKAQJIAWoMEA4QChADEAQQCRAF',
 };
 

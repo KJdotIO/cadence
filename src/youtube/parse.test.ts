@@ -906,3 +906,67 @@ test('reads account name, handle and photo from the account menu', () => {
   });
   expect(parseAccount({})).toEqual({});
 });
+
+test('keeps video IDs in mixed and filtered search, including two performances of one title', () => {
+  const live = listed(
+    [runs('One'), runs('Video', ' • ', 'Oda Finch', ' • ', '3:11')],
+    playable('live', 'OMV'),
+  );
+  const session = listed(
+    [
+      {
+        runs: [
+          {
+            text: 'One',
+            navigationEndpoint: {
+              watchEndpoint: {
+                videoId: 'session',
+                musicVideoType: 'MUSIC_VIDEO_TYPE_UGC',
+              },
+            },
+          },
+        ],
+      },
+      runs('Oda Finch'),
+    ],
+    {
+      fixedColumns: [
+        { musicResponsiveListItemFixedColumnRenderer: { text: runs('4:02') } },
+      ],
+    },
+  );
+  const reply = (items: object[]) => ({
+    contents: {
+      sectionListRenderer: {
+        contents: [{ musicShelfRenderer: { contents: items } }],
+      },
+    },
+  });
+  const mixed = parseSearch(
+    'all',
+    reply([
+      live,
+      listed([runs('One'), runs('Song')], playable('studio', 'ATV')),
+    ]),
+    reply([item('studio')]),
+  );
+  expect(mixed.cards.videos).toMatchObject([
+    {
+      kind: 'video',
+      id: 'live',
+      song: { id: 'live', duration: 191, artists: ['Oda Finch'] },
+    },
+  ]);
+  expect(mixed.songs[0].id).toBe('studio');
+  const filtered = parseSearch('videos', reply([live, session]));
+  expect(filtered.songs).toEqual([]);
+  expect(filtered.cards.videos.map((one) => one.song?.id)).toEqual([
+    'live',
+    'session',
+  ]);
+  expect(filtered.cards.videos[1].song).toMatchObject({
+    title: 'One',
+    artists: ['Oda Finch'],
+    duration: 242,
+  });
+});

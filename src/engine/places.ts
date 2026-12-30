@@ -8,6 +8,7 @@ import type { LibraryPart } from './types';
 export type Only =
   | 'all'
   | 'songs'
+  | 'videos'
   | 'artists'
   | 'albums'
   | 'playlists'
