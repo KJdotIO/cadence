@@ -18,6 +18,8 @@ import {
   parseMood,
   parseMore,
   parsePlaylist,
+  parseShow,
+  parseNewEpisodes,
   parseRadio,
   parseSearch,
   parseSuggestions,
@@ -971,4 +973,63 @@ test('keeps video IDs in mixed and filtered search, including two performances o
     artists: ['Oda Finch'],
     duration: 242,
   });
+});
+
+test('shows open by browse ID and play episodes by video ID across pages', () => {
+  const show = {
+    musicTwoRowItemRenderer: {
+      title: runs('Weather'),
+      navigationEndpoint: { browseEndpoint: { browseId: 'MPSPcloud' } },
+    },
+  };
+  expect(
+    parseLibrary('podcasts', { gridRenderer: { items: [show] } }).cards[0],
+  ).toMatchObject({ kind: 'podcast', id: 'MPSPcloud' });
+  expect(
+    parseSearch('all', {
+      contents: {
+        sectionListRenderer: {
+          contents: [{ musicShelfRenderer: { contents: [show] } }],
+        },
+      },
+    }).cards.podcasts,
+  ).toHaveLength(1);
+  const shelf = {
+    contents: [
+      {
+        musicMultiRowListItemRenderer: {
+          title: runs('Rain'),
+          onTap: { watchEndpoint: { videoId: 'rain' } },
+          playbackProgress: {
+            musicPlaybackProgressRenderer: {
+              durationText: runs(' • ', '1 hr 2 min'),
+            },
+          },
+        },
+      },
+    ],
+    continuations: [{ nextContinuationData: { continuation: 'next' } }],
+  };
+  const page = parseShow('MPSPcloud', {
+    musicResponsiveHeaderRenderer: { title: runs('Weather') },
+    musicShelfRenderer: shelf,
+  });
+  expect(page.more).toBe('next');
+  expect(page.playlist.rows[0]).toMatchObject({
+    kind: 'episode',
+    id: 'rain',
+    artists: ['Weather'],
+    duration: 3720,
+  });
+  expect(
+    parseMore(
+      { continuationContents: { musicShelfContinuation: shelf } },
+      'Weather',
+    ).rows,
+  ).toEqual(page.playlist.rows);
+  expect(
+    parseNewEpisodes({
+      musicPlaylistShelfRenderer: { contents: [item('rain')] },
+    })[0]?.kind,
+  ).toBe('episode');
 });

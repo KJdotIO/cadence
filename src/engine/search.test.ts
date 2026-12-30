@@ -42,6 +42,7 @@ test('has the results of an earlier search when you go back to it', async () => 
             playlists: [],
             videos: [],
             episodes: [],
+            podcasts: [],
           },
         };
       },
@@ -97,6 +98,7 @@ test('takes the best match from a search when YouTube suggests only words', asyn
           playlists: [],
           videos: [],
           episodes: [],
+          podcasts: [],
         },
       }),
     },

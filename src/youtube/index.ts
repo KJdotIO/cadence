@@ -24,6 +24,8 @@ import {
   parseLyricsPlace,
   parseMood,
   parseMore,
+  parseNewEpisodes,
+  parseShow,
   parsePlaylist,
   parseRadio,
   parseSearch,
@@ -47,6 +49,7 @@ const FILTERS: Record<Only, string | undefined> = {
   albums: 'EgWKAQIYAWoMEA4QChADEAQQCRAF',
   playlists: 'EgeKAQQoAEABagwQDhAKEAMQBBAJEAU%3D',
   videos: 'EgWKAQIQAWoMEA4QChADEAQQCRAF',
+  podcasts: 'EgWKAQJQAWoMEA4QChADEAQQCRAF',
   episodes: 'EgWKAQJIAWoMEA4QChADEAQQCRAF',
 };
 
@@ -352,21 +355,34 @@ export const createYouTube = (events: Events, options: Options) => {
     }
   };
 
+  const library = async (part: LibraryPart | 'podcasts') => {
+    const all: Card[] = [];
+    const asked = new Set<string>();
+    let body: object = {
+      browseId:
+        part === 'podcasts'
+          ? 'FEmusic_library_non_music_audio_list'
+          : LIBRARY[part],
+    };
+    for (;;) {
+      const { cards, more } = await ask('/browse', body, (reply) =>
+        parseLibrary(part, reply),
+      );
+      all.push(...cards);
+      // The same part twice would go round for ever.
+      if (!more || asked.has(more)) return all;
+      asked.add(more);
+      body = { continuation: more };
+    }
+  };
   const catalogue: Catalogue = {
-    library: async (part) => {
-      const all: Card[] = [];
-      const asked = new Set<string>();
-      let body: object = { browseId: LIBRARY[part] };
-      for (;;) {
-        const { cards, more } = await ask('/browse', body, (reply) =>
-          parseLibrary(part, reply),
-        );
-        all.push(...cards);
-        // The same part twice would go round for ever.
-        if (!more || asked.has(more)) return all;
-        asked.add(more);
-        body = { continuation: more };
-      }
+    library,
+    podcasts: async () => {
+      const [shows, songs] = await Promise.all([
+        library('podcasts'),
+        ask('/browse', { browseId: 'VLRDPN' }, parseNewEpisodes),
+      ]);
+      return { kind: 'podcasts', shows, songs };
     },
     save: async ({ kind, id, playlistId = id }, on) => {
       if (kind === 'artist') {
@@ -379,11 +395,13 @@ export const createYouTube = (events: Events, options: Options) => {
       }
     },
     playlist: (id) =>
-      readPlace(id).kind === 'album'
-        ? ask('/browse', { browseId: id }, (reply) => parseAlbum(id, reply))
-        : ask('/browse', { browseId: `VL${id}` }, (reply) =>
-            parsePlaylist(id, reply),
-          ),
+      id.startsWith('MPSP')
+        ? ask('/browse', { browseId: id }, (reply) => parseShow(id, reply))
+        : readPlace(id).kind === 'album'
+          ? ask('/browse', { browseId: id }, (reply) => parseAlbum(id, reply))
+          : ask('/browse', { browseId: `VL${id}` }, (reply) =>
+              parsePlaylist(id, reply),
+            ),
     newPlaylist: ({ title, description, visibility }, videoIds) =>
       ask(
         '/playlist/create',
@@ -466,7 +484,10 @@ export const createYouTube = (events: Events, options: Options) => {
         parseEdited,
       );
     },
-    more: (token) => ask('/browse', { continuation: token }, parseMore),
+    more: (token, title) =>
+      ask('/browse', { continuation: token }, (reply) =>
+        parseMore(reply, title),
+      ),
     like: async (songId, liked) => {
       const path = liked ? '/like/like' : '/like/removelike';
       await ask(path, { target: { videoId: songId } }, parseDone);
@@ -510,6 +531,18 @@ export const createYouTube = (events: Events, options: Options) => {
           { query, ...(FILTERS[filter] && { params: FILTERS[filter] }) },
           (reply) => reply,
         );
+      if (only === 'podcasts') {
+        const [shows, episodes] = await Promise.all([
+          find('podcasts'),
+          find('episodes'),
+        ]);
+        const result = parseSearch('podcasts', shows);
+        result.cards.episodes = parseSearch(
+          'episodes',
+          episodes,
+        ).cards.episodes;
+        return result;
+      }
       const [reply, songs] = await Promise.all([
         find(only),
         only === 'all' ? find('songs').catch(() => null) : undefined,

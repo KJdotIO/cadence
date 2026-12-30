@@ -87,12 +87,51 @@ export const episode: Row = {
   playable: true,
 };
 
+const shows: Card[] = [
+  'The Slow Talk',
+  'Sound & Place',
+  'After the Last Train',
+  'Sleeve Notes',
+  'The Field Guide',
+  'Radio North',
+].map((title, i) => ({
+  id: 'MPSP' + i,
+  title,
+  kind: 'podcast',
+  art: art[(i + 3) % art.length],
+}));
+export const podcastShow = (id: string): Playlist => {
+  const show = shows.find((s) => s.id === id) ?? shows[0];
+  return {
+    id,
+    title: show.title,
+    art: show.art,
+    about: 'Podcast',
+    partial: false,
+    rows: [
+      'On touring by ferry',
+      'Making a record at home',
+      'A summer of field recordings',
+      'What the harbour heard',
+      'The first rehearsal',
+      'Songs for the road',
+    ].map((title, i) => ({
+      ...episode,
+      artists: [show.title],
+      art: show.art,
+      id: 'episode-' + (shows.indexOf(show) * 10 + i + 7),
+      key: 'episode-' + (shows.indexOf(show) * 10 + i + 7),
+      title,
+    })),
+  };
+};
 export const createCatalogue = (
   songs: Row[],
   wait: (ms: number) => Promise<unknown>,
 ): Pick<
   Catalogue,
   | 'artist'
+  | 'podcasts'
   | 'explore'
   | 'grid'
   | 'home'
@@ -260,6 +299,11 @@ export const createCatalogue = (
       more: 'more',
     };
   },
+  podcasts: async () => ({
+    kind: 'podcasts',
+    shows,
+    songs: shows.map((show, i) => podcastShow(show.id).rows[(i + 1) % 6]),
+  }),
   explore: async () => {
     await wait(300);
     const moods = (title: string, names: string) => ({
@@ -331,7 +375,12 @@ export const createCatalogue = (
     if (query === 'error') throw new Error('no');
     const some = query !== 'nothing';
     const pick = <T>(name: Only, all: T[]) =>
-      some && (only === 'all' || only === name) ? all : [];
+      some &&
+      (only === 'all' ||
+        only === name ||
+        (only === 'podcasts' && name === 'episodes'))
+        ? all
+        : [];
     const top = {
       album: album(words[0], 4, 'Maren Vale · 2024'),
       song: {
@@ -374,6 +423,7 @@ export const createCatalogue = (
             };
           }),
         ),
+        podcasts: pick('podcasts', shows),
         episodes: pick('episodes', [
           {
             kind: 'episode' as const,

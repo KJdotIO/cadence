@@ -62,6 +62,7 @@ const SOME = 60;
 const ICONS: Record<SidePage, IconName> = {
   home: 'home',
   explore: 'explore',
+  podcasts: 'podcasts',
   library: 'library',
 };
 

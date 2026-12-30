@@ -1,7 +1,13 @@
 import { Engine } from '@/engine/engine';
 import { parseLrc } from '@/engine/lyrics';
 
-import { albumId, artistId, createCatalogue, episode } from './catalogue';
+import {
+  albumId,
+  artistId,
+  createCatalogue,
+  episode,
+  podcastShow,
+} from './catalogue';
 import { covers } from './covers';
 
 import type { Bridge } from '../client';
@@ -320,7 +326,9 @@ export const createDemo = (state: string | null): Bridge => {
   let song = { speed: 1, id: '', from: 0, at: 0, playing: false, length: 200 };
   let next: string | null = null;
   const length = (id: string) =>
-    tracks[Number(id.split('-')[1]) % tracks.length][3];
+    id.startsWith('episode-')
+      ? episode.duration
+      : tracks[Number(id.split('-')[1]) % tracks.length][3];
   const now = () =>
     song.from +
     (song.playing ? ((Date.now() - song.at) * song.speed) / 1000 : 0);
@@ -434,6 +442,7 @@ export const createDemo = (state: string | null): Bridge => {
       },
       playlist: async (id) => {
         await wait(state === 'loading' ? 1e9 : 120);
+        if (id.startsWith('MPSP')) return { playlist: podcastShow(id) };
         if (id.startsWith('MPRE')) {
           await wait(200);
           return { playlist: album(id) };

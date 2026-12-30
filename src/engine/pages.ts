@@ -295,7 +295,7 @@ export class Pages {
         // The same part twice would go round for ever.
         if (asked.has(more)) throw new Error('YouTube repeats itself');
         asked.add(more);
-        const part = await this.ports.catalogue.more(more);
+        const part = await this.ports.catalogue.more(more, playlist.title);
         if (this.closed) return;
         more = part.more;
         playlist = {
@@ -372,15 +372,17 @@ export class Pages {
       const detail: Detail =
         place.kind === 'search'
           ? await catalogue.search(place.query, place.only)
-          : place.kind === 'grid'
-            ? await catalogue.grid(place.id, place.params)
-            : place.kind === 'home'
-              ? await this.loadHome(id)
-              : place.kind === 'explore'
-                ? await catalogue.explore()
-                : place.kind === 'mood'
-                  ? await catalogue.mood(place.params, place.hue)
-                  : await catalogue.artist(id);
+          : place.kind === 'podcasts'
+            ? await catalogue.podcasts()
+            : place.kind === 'grid'
+              ? await catalogue.grid(place.id, place.params)
+              : place.kind === 'home'
+                ? await this.loadHome(id)
+                : place.kind === 'explore'
+                  ? await catalogue.explore()
+                  : place.kind === 'mood'
+                    ? await catalogue.mood(place.params, place.hue)
+                    : await catalogue.artist(id);
       if (this.closed) return;
       if (detail.kind === 'artist') {
         detail.followed = this.isSaved(id, detail.followed);

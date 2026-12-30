@@ -59,6 +59,7 @@ export function PlaylistPage(props: {
   reveal: number;
 }): JSX.Element {
   let scroller!: HTMLDivElement;
+  const podcast = () => props.id.startsWith('MPSP');
   let songs!: HTMLDivElement;
   let cover: HTMLDivElement | undefined;
   let handle: RowsHandle | undefined;
@@ -203,7 +204,7 @@ export function PlaylistPage(props: {
             sort={sortOf(props.id)}
           />
           <Filter
-            label="Filter this playlist"
+            label={podcast() ? 'Filter episodes' : 'Filter this playlist'}
             onDown={() => {
               if (rows().length === 0) return;
               setActive(0);
@@ -258,7 +259,10 @@ export function PlaylistPage(props: {
                 </div>
                 <div class="cover-text">
                   <p class="cover-kind clip">
-                    {[list().about ?? 'Playlist', list().size]
+                    {[
+                      list().about ?? (podcast() ? 'Podcast' : 'Playlist'),
+                      list().size,
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                     <Show when={list().partial && list().rows.length > 0}>
@@ -281,56 +285,58 @@ export function PlaylistPage(props: {
                       here={playsFrom(props.id)}
                       onPlay={() => play(null, false)}
                     />
-                    <button
-                      class="button"
-                      disabled={rows().length === 0}
-                      onClick={() => play(null, true)}
-                      title="Shuffle"
-                      type="button"
-                    >
-                      <Icon name="shuffle" size={18} />
-                      Shuffle
-                    </button>
-                    <KeepAll
-                      id={props.id}
-                      partial={list().partial}
-                      rows={list().rows}
-                    />
-                    <Show when={own()}>
+                    <Show when={!podcast()}>
                       <button
-                        aria-expanded={adding() === props.id}
                         class="button"
-                        onClick={() =>
-                          setAdding(adding() === props.id ? null : props.id)
-                        }
-                        title="Add songs"
+                        disabled={rows().length === 0}
+                        onClick={() => play(null, true)}
+                        title="Shuffle"
                         type="button"
                       >
-                        <Icon name="plus" size={18} />
-                        Add songs
+                        <Icon name="shuffle" size={18} />
+                        Shuffle
                       </button>
+                      <KeepAll
+                        id={props.id}
+                        partial={list().partial}
+                        rows={list().rows}
+                      />
+                      <Show when={own()}>
+                        <button
+                          aria-expanded={adding() === props.id}
+                          class="button"
+                          onClick={() =>
+                            setAdding(adding() === props.id ? null : props.id)
+                          }
+                          title="Add songs"
+                          type="button"
+                        >
+                          <Icon name="plus" size={18} />
+                          Add songs
+                        </button>
+                        <button
+                          aria-label="Edit playlist"
+                          class="icon-button cover-more"
+                          onClick={edit}
+                          title="Edit playlist"
+                          type="button"
+                        >
+                          <Icon name="edit" size={18} />
+                        </button>
+                      </Show>
+                      <Show when={list().saved !== undefined}>
+                        <SaveButton card={cardOf(list())} />
+                      </Show>
                       <button
-                        aria-label="Edit playlist"
+                        aria-haspopup="menu"
+                        aria-label={`More for ${list().title}`}
                         class="icon-button cover-more"
-                        onClick={edit}
-                        title="Edit playlist"
+                        onClick={(event) => cardMenu(event, cardOf(list()))}
                         type="button"
                       >
-                        <Icon name="edit" size={18} />
+                        <Icon name="more" size={20} />
                       </button>
                     </Show>
-                    <Show when={list().saved !== undefined}>
-                      <SaveButton card={cardOf(list())} />
-                    </Show>
-                    <button
-                      aria-haspopup="menu"
-                      aria-label={`More for ${list().title}`}
-                      class="icon-button cover-more"
-                      onClick={(event) => cardMenu(event, cardOf(list()))}
-                      type="button"
-                    >
-                      <Icon name="more" size={20} />
-                    </button>
                   </div>
                 </div>
               </div>
@@ -342,7 +348,9 @@ export function PlaylistPage(props: {
                       <Show
                         fallback={
                           <>
-                            <strong>No songs yet</strong>
+                            <strong>
+                              {podcast() ? 'No episodes yet' : 'No songs yet'}
+                            </strong>
                             <Show when={own() && adding() !== props.id}>
                               <button
                                 class="button"
@@ -357,7 +365,10 @@ export function PlaylistPage(props: {
                         }
                         when={filter()}
                       >
-                        <strong>No songs match “{filter()}”</strong>
+                        <strong>
+                          No {podcast() ? 'episodes' : 'songs'} match “
+                          {filter()}”
+                        </strong>
                         <button
                           class="button"
                           data-plain

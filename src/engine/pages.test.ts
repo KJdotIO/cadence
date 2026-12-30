@@ -662,18 +662,20 @@ test('the sidebar has what was chosen, in its order, also the next time', async 
   const album = (n: string) => albumCard(n).id;
   engine.pages.pin(albumCard('1'), true, true);
   engine.pages.pin(albumCard('2'), true, true);
-  expect(ids()).toBe(`home explore library ${album('2')} ${album('1')} p`);
+  expect(ids()).toBe(
+    `home explore podcasts library ${album('2')} ${album('1')} p`,
+  );
   engine.pages.arrange(['p', album('2'), album('1')]);
   engine.pages.arrange(['library', 'home', 'explore']);
   engine.pages.pinPage('home', false, true);
   engine.pages.pin(albumCard('2'), false, false);
-  expect(ids()).toBe(`library explore p ${album('1')}`);
+  expect(ids()).toBe(`podcasts library explore p ${album('1')}`);
   // Something new is easy to find.
   await engine.pages.newPlaylist(words('Fresh'), null, []);
-  expect(ids()).toBe(`library explore n p ${album('1')}`);
+  expect(ids()).toBe(`podcasts library explore n p ${album('1')}`);
   engine.pages.pin(card(engine, 'p')!, false, false);
   engine.undo();
-  expect(ids()).toBe(`library explore n p ${album('1')}`);
+  expect(ids()).toBe(`podcasts library explore n p ${album('1')}`);
   expect(ids(setUp({ store }).engine)).toBe(ids());
 });
 

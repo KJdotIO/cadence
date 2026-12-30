@@ -160,6 +160,7 @@ export const setUp = (options: Options = {}) => {
       }),
       grid: async () => ({ kind: 'grid', cards: [] }),
       home: async () => ({ shelves: [] }),
+      podcasts: async () => ({ kind: 'podcasts', shows: [], songs: [] }),
       explore: async () => ({
         kind: 'explore',
         first: [],
@@ -178,6 +179,7 @@ export const setUp = (options: Options = {}) => {
           playlists: [],
           videos: [],
           episodes: [],
+          podcasts: [],
         },
       }),
       suggest: async () => ({ texts: [], cards: [] }),

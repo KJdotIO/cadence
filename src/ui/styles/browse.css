@@ -423,3 +423,7 @@
   column-gap: 32px;
   padding: 0 32px 12px;
 }
+.podcast-empty {
+  padding: 16px 32px;
+  color: var(--ink-2);
+}

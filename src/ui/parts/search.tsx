@@ -43,6 +43,7 @@ const filters: [Only, string][] = [
   ['artists', 'Artists'],
   ['albums', 'Albums'],
   ['playlists', 'Playlists'],
+  ['podcasts', 'Podcasts'],
   ['episodes', 'Episodes'],
 ];
 
@@ -114,7 +115,7 @@ export function SearchPage(props: { id: string }): JSX.Element {
     field.blur();
     setTyped(wanted);
     void send('noteSearch', wanted);
-    show(searchPlace(wanted));
+    show(searchPlace(wanted, place().only === 'podcasts' ? 'podcasts' : 'all'));
   };
   const choose = (option: Option, line?: Element | null) => {
     if (option.kind === 'text') {
@@ -188,7 +189,11 @@ export function SearchPage(props: { id: string }): JSX.Element {
             autocomplete="off"
             onInput={(event) => setTyped(event.currentTarget.value)}
             onKeyDown={keys}
-            placeholder="Songs, artists, albums and more"
+            placeholder={
+              place().only === 'podcasts'
+                ? 'Search podcasts'
+                : 'Songs, artists, albums and more'
+            }
             ref={field}
             role="combobox"
             spellcheck={false}
@@ -446,7 +451,19 @@ function Answer(props: { query: string; results: Results }): JSX.Element {
           </div>
           {pair(['artists', 'Artists'], ['albums', 'Albums'])}
           {shelf('videos', 'Videos')}
-          {pair(['playlists', 'Playlists'], ['episodes', 'Episodes'])}
+          {shelf('playlists', 'Playlists')}
+          {pair(['podcasts', 'Podcasts'], ['episodes', 'Episodes'])}
+        </Match>
+        <Match when={all().only === 'podcasts'}>
+          <Show when={cards().podcasts.length}>
+            <section class="shelf">
+              <header>
+                <h2>Shows</h2>
+              </header>
+              <Tiles cards={cards().podcasts} />
+            </section>
+          </Show>
+          {shelf('episodes', 'Episodes')}
         </Match>
         <Match when={all().only === 'songs'}>
           <SongList label="Songs" onPlay={play} songs={all().songs} />

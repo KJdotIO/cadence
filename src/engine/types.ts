@@ -153,7 +153,7 @@ export type Results = {
   top: Card | null;
   songs: Row[];
   cards: Record<
-    'artists' | 'albums' | 'playlists' | 'videos' | 'episodes',
+    'artists' | 'albums' | 'playlists' | 'videos' | 'podcasts' | 'episodes',
     Card[]
   >;
 };
@@ -178,7 +178,8 @@ export type Explore = {
 
 export type Mood = { title: string; params: string };
 
-export type Detail = Artist | Results | Grid | Home | Explore;
+export type Podcasts = { kind: 'podcasts'; shows: Card[]; songs: Row[] };
+export type Detail = Podcasts | Artist | Results | Grid | Home | Explore;
 
 export type DetailView = {
   id: string;
@@ -475,13 +476,17 @@ export type Catalogue = {
     before?: string,
   ) => Promise<string | null>;
   removeFrom: (id: string, row: Pick<Row, 'id' | 'key'>) => Promise<void>;
-  more: (token: string) => Promise<{ rows: Row[]; more?: string }>;
+  more: (
+    token: string,
+    title: string,
+  ) => Promise<{ rows: Row[]; more?: string }>;
   like: (songId: string, liked: boolean) => Promise<void>;
   lyrics: (songId: string) => Promise<string | null>;
   artist: (id: string) => Promise<Artist>;
   grid: (id: string, params: string) => Promise<Grid>;
   /** Recommendations come in parts. `more` asks for the next one. */
   home: (more?: string) => Promise<{ shelves: Shelf[]; more?: string }>;
+  podcasts: () => Promise<Podcasts>;
   explore: () => Promise<Explore>;
   /** `hue` goes along to the pages that this one leads to. */
   mood: (params: string, hue: number) => Promise<Home>;

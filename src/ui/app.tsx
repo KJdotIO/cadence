@@ -57,7 +57,7 @@ import { DownloadsPage } from './parts/downloads';
 import { FolderDrop } from './parts/drop';
 import { ExplorePage, MoodPage } from './parts/explore';
 import { GridPage } from './parts/grid';
-import { HomePage } from './parts/home';
+import { HomePage, PodcastsPage } from './parts/home';
 import { Icon } from './parts/icons';
 import { LibraryPage } from './parts/library';
 import { LocalPage } from './parts/local';
@@ -453,6 +453,9 @@ function Pages(props: {
                   />
                 );
               }}
+            </Match>
+            <Match when={only('podcasts')}>
+              <PodcastsPage />
             </Match>
             <Match when={only('home')}>
               <HomePage />

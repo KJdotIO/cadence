@@ -1,4 +1,4 @@
-import { explorePlace, homePlace, libraryPlace } from './places';
+import { explorePlace, homePlace, libraryPlace, podcastsPlace } from './places';
 
 import type { Card, LibraryView, SidebarChoice } from './types';
 
@@ -6,6 +6,7 @@ import type { Card, LibraryView, SidebarChoice } from './types';
 export const sidePages = [
   { id: homePlace, title: 'Home' },
   { id: explorePlace, title: 'Explore' },
+  { id: podcastsPlace, title: 'Podcasts' },
   { id: libraryPlace(), title: 'Library' },
 ] as const;
 export type SidePage = (typeof sidePages)[number]['id'];

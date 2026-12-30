@@ -10,13 +10,21 @@ import {
   Switch,
 } from 'solid-js';
 
-import { homePlace } from '@/engine/places';
+import { homePlace, podcastsPlace, searchPlace } from '@/engine/places';
 
 import { Art } from './art';
-import { Swap } from './icons';
+import { Swap, Icon } from './icons';
 import { cardMenu } from './menus';
 import { Page, PageError } from './page';
-import { isOn, Pick, playCard, Recommendations, TileBones } from './shelf';
+import {
+  isOn,
+  Pick,
+  playCard,
+  Recommendations,
+  TileBones,
+  ShelfRow,
+  Waiting,
+} from './shelf';
 
 import {
   details,
@@ -26,10 +34,11 @@ import {
   send,
   session,
   showCard,
+  show,
 } from '../client';
 import { time } from '../words';
 
-import type { Card, Home } from '@/engine/types';
+import type { Card, Home, Podcasts } from '@/engine/types';
 
 const names: Partial<Record<Card['kind'], string>> = {
   album: 'Album',
@@ -113,34 +122,7 @@ export function HomePage(): JSX.Element {
   return (
     <Page after={70} id={homePlace} ready={ready()} title="Home">
       <h1 class="page-title">Home</h1>
-      <Show when={episodes().length}>
-        <section aria-label="Continue listening" class="shelf">
-          <header>
-            <h2>Continue listening</h2>
-          </header>
-          <div class="episodes">
-            <For each={episodes().map(({ song }) => song.id)}>
-              {(id, i) => {
-                const place = () => episodes()[i()];
-                const song = () => place().song;
-                const left = () => song().duration - place().position;
-                return (
-                  <Pick
-                    about={[
-                      left() > 0 ? `${time(left())} left` : '',
-                      ...song().artists,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    onPlay={() => void send('playSong', song())}
-                    song={{ ...song(), key: id, playable: true }}
-                  />
-                );
-              }}
-            </For>
-          </div>
-        </section>
-      </Show>
+      <ContinueListening />{' '}
       <Show when={played()}>
         {(cards) => (
           <>
@@ -178,6 +160,99 @@ export function HomePage(): JSX.Element {
                 </div>
               </Match>
             </Switch>
+          </>
+        )}
+      </Show>
+    </Page>
+  );
+}
+
+function ContinueListening(): JSX.Element {
+  return (
+    <Show when={episodes().length}>
+      <section aria-label="Continue listening" class="shelf">
+        <header>
+          <h2>Continue listening</h2>
+        </header>
+        <div class="episodes">
+          <For each={episodes().map(({ song }) => song.id)}>
+            {(id, i) => {
+              const place = () => episodes()[i()];
+              const song = () => place().song;
+              const left = () => song().duration - place().position;
+              return (
+                <Pick
+                  about={[
+                    left() > 0 ? `${time(left())} left` : '',
+                    ...song().artists,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  onPlay={() => void send('playSong', song())}
+                  song={{ ...song(), key: id, playable: true }}
+                />
+              );
+            }}
+          </For>
+        </div>
+      </section>
+    </Show>
+  );
+}
+
+export function PodcastsPage(): JSX.Element {
+  void openDetail(podcastsPlace);
+  const view = () => details()[podcastsPlace]?.detail as Podcasts | undefined;
+  return (
+    <Page
+      after={70}
+      id={podcastsPlace}
+      ready={!!view()}
+      title="Podcasts"
+      tools={
+        <button
+          class="button"
+          onClick={() => show(searchPlace('', 'podcasts'))}
+          type="button"
+        >
+          <Icon name="search" size={16} />
+          Search podcasts
+        </button>
+      }
+    >
+      <h1 class="page-title">Podcasts</h1>
+      <ContinueListening />
+      <Show
+        fallback={<Waiting id={podcastsPlace} what="Podcasts" />}
+        when={view()}
+      >
+        {(data) => (
+          <>
+            <Show
+              fallback={
+                <p class="podcast-empty">
+                  Shows you save on YouTube Music will appear here.
+                </p>
+              }
+              when={data().shows.length}
+            >
+              <ShelfRow shelf={{ title: 'Your shows', cards: data().shows }} />
+            </Show>
+            <section aria-label="New episodes" class="shelf">
+              <header>
+                <h2>New episodes</h2>
+              </header>
+              <div class="episodes">
+                <For each={data().songs} fallback={<p>No new episodes</p>}>
+                  {(song) => (
+                    <Pick
+                      onPlay={() => void send('playSong', song)}
+                      song={song}
+                    />
+                  )}
+                </For>
+              </div>
+            </section>
           </>
         )}
       </Show>

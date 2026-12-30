@@ -197,6 +197,7 @@ const pageKinds: [string, Card['kind']][] = [
 /** `null` for people's profiles, and for anything new. */
 const pageKind = (item: Json, id: string): Card['kind'] | null => {
   const type = findAll(get(item, 'navigationEndpoint'), 'pageType')[0];
+  if (type === 'MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE') return 'podcast';
   if (type === 'MUSIC_PAGE_TYPE_ARTIST') return 'artist';
   return pageKinds.find(([start]) => id.startsWith(start))?.[1] ?? null;
 };
@@ -416,7 +417,7 @@ export const parseCreated = (reply: Json): string => {
 /** A part of the library, or the next piece of a long one. Somebody who has
  *  saved nothing gets a message in place of a list. */
 export const parseLibrary = (
-  part: LibraryPart,
+  part: LibraryPart | 'podcasts',
   reply: Json,
 ): { cards: Card[]; more?: string } => {
   checkSignedIn(reply);
@@ -483,6 +484,76 @@ const head = (reply: Json): (PlaylistHead & { title: string }) | null => {
     art: image(get(header, 'thumbnail')),
     ...saving(header),
   };
+};
+
+// A show has a multi-row item per episode. Its title links to the
+// MPED page. Only the tap action gives us the playable video ID.
+const episodeRows = (shelf: Json, show: string) => {
+  const items = get(shelf, 'contents');
+  const found = list(items).flatMap((entry): Row[] => {
+    const item = get(entry, 'musicMultiRowListItemRenderer');
+    if (!item) {
+      const song = row(get(entry, 'musicResponsiveListItemRenderer'));
+      return song ? [{ ...song, kind: 'episode' }] : [];
+    }
+    const id = string(get(item, 'onTap.watchEndpoint.videoId'));
+    const title = text(get(item, 'title'));
+    if (!id || !title) return [];
+    const duration = text(
+      get(item, 'playbackProgress.musicPlaybackProgressRenderer.durationText'),
+    );
+    const clock = duration.match(/\d+(?::\d+)+/)?.[0];
+    return [
+      {
+        kind: 'episode',
+        id,
+        key: id,
+        title,
+        artists: show ? [show] : [],
+        playable: true,
+        art: image(get(item, 'thumbnail')),
+        duration: clock
+          ? seconds(clock)
+          : Number(duration.match(/(\d+)\s*hr/)?.[1] ?? 0) * 3600 +
+            Number(duration.match(/(\d+)\s*min/)?.[1] ?? 0) * 60,
+      },
+    ];
+  });
+  return {
+    rows: found,
+    more: string(
+      get(shelf, 'continuations.0.nextContinuationData.continuation'),
+    ),
+  };
+};
+
+export const parseShow = (id: string, reply: Json): Page => {
+  checkSignedIn(reply);
+  const header = findAll(reply, 'musicResponsiveHeaderRenderer')[0];
+  const title = text(get(header, 'title'));
+  const shelf = findAll(reply, 'musicShelfRenderer')[0];
+  if (!title || !shelf) throw new Error('No podcast in the reply');
+  const part = episodeRows(shelf, title);
+  return {
+    playlist: {
+      id,
+      title,
+      owner: text(get(header, 'straplineTextOne')),
+      about: 'Podcast',
+      art: image(get(header, 'thumbnail')),
+      rows: part.rows,
+      partial: !!part.more,
+    },
+    more: part.more,
+  };
+};
+
+export const parseNewEpisodes = (reply: Json): Row[] => {
+  checkSignedIn(reply);
+  const shelf =
+    findAll(reply, 'musicPlaylistShelfRenderer')[0] ??
+    findAll(reply, 'musicShelfRenderer')[0];
+  return episodeRows(shelf, '').rows;
 };
 
 export const parsePlaylist = (id: string, reply: Json): Page => {
@@ -796,6 +867,7 @@ const kinds = {
   albums: 'album',
   playlists: 'playlist',
   videos: 'video',
+  podcasts: 'podcast',
   episodes: 'episode',
 } as const;
 
@@ -842,6 +914,7 @@ export const parseSearch = (
       albums: pick('albums'),
       playlists: pick('playlists'),
       videos: pick('videos'),
+      podcasts: pick('podcasts'),
       episodes: pick('episodes'),
     },
   };
@@ -897,8 +970,13 @@ export const parseRadio = (songId: string | null, reply: Json): Song[] =>
     },
   );
 
-export const parseMore = (reply: Json): { rows: Row[]; more?: string } => {
+export const parseMore = (
+  reply: Json,
+  title = '',
+): { rows: Row[]; more?: string } => {
   checkSignedIn(reply);
+  const next = get(reply, 'continuationContents.musicShelfContinuation');
+  if (next) return episodeRows(next, title);
   const [added] = findAll(reply, 'appendContinuationItemsAction');
   // Taken for the end, it would cut the list short.
   if (!added) throw new Error('No songs in the reply');

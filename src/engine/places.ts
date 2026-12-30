@@ -12,6 +12,7 @@ export type Only =
   | 'artists'
   | 'albums'
   | 'playlists'
+  | 'podcasts'
   | 'episodes';
 
 export type Place =
@@ -19,6 +20,7 @@ export type Place =
   | { kind: 'search'; only: Only; query: string }
   | { kind: 'grid'; id: string; params: string; title: string }
   | { kind: 'home' }
+  | { kind: 'podcasts' }
   | { kind: 'explore' }
   | { kind: 'mood'; params: string; hue: number; title: string }
   | { kind: 'settings' }
@@ -26,6 +28,7 @@ export type Place =
   | { kind: 'mac'; list: string | null }
   | { kind: 'artist' | 'album' | 'playlist'; id: string };
 
+export const podcastsPlace = 'podcasts';
 export const homePlace = 'home';
 export const explorePlace = 'explore';
 export const settingsPlace = 'settings';
@@ -60,6 +63,7 @@ const decode = (text = ''): string => {
 };
 
 export const readPlace = (place: string): Place => {
+  if (place === podcastsPlace) return { kind: 'podcasts' };
   if (place === homePlace) return { kind: 'home' };
   if (place === explorePlace) return { kind: 'explore' };
   if (place === settingsPlace) return { kind: 'settings' };

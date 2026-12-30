@@ -126,9 +126,10 @@ export function createOffers(typed: () => string) {
       ...found().playlists.map((list) => ({ kind: 'list' as const, list })),
       ...found().songs.map((song) => ({ kind: 'song' as const, song })),
     ];
-    const theirs: Option[] = offered()
-      .cards.filter((card) => card.kind !== 'podcast')
-      .map((card) => ({ kind: 'card' as const, card }));
+    const theirs: Option[] = offered().cards.map((card) => ({
+      kind: 'card' as const,
+      card,
+    }));
     const known = answered() || session() === 'offline';
     const best = known ? (theirs[0] ?? mine[0]) : undefined;
     const seen = new Set(best && [idOf(best)]);

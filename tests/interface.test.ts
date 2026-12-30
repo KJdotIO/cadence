@@ -513,6 +513,7 @@ test('the sidebar is edited in its place', async ({ page }) => {
     (await shown()).slice(0, count).map((text) => text.split('\n')[0]);
   await sidebar.getByLabel('Edit sidebar').click();
   await sidebar.getByLabel('Remove Explore').click();
+  await sidebar.getByLabel('Remove Podcasts').click();
   await sidebar.getByLabel('Remove Deep work').click();
   await sidebar.getByLabel('Add Deep work').click();
   await sidebar.getByLabel('Add Maren Vale').first().click();
@@ -1150,4 +1151,40 @@ test('filters a long list of blocked artists in place', async ({
   await expect(dialog.getByRole('button', { name: /Unblock/ })).toHaveCount(1);
   await dialog.getByLabel('Unblock Oda Finch').click();
   await expect(dialog.getByText('No matches')).toBeVisible();
+});
+
+test('opens a saved show, plays an episode and finds shows from both searches', async ({
+  page,
+  address,
+}) => {
+  await page.goto(`${address}?state=podcast`);
+  const podcasts = page
+    .locator('.sidebar')
+    .getByText('Podcasts', { exact: true });
+  await podcasts.click();
+  await expect(
+    page.getByRole('heading', { name: 'Continue listening' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'New episodes' }),
+  ).toBeVisible();
+  const show = page
+    .locator('.tile-open')
+    .filter({ hasText: 'The Slow Talk' })
+    .first();
+  await show.click();
+  await expect(page.locator('h1')).toHaveText('The Slow Talk');
+  await page.locator('.row[id]').first().click();
+  await expect(page.locator('.podcast-speed').first()).toBeVisible();
+  await podcasts.click();
+  await page.getByRole('button', { name: 'Search podcasts' }).click();
+  const field = page.getByRole('combobox');
+  await field.fill('Slow Talk');
+  await field.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Shows' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Episodes' })).toBeVisible();
+  await page.locator('.chip').getByText('All', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Podcasts' })).toBeVisible();
+  await show.click();
+  await expect(page.locator('h1')).toHaveText('The Slow Talk');
 });
