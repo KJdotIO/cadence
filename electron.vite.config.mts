@@ -15,7 +15,9 @@ export default defineConfig({
     build: {
       outDir: 'dist/main',
       license: { fileName: 'licences.md' },
-      externalizeDeps: false,
+      minify: true,
+      // What package.json calls a dependency is shipped beside the code instead:
+      // the tag library, which is large, rarely needed and LGPL.
       lib: { entry: 'src/shell/main.ts', formats: ['es'] },
     },
   },
@@ -23,6 +25,7 @@ export default defineConfig({
     resolve: { alias },
     build: {
       outDir: 'dist/preload',
+      minify: true,
       externalizeDeps: false,
       rolldownOptions: {
         input: {
@@ -38,6 +41,7 @@ export default defineConfig({
     plugins: [solid()],
     build: {
       outDir: 'dist/ui',
+      minify: true,
       license: { fileName: 'licences.md' },
       rolldownOptions: { input: 'src/ui/index.html' },
     },

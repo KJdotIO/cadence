@@ -8,8 +8,9 @@ module.exports = {
   appId: beta ? 'io.github.kjdotio.cadence.beta' : 'io.github.kjdotio.cadence',
   productName: beta ? 'Cadence Beta' : 'Cadence',
   publish: { provider: 'github', owner: 'KJdotIO', repo: 'cadence' },
-  // Everything the app needs is bundled into dist.
-  files: ['dist', 'LICENSE', '!node_modules'],
+  // Everything the app needs is bundled into dist, except what package.json
+  // calls a dependency. electron-builder puts that in by itself.
+  files: ['dist', 'LICENSE'],
   electronLanguages: 'en',
   mac: {
     // A local signature, with no certificate. Without one, macOS calls a
