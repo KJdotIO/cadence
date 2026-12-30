@@ -1,6 +1,6 @@
 /**
  * Downloads one song with yt-dlp. Cadence fetches the official program from its
- * releases and checks it against the checksum published beside it. The program
+ * releases and checks its makers' signature and checksum. The program
  * runs YouTube's own scripts with the Node that is inside Electron, and macOS
  * tidies the file, so nothing else has to be installed.
  */
@@ -10,6 +10,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+
+import { signedBy } from './openpgp';
 
 const RELEASES = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest';
 const FILES = 'https://github.com/yt-dlp/yt-dlp/releases/download';
@@ -72,10 +74,18 @@ export const createYtdlp = (options: {
   folder: string;
   /** Electron's own binary, which also runs scripts as Node does. */
   node: string;
+  /** yt-dlp's public signing key, as it publishes it. */
+  key: string;
   fetch?: Fetch;
   now?: () => number;
 }) => {
-  const { folder, node, fetch = globalThis.fetch, now = Date.now } = options;
+  const {
+    folder,
+    node,
+    key,
+    fetch = globalThis.fetch,
+    now = Date.now,
+  } = options;
   const note = join(folder, 'current.json');
   const programOf = (version: string) => join(folder, version, 'yt-dlp_macos');
 
@@ -87,15 +97,20 @@ export const createYtdlp = (options: {
   };
 
   const fetchVersion = async (version: string) => {
-    const [zip, sums] = await Promise.all([
-      get(fetch, `${FILES}/${version}/${ZIP}`, 5 * 60_000).then(
-        async (answer) => Buffer.from(await answer.arrayBuffer()),
-      ),
-      get(fetch, `${FILES}/${version}/SHA2-256SUMS`, 30_000).then((answer) =>
-        answer.text(),
-      ),
+    const file = async (name: string, timeout: number) => {
+      const answer = await get(fetch, `${FILES}/${version}/${name}`, timeout);
+      return Buffer.from(await answer.arrayBuffer());
+    };
+    const [zip, sums, signature] = await Promise.all([
+      file(ZIP, 5 * 60_000),
+      file('SHA2-256SUMS', 30_000),
+      file('SHA2-256SUMS.sig', 30_000),
     ]);
-    const wanted = checksumOf(sums, ZIP);
+    // The checksums are trusted only with yt-dlp's own signature on them.
+    if (!signedBy(sums, signature, key)) {
+      throw new Error('The checksums of yt-dlp are not signed by its makers.');
+    }
+    const wanted = checksumOf(sums.toString(), ZIP);
     if (createHash('sha256').update(zip).digest('hex') !== wanted) {
       throw new Error('The download of yt-dlp did not match its checksum.');
     }
@@ -141,13 +156,16 @@ export const createYtdlp = (options: {
     id: string,
     into: string,
     asked: {
-      /** A cookies file in the Netscape format, when the account is used. */
-      cookies?: string;
+      /** A cookies file's text, when the account is used. */
+      cookies?: () => Promise<string>;
       signal?: AbortSignal;
       progress?: (percent: number) => void;
     } = {},
   ): Promise<string> => {
     const program = await ready();
+    // Written at the last moment, and gone as soon as the program is done.
+    const jar = asked.cookies && join(into, 'cookies.txt');
+    if (jar) await writeFile(jar, await asked.cookies!(), { mode: 0o600 });
     const args = [
       // Nothing of the computer's own settings, plugins or tools.
       '--ignore-config',
@@ -170,7 +188,7 @@ export const createYtdlp = (options: {
       'bestaudio[ext=m4a][audio_channels<=2]/bestaudio[ext=m4a]',
       '-o',
       join(into, '%(id)s.source.%(ext)s'),
-      ...(asked.cookies ? ['--cookies', asked.cookies] : []),
+      ...(jar ? ['--cookies', jar] : []),
       `https://music.youtube.com/watch?v=${id}`,
     ];
     await new Promise<void>((done, fail) => {
@@ -195,7 +213,7 @@ export const createYtdlp = (options: {
         if (code === 0) done();
         else fail(new Error(errors.trim() || `yt-dlp stopped with ${code}`));
       });
-    });
+    }).finally(() => jar && rm(jar, { force: true }));
     // YouTube serves the file in pieces, which some players can't read.
     const file = join(into, `${id}.m4a`);
     await run('/usr/bin/avconvert', [

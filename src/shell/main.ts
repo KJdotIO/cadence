@@ -1,4 +1,5 @@
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { mkdirSync, rmSync } from 'node:fs';
+import { copyFile, mkdir } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 
 import betaLightIcon from '@assets/icon/beta-light.png?asset';
@@ -6,6 +7,7 @@ import betaIcon from '@assets/icon/beta.png?asset';
 import darkIcon from '@assets/icon/dark.png?asset';
 import lightIcon from '@assets/icon/light.png?asset';
 import updateKey from '@assets/update-key.pem?raw';
+import ytdlpKey from '@assets/yt-dlp-key.asc?raw';
 import {
   app,
   BrowserWindow,
@@ -142,7 +144,15 @@ function run() {
     accounts: accounts.state(),
   });
 
+  /** The warning was agreed to for one account, not for the next. */
+  const forgetConsent = () => {
+    if (engine.snapshot().settings.downloadCookies) {
+      engine.set('downloadCookies', false);
+    }
+  };
+
   const syncAfterSwitch = () => {
+    forgetConsent();
     const snap = buildSnapshot();
     window.send({ type: 'switched', snapshot: snap });
     menuBar.hear({ type: 'player', player: snap.player });
@@ -167,6 +177,7 @@ function run() {
         youtube.signInNew(window.get(), partition, onDone, onCancel),
     }),
     onBeforeSwitch: () => {
+      forgetConsent();
       clearTimeout(tidy);
       used = false;
     },
@@ -278,12 +289,17 @@ function run() {
   };
   follow(engine.snapshot().settings);
 
+  // Emptied at both ends, so that a crash leaves nothing behind for long.
+  const downloadWork = join(app.getPath('userData'), 'download-work');
+  rmSync(downloadWork, { recursive: true, force: true });
+  mkdirSync(downloadWork, { recursive: true });
   const downloadFolder = () =>
     rootStore.read<string>('download-folder')?.value ??
     join(app.getPath('music'), 'Cadence');
   const ytdlp = createYtdlp({
     folder: join(app.getPath('userData'), 'yt-dlp'),
     node: process.execPath,
+    key: ytdlpKey,
     fetch: (url, init) => net.fetch(url, init),
   });
   /** The cover of a song, square and in the format that tags take. */
@@ -312,16 +328,14 @@ function run() {
   const downloads = createDownloads({
     store: rootStore,
     folder: downloadFolder,
-    temp: app.getPath('temp'),
+    temp: downloadWork,
     fetch: async (id, into, options) => {
-      let cookies: string | undefined;
-      if (engine.snapshot().settings.downloadCookies) {
-        cookies = join(into, 'cookies.txt');
-        const jar = session.fromPartition(accounts.activePartition()).cookies;
-        await writeFile(cookies, cookiesFile(await jar.get({})), {
-          mode: 0o600,
-        });
-      }
+      const cookies = engine.snapshot().settings.downloadCookies
+        ? async () => {
+            const jar = session.fromPartition(accounts.activePartition());
+            return cookiesFile(await jar.cookies.get({}));
+          }
+        : undefined;
       return ytdlp.song(id, into, { ...options, cookies });
     },
     cover: coverOf,
@@ -352,6 +366,7 @@ function run() {
       void accounts.removeAccount(active);
       return;
     }
+    forgetConsent();
     engine.forget();
     engine.setSession('signed-out');
     void youtube.signOut();
@@ -601,6 +616,7 @@ function run() {
     clearTimeout(tidy);
     accounts.close();
     downloads.stop();
+    rmSync(downloadWork, { recursive: true, force: true });
     engine.remember();
     const opened = window.get();
     if (opened) rootStore.write('window', opened.getNormalBounds());

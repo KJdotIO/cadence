@@ -629,7 +629,11 @@ cp "${sound}" "\${out%/*}/\${1##*v=}.source.m4a"
   const window = await opened();
   await window.locator('.sidebar').waitFor({ timeout: 15_000 });
   await window.evaluate(() =>
-    (globalThis as any).cadence.send('download', [
+    (
+      globalThis as unknown as {
+        cadence: { send: (name: string, args: unknown[]) => Promise<unknown> };
+      }
+    ).cadence.send('download', [
       [
         {
           id: 'aaaaaaaaaaa',

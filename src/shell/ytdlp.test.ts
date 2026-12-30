@@ -1,11 +1,11 @@
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { checksumOf, cookiesFile, createYtdlp } from './ytdlp';
+import { signedBy } from './openpgp';
+import { cookiesFile, createYtdlp } from './ytdlp';
 
 test('hands over the cookies of YouTube and no others', () => {
   const file = cookiesFile([
@@ -29,18 +29,41 @@ test('hands over the cookies of YouTube and no others', () => {
   );
 });
 
+const fixture = (name: string) =>
+  fs.readFileSync(path.join(import.meta.dirname, 'fixtures', name));
+const key = fs.readFileSync(
+  path.join(import.meta.dirname, '../../assets/yt-dlp-key.asc'),
+  'utf8',
+);
+
+test('knows the signature of yt-dlp from a changed file', () => {
+  const sums = fixture('yt-dlp-sums.txt');
+  const signature = fixture('yt-dlp-sums.sig');
+  expect(signedBy(sums, signature, key)).toBe(true);
+  const changed = Buffer.from(sums);
+  changed[0] = changed[0] === 48 ? 49 : 48;
+  expect(signedBy(changed, signature, key)).toBe(false);
+  expect(signedBy(sums, Buffer.from('no signature'), key)).toBe(false);
+});
+
 test('refuses a program that does not match its checksum', async () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-ytdlp-'));
   const zip = Buffer.from('not what was published');
-  const sums = `${createHash('sha256').update('other').digest('hex')}  yt-dlp_macos.zip\n`;
-  expect(checksumOf(sums, 'yt-dlp_macos.zip')).toHaveLength(64);
   const ytdlp = createYtdlp({
     folder,
     node: process.execPath,
-    fetch: async (url) =>
-      url.includes('api.github.com')
-        ? Response.json({ tag_name: '2026.01.01' })
-        : new Response(url.endsWith('.zip') ? zip : sums),
+    key,
+    fetch: async (url) => {
+      if (url.includes('api.github.com')) {
+        return Response.json({ tag_name: '2026.01.01' });
+      }
+      if (url.endsWith('.zip')) return new Response(zip);
+      return new Response(
+        new Uint8Array(
+          fixture(url.endsWith('.sig') ? 'yt-dlp-sums.sig' : 'yt-dlp-sums.txt'),
+        ),
+      );
+    },
   });
   await expect(ytdlp.ready()).rejects.toThrow('checksum');
   expect(fs.readdirSync(folder)).toEqual([]);
