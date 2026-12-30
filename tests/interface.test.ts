@@ -1182,3 +1182,40 @@ test('opens a saved show, plays an episode and finds shows from both searches', 
   await show.click();
   await expect(page.locator('h1')).toHaveText('The Slow Talk');
 });
+
+test('a held word follows paused seeks and respects reduced motion', async ({
+  page,
+  address,
+}) => {
+  await page.goto(`${address}?state=held`);
+  await play(page);
+  await page.keyboard.press('Space');
+  await page.locator('.bar').getByLabel('Lyrics').click();
+  await page.locator('.lyrics-line').first().press('Enter');
+  const slider = page.locator('.seek-room .seek-bar');
+  await slider.press('ArrowRight');
+  const held = page.locator('.lyrics-line[aria-current] .lyrics-hold');
+  await expect(held).toHaveText('One');
+  const state = () =>
+    held.evaluate((el) =>
+      el
+        .getAnimations()
+        .map((a) => [a.playState, Math.round(Number(a.currentTime))]),
+    );
+  await expect.poll(state).toEqual([['paused', 800]]);
+  await slider.press('ArrowLeft');
+  await expect(held).toHaveText('on');
+  await expect.poll(state).toEqual([['paused', -1900]]);
+  await page.locator('.lyrics-line').nth(1).press('Enter');
+  const previous = page.locator('.lyrics-line').first().locator('.lyrics-hold');
+  await expect
+    .poll(() =>
+      previous.evaluate(
+        (el) => el.getAnimations()[0]?.effect?.getComputedTiming().progress,
+      ),
+    )
+    .toBeGreaterThan(0.8);
+  await expect(held).toHaveText('One');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(state).toEqual([]);
+});

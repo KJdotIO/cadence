@@ -470,7 +470,35 @@ export const createDemo = (state: string | null): Bridge => {
         if (title === 'Interference') return null;
         return {
           synced: title !== 'Violet Hour',
-          lines: words,
+          lines:
+            state === 'held'
+              ? [
+                  {
+                    ...words[0],
+                    end: 18,
+                    words: [
+                      { text: 'The ', time: 14, end: 14.3 },
+                      { text: 'harbour ', time: 14.3, end: 14.8 },
+                      { text: 'lights ', time: 14.8, end: 15.2 },
+                      { text: 'are ', time: 15.2, end: 15.4 },
+                      { text: 'coming ', time: 15.4, end: 15.9 },
+                      { text: 'on', time: 15.9, end: 18 },
+                    ],
+                  },
+                  {
+                    ...words[1],
+                    end: 22.3,
+                    words: [
+                      { text: 'One ', time: 18.2, end: 20.4 },
+                      { text: 'window ', time: 20.4, end: 20.9 },
+                      { text: 'at ', time: 20.9, end: 21.1 },
+                      { text: 'a ', time: 21.1, end: 21.3 },
+                      { text: 'time', time: 21.3, end: 22.3 },
+                    ],
+                  },
+                  ...words.slice(2),
+                ]
+              : words,
           source: 'nobody',
         };
       },

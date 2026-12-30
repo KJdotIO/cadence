@@ -477,6 +477,25 @@
   filter: none;
 }
 
+/* Only the transparent copy glows. Its shadow is painted once. */
+.lyrics-hold {
+  position: relative;
+  display: inline-block;
+  vertical-align: baseline;
+}
+.lyrics-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  color: transparent;
+  text-shadow:
+    0 0 0.22em white,
+    0 0 0.48em rgb(255 255 255 / 0.65);
+}
+.lyrics-glow::before {
+  content: attr(data-word);
+}
 /* A word fills from the left as it is sung. */
 .lyrics-word {
   color: transparent;

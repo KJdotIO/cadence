@@ -26,6 +26,7 @@ import {
   send,
   settings,
 } from '../client';
+import { calm } from '../motion';
 
 import type { LyricLine } from '@/engine/types';
 
@@ -61,27 +62,102 @@ const exact = (): number => {
     : from;
 };
 
-/**
- * The line being sung, filling word by word. Each word is an animation with its
- * own start, so nothing has to run while they fill.
- */
-function Sung(props: { words: NonNullable<LyricLine['words']> }): JSX.Element {
+type Word = NonNullable<LyricLine['words']>[number];
+const HOLD = 1.2;
+const SETTLE = 0.55;
+
+// The rise and release share the song clock. The previous line stays
+// mounted through the release, even after its normal fill has finished.
+function Held(props: {
+  word: Word;
+  until: number;
+  children: JSX.Element;
+}): JSX.Element {
+  const lighter = createMemo(() => settings().lighter);
+  let lift!: HTMLSpanElement;
+  let glow!: HTMLSpanElement;
+  createEffect(() => {
+    if (calm() || lighter()) return;
+    const { time, end } = props.word;
+    const release = props.until - time;
+    const length = release + SETTLE;
+    // The keyed parent handles seeks and transport changes. Unrelated
+    // player reports must not restart a hold.
+    const elapsed = untrack(() => exact() - delay()) - time;
+    const transport = untrack(player);
+    if (release <= 0 || elapsed >= length) return;
+    const peak = Math.min(end - time, release) / length;
+    const frames = [0, peak, release / length, 1];
+    const animate = (element: HTMLElement, rest: Keyframe, high: Keyframe) => {
+      const motion = element.animate(
+        frames.map((offset, i) => ({
+          ...(i === 1 || i === 2 ? high : rest),
+          offset,
+          easing: 'ease-in-out',
+        })),
+        { duration: length * 1000, fill: 'both' },
+      );
+      motion.playbackRate = transport.speed ?? 1;
+      if (transport.status !== 'playing') motion.pause();
+      motion.currentTime = elapsed * 1000;
+      onCleanup(() => motion.cancel());
+    };
+    animate(
+      lift,
+      { transform: 'translateY(0)' },
+      { transform: 'translateY(-0.1em)' },
+    );
+    animate(glow, { opacity: 0 }, { opacity: 0.65 });
+  });
+  return (
+    <span class="lyrics-hold" ref={lift}>
+      {props.children}
+      <span
+        aria-hidden="true"
+        class="lyrics-glow"
+        data-word={props.word.text.trim()}
+        ref={glow}
+      />
+    </span>
+  );
+}
+
+function Sung(props: { words: Word[]; until: number }): JSX.Element {
   const now = untrack(() => exact() - delay());
   const still = untrack(() => player().status !== 'playing');
+  const speed = untrack(() => player().speed ?? 1);
   return (
     <For each={props.words}>
-      {(word) => (
-        <span
-          class="lyrics-word"
-          style={{
-            'animation-delay': `${word.time - now}s`,
-            'animation-duration': `${Math.max(0.05, word.end - word.time)}s`,
-            'animation-play-state': still ? 'paused' : 'running',
-          }}
-        >
-          {word.text}
-        </span>
-      )}
+      {(word) => {
+        const fill = (text: string) => (
+          <span
+            class="lyrics-word"
+            style={{
+              'animation-delay': `${(word.time - now) / speed}s`,
+              'animation-duration': `${Math.max(0.05, word.end - word.time) / speed}s`,
+              'animation-play-state': still ? 'paused' : 'running',
+            }}
+          >
+            {text}
+          </span>
+        );
+        if (
+          word.end - word.time < HOLD ||
+          !word.text.trim() ||
+          /\s/.test(word.text.trim())
+        )
+          return fill(word.text);
+        // Spaces stay outside the transformed box so the line can wrap there.
+        return (
+          <>
+            {word.text.startsWith(' ') ? ' ' : ''}
+            <Held until={props.until} word={word}>
+              {fill(word.text.trim())}
+            </Held>
+            {word.text.endsWith(' ') ? ' ' : ''}
+          </>
+        );
+      }}
     </For>
   );
 }
@@ -212,7 +288,8 @@ function Timed(props: {
   };
 
   /** Changes when the fill has to start again: after a seek or a pause. */
-  const stamp = () => `${player().at} ${player().status} ${delay()}`;
+  const stamp = () =>
+    `${player().at} ${player().status} ${player().speed} ${delay()}`;
 
   return (
     <div class="lyrics">
@@ -254,11 +331,25 @@ function Timed(props: {
                   <span>
                     <Show
                       fallback={item.text}
-                      when={i() === current() && item.words}
+                      when={
+                        (i() === current() ||
+                          (i() + 1 === current() &&
+                            item.words?.some(
+                              (word) => word.end - word.time >= HOLD,
+                            ))) &&
+                        item.words
+                      }
                     >
                       {(words) => (
                         <Show keyed when={stamp()}>
-                          <Sung words={words()} />
+                          <Sung
+                            until={
+                              items()[i() + 1]
+                                ? items()[i() + 1].time - LEAD
+                                : (item.end ?? duration())
+                            }
+                            words={words()}
+                          />
                         </Show>
                       )}
                     </Show>
