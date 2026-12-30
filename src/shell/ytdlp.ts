@@ -260,7 +260,7 @@ export const createYtdlp = (options: {
         '--no-playlist',
         '-J',
         '-f',
-        'bestaudio[protocol=https][audio_channels<=2]',
+        'bestaudio[ext=m4a][protocol=https][audio_channels<=2]',
         `https://music.youtube.com/watch?v=${id}`,
       ],
       {
