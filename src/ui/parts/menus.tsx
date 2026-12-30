@@ -38,6 +38,7 @@ import {
   setEditing,
   show,
   side,
+  sleep,
   views,
 } from '../client';
 import { time } from '../words';
@@ -171,6 +172,46 @@ const copyHere = (songId: string): Item[] =>
     ? [copyAt(songId, position())]
     : [];
 
+const MINUTES = [15, 30, 45, 60];
+
+/** Stopping the music later, offered on the song that plays. */
+const sleeping = (songId: string): Item[] => {
+  if (player().song?.id !== songId) return [];
+  const choose = (minutes: number, said: string) => () => {
+    void send('sleep', minutes);
+    say(said);
+  };
+  return [
+    'line',
+    {
+      icon: 'moon',
+      name: 'Sleep timer',
+      items: [
+        ...MINUTES.map((minutes) => ({
+          icon: 'moon' as const,
+          name: `${minutes} minutes`,
+          run: choose(minutes, `Music stops in ${minutes} minutes`),
+        })),
+        {
+          icon: 'moon',
+          name: 'After this song',
+          run: choose(-1, 'Music stops after this song'),
+        },
+        ...(sleep() === null
+          ? []
+          : ([
+              'line',
+              {
+                icon: 'close',
+                name: 'Turn off',
+                run: choose(0, 'Sleep timer off'),
+              },
+            ] as const)),
+      ],
+    },
+  ];
+};
+
 /** The menu of a line of lyrics. */
 export const lineMenu = (
   event: MouseEvent,
@@ -260,6 +301,7 @@ export const songMenu = (
       event,
       tidy([
         ...localItems(song, mac),
+        ...sleeping(song.id),
         ...(uid !== undefined && uid !== player().uid
           ? ([
               'line',
@@ -290,6 +332,7 @@ export const songMenu = (
         'line',
         copy(`watch?v=${song.id}`),
         ...copyHere(song.id),
+        ...sleeping(song.id),
       ]),
     );
     return;
@@ -333,6 +376,7 @@ export const songMenu = (
       },
       copy(`watch?v=${song.id}`),
       ...copyHere(song.id),
+      ...sleeping(song.id),
       ...(uid !== undefined && uid !== player().uid
         ? ([
             'line',

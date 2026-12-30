@@ -246,6 +246,9 @@ export type Lyrics = {
   source?: string;
 };
 
+/** When the music stops by itself: at a time, or after the song. */
+export type Sleep = number | 'song' | null;
+
 export type Session = 'starting' | 'signed-out' | 'ready' | 'offline';
 
 /** How a playlist is ordered. `down` turns the order round. */
@@ -366,6 +369,7 @@ export type Snapshot = {
   /** By playlist. A list that is not here has its own order. */
   sorts: Record<string, Sort>;
   settings: Settings;
+  sleep?: Sleep;
   session: Session;
   player: PlayerState;
   queue: QueueState;
@@ -395,6 +399,7 @@ export type EngineEvent =
   | { type: 'detail'; view: DetailView }
   | { type: 'lyrics'; lyrics: Lyrics | null }
   | { type: 'forgotten' }
+  | { type: 'sleep'; sleep: Sleep }
   | { type: 'liked'; songId: string; liked: boolean }
   | { type: 'notice'; text: string; undo?: boolean };
 

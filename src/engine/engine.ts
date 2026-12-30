@@ -19,6 +19,7 @@ import type {
   Repeat,
   Report,
   Session,
+  Sleep,
   Snapshot,
   Song,
   Source,
@@ -59,6 +60,12 @@ const MOST_FAILURES = 3;
 const HEARD_AFTER = 30;
 /** Songs that shuffle remembers. The list never leaves the computer. */
 const MOST_HEARD = 1000;
+
+/** A song this long is a mix or a set, and goes on where it was left. */
+const LONG = 20 * 60;
+/** This near its start or its end, there is no place worth keeping. */
+const EDGE = 60;
+const MOST_LONG = 100;
 
 /** Where the answers of each choice are saved. The number goes up when what is
  *  saved changes. */
@@ -103,6 +110,8 @@ export class Engine {
   private lastSaved = 0;
   private savedQueue: QueueState | null = null;
   private settings: Settings;
+  private sleep: Sleep = null;
+  private sleepTimer?: ReturnType<typeof setTimeout>;
   /** Takes back the last change, however long ago its message left. */
   private undoing: (() => void) | null = null;
   /** The entry that has been counted as heard. */
@@ -172,6 +181,7 @@ export class Engine {
   /** Switches to another account's store, pausing playback and preserving the
    *  previous account's queue and position unless `save` is false. */
   switchStore(store: Store, session: Session = 'starting', save = true): void {
+    this.setSleep(0);
     if (save) {
       if (['playing', 'loading'].includes(this.player.status)) this.pause();
       else this.remember();
@@ -219,9 +229,18 @@ export class Engine {
   }
 
   snapshot(): Snapshot {
-    const { session, player, queue, lyrics, settings } = this;
+    const { session, player, queue, lyrics, settings, sleep } = this;
     const { library, sorts } = this.pages;
-    return { session, player, queue, library, lyrics, sorts, settings };
+    return {
+      session,
+      player,
+      queue,
+      library,
+      lyrics,
+      sorts,
+      settings,
+      sleep,
+    };
   }
 
   // Settings
@@ -257,6 +276,45 @@ export class Engine {
     return this.ports.store.read<Card[]>('played')?.value ?? [];
   }
 
+  // Sleep timer
+
+  /** Stops the music after these minutes, after this song with `-1`, or not
+   *  at all with `0`. */
+  setSleep(minutes: number): void {
+    if (minutes === 0 && this.sleep === null) return;
+    clearTimeout(this.sleepTimer);
+    const sleep: Sleep =
+      minutes < 0 ? 'song' : minutes > 0 ? this.now() + minutes * 60_000 : null;
+    if (typeof sleep === 'number') {
+      this.sleepTimer = setTimeout(() => {
+        this.setSleep(0);
+        this.pause();
+      }, minutes * 60_000);
+    }
+    this.sleep = sleep;
+    this.ports.emit({ type: 'sleep', sleep });
+    // The player must not move on by itself, or round again.
+    this.ports.player.loop(sleep !== 'song' && this.queue.repeat === 'one');
+    this.lineUp(0);
+  }
+
+  /** The song is over, and it was to be the last one. What follows waits. */
+  private stopAfterSong(): void {
+    const entry = this.following();
+    this.setSleep(0);
+    if (!entry) {
+      this.finish();
+      return;
+    }
+    this.turn++;
+    this.ports.player.pause();
+    this.cold = true;
+    this.lined = undefined;
+    this.setQueue(Q.jump(this.queue, entry.uid), false);
+    this.begin(entry, 'paused', 0, entry.song.duration);
+    this.remember();
+  }
+
   // Session
 
   setSession(session: Session): void {
@@ -268,7 +326,9 @@ export class Engine {
     if (session !== 'ready') return;
     // YouTube's page can be a new one, which knows none of this.
     this.ports.player.volume(this.player.muted ? 0 : this.player.volume);
-    this.ports.player.loop(this.queue.repeat === 'one');
+    this.ports.player.loop(
+      this.sleep !== 'song' && this.queue.repeat === 'one',
+    );
     if (!changed) {
       this.pages.openLibrary();
       return;
@@ -283,6 +343,7 @@ export class Engine {
 
   /** Another account must not see this one's music. */
   forget(): void {
+    this.setSleep(0);
     this.ports.player.pause();
     this.ports.store.clear();
     // These belong to the computer, not to the account.
@@ -557,7 +618,7 @@ export class Engine {
   }
 
   setRepeat(repeat: Repeat): void {
-    this.ports.player.loop(repeat === 'one');
+    this.ports.player.loop(this.sleep !== 'song' && repeat === 'one');
     this.setQueue(Q.setRepeat(this.queue, repeat));
   }
 
@@ -717,12 +778,21 @@ export class Engine {
       // The same song twice in a row: only the clock shows the change.
       (this.lined === report.id && finished && report.position < 2);
 
+    if (this.sleep === 'song' && movedOn) {
+      this.keepPlace(player.duration);
+      this.stopAfterSong();
+      return;
+    }
+
     if (movedOn && this.queue.repeat !== 'one') {
       const entry = Q.upNext(this.queue);
       if (entry && report.id === entry.song.id) {
         this.failures = 0;
+        this.keepPlace(player.duration);
         this.setQueue(Q.jump(this.queue, entry.uid), false);
         this.begin(entry, 'playing', report.position, report.duration);
+        const left = this.leftAt(entry.song.id);
+        if (left > 0) this.seek(left);
         this.lined = undefined;
         this.lineUp(SETTLED);
       } else if (entry) {
@@ -756,6 +826,11 @@ export class Engine {
   /** The song ran out with nothing lined up behind it. */
   ended(): void {
     if (this.player.status === 'loading' || this.cold) return;
+    this.keepPlace(this.player.duration);
+    if (this.sleep === 'song') {
+      this.stopAfterSong();
+      return;
+    }
     const entry = Q.upNext(this.queue);
     if (entry) void this.go(entry);
     else this.finish();
@@ -793,6 +868,7 @@ export class Engine {
   }
 
   remember(): void {
+    this.keepPlace();
     this.lastSaved = this.now();
     if (this.queue.index < 0) return;
     // A long queue is a lot to write every few seconds, and rarely changes.
@@ -808,6 +884,29 @@ export class Engine {
   }
 
   // Inside
+
+  private longPlaces(): Record<string, number> {
+    const { store } = this.ports;
+    return store.read<Record<string, number>>('long-places')?.value ?? {};
+  }
+
+  private leftAt(songId: string): number {
+    return this.longPlaces()[songId] ?? 0;
+  }
+
+  /** Notes how far into a long song somebody is, or forgets it at either end. */
+  private keepPlace(at = this.position()): void {
+    const { song, duration } = this.player;
+    if (!song || duration < LONG) return;
+    const { [song.id]: before, ...others } = this.longPlaces();
+    const keep = at > EDGE && at < duration - EDGE;
+    if (!keep && before === undefined) return;
+    const rest = Object.entries(others).slice(1 - MOST_LONG);
+    this.ports.store.write(
+      'long-places',
+      Object.fromEntries(keep ? [...rest, [song.id, Math.floor(at)]] : rest),
+    );
+  }
 
   /** Home and artist pages do not say how long a song is. The player does. */
   private learnLength(duration: number): void {
@@ -854,14 +953,20 @@ export class Engine {
   }
 
   private async go(entry: Entry): Promise<void> {
-    const ready = this.lined === entry.song.id && !this.cold;
+    const ready =
+      this.lined === entry.song.id &&
+      !this.cold &&
+      this.leftAt(entry.song.id) === 0;
+    this.keepPlace();
     this.setQueue(Q.jump(this.queue, entry.uid), false);
     await this.start(0, ready);
   }
 
-  private async start(at = 0, skip = false): Promise<void> {
+  private async start(from = 0, skip = false): Promise<void> {
     const entry = Q.current(this.queue);
     if (!entry) return;
+    if (this.player.uid !== entry.uid) this.keepPlace();
+    const at = from || (skip ? 0 : this.leftAt(entry.song.id));
     const turn = ++this.turn;
     this.cold = false;
     this.lined = undefined;
@@ -943,8 +1048,9 @@ export class Engine {
       const { status } = this.player;
       if (this.cold || status === 'loading' || status === 'idle') return;
       // Repeating one song is the player's own loop.
-      if (this.queue.repeat === 'one') return;
-      const id = Q.upNext(this.queue)?.song.id ?? null;
+      if (this.queue.repeat === 'one' && this.sleep !== 'song') return;
+      const id =
+        this.sleep === 'song' ? null : (Q.upNext(this.queue)?.song.id ?? null);
       if (id === this.lined) return;
       const turn = this.turn;
       this.lined = undefined;

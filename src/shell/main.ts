@@ -488,6 +488,7 @@ function run() {
     setMuted: (muted) => engine.setMuted(muted),
     setShuffle: (on) => engine.setShuffle(on),
     setRepeat: (repeat) => engine.setRepeat(repeat),
+    sleep: (minutes) => engine.setSleep(minutes),
     add: (songs, last) => engine.add(songs, last),
     addList: (id, last) => engine.addList(id, last),
     remove: (uid) => engine.remove(uid),

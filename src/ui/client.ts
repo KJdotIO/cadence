@@ -19,6 +19,7 @@ import type {
   LibraryView,
   PlaylistView,
   Song,
+  Sleep,
   Snapshot,
   Sort,
   Downloads,
@@ -252,6 +253,10 @@ const [online, setOnline] = createSignal(navigator.onLine);
 const [back, setBack] = createSignal(false);
 export { back };
 /** Nothing that needs the internet can be used now. */
+const [sleep, setSleep] = createSignal<Sleep>(null);
+/** When the music stops by itself. */
+export { sleep };
+
 export const offline = (): boolean => !online() || session() === 'offline';
 
 const [moved, setMoved] = createSignal('');
@@ -499,6 +504,7 @@ export const onShell = (hear: Listener) => {
 const take = (snapshot: Snapshot) =>
   batch(() => {
     setSettings(snapshot.settings);
+    setSleep(snapshot.sleep ?? null);
     setVersion(snapshot.version ?? '');
     setUpdate(snapshot.update ?? null);
     if (snapshot.local) setLocal(snapshot.local);
@@ -590,6 +596,9 @@ export const connect = async (to: Bridge): Promise<void> => {
           setLikes(new Map<string, boolean>());
           setNotice(null);
         });
+        break;
+      case 'sleep':
+        setSleep(event.sleep);
         break;
       case 'liked':
         setLikes(new Map(likes()).set(event.songId, event.liked));

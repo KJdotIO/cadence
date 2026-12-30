@@ -832,3 +832,40 @@ test('stops sound that starts after a pause during loading', async () => {
   expect(calls).toEqual(['pause']);
   expect(engine.snapshot().player.status).toBe('paused');
 });
+
+test('stops after this song, with the next one waiting', async () => {
+  const { engine, calls, report } = await playing();
+  engine.setSleep(-1);
+  calls.length = 0;
+  engine.ended();
+  expect(calls).toEqual(['pause']);
+  expect(engine.snapshot().player).toMatchObject({
+    status: 'paused',
+    position: 0,
+    song: { id: 'b' },
+  });
+  expect(engine.snapshot().sleep).toBeNull();
+  report('b', 3);
+  expect(engine.snapshot().player.status).toBe('paused');
+});
+
+test('stops when the sleep timer runs out', async () => {
+  const { engine } = await playing();
+  engine.setSleep(15);
+  pass(15 * 60);
+  expect(engine.snapshot().player.status).toBe('paused');
+  expect(engine.snapshot().sleep).toBeNull();
+});
+
+test('goes on with a long mix where it was left', async () => {
+  const { engine, calls, report } = await playing();
+  engine.report({ id: 'a', playing: true, position: 600, duration: 3600 });
+  calls.length = 0;
+  await engine.next();
+  report('b', 1);
+  await engine.previous();
+  await engine.previous();
+  expect(calls.filter((call) => call.startsWith('play a'))).toEqual([
+    'play a 600',
+  ]);
+});

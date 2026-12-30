@@ -106,6 +106,8 @@ export type Commands = {
   switchAccount: (id: string) => void;
   addAccount: () => void;
   removeAccount: (id: string) => void;
+  /** Stops the music after these minutes, after this song with -1. */
+  sleep: (minutes: number) => void;
   /** Changes one of the settings. The engine checks that it exists. */
   set: (name: string, value: string | boolean) => void;
   /** How much is remembered about what somebody did. */
@@ -313,6 +315,7 @@ const checks: Record<keyof Commands, Check[]> = {
   switchAccount: [isSafeAccountId],
   addAccount: [],
   removeAccount: [isSafeAccountId],
+  sleep: [finite],
   set: [text, (value) => flag(value) || text(value)],
   kept: [],
   forgetHeard: [],

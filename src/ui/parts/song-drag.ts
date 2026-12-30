@@ -7,14 +7,23 @@ import type { Song } from '@/engine/types';
 
 const TYPE = 'application/x-cadence-song';
 
+/** The song that was picked up here. What a drag carries can come from any
+ *  app, so a drop takes this and never reads it. */
+let held: Song | null = null;
+
 export const dragSong = (event: DragEvent, song: Song): void => {
   if (!event.dataTransfer) return;
-  event.dataTransfer.setData(TYPE, JSON.stringify(song));
+  held = song;
+  event.dataTransfer.setData(TYPE, '');
   event.dataTransfer.effectAllowed = 'copy';
   // The cover says which song it is, without hiding the sidebar.
   const row = event.currentTarget as HTMLElement;
   const art = row.querySelector('.row-art');
   if (art) event.dataTransfer.setDragImage(art, 20, 20);
+};
+
+export const dropSong = (): void => {
+  held = null;
 };
 
 /** Where a dragged song goes, for a playlist that takes it. */
@@ -43,7 +52,7 @@ export const takes = (take: Take | null) => {
     (event.currentTarget as HTMLElement).toggleAttribute('data-drop', on);
   return {
     onDragOver: (event: DragEvent) => {
-      if (!event.dataTransfer?.types.includes(TYPE)) return;
+      if (!held || !event.dataTransfer?.types.includes(TYPE)) return;
       event.preventDefault();
       mark(event, true);
     },
@@ -52,11 +61,11 @@ export const takes = (take: Take | null) => {
       if (!(event.currentTarget as Node).contains(to)) mark(event, false);
     },
     onDrop: (event: DragEvent) => {
-      const data = event.dataTransfer?.getData(TYPE);
-      if (!data) return;
+      if (!held || !event.dataTransfer?.types.includes(TYPE)) return;
       event.preventDefault();
       mark(event, false);
-      take(JSON.parse(data) as Song);
+      take(held);
+      held = null;
     },
   };
 };

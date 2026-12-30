@@ -7,7 +7,7 @@ import { Bars } from './bars';
 import { Icon, Swap } from './icons';
 import { menuKeys, songMenu } from './menus';
 import { Link, Names } from './names';
-import { dragSong } from './song-drag';
+import { dragSong, dropSong } from './song-drag';
 
 import { offline, say, downloads, isLiked, player, send } from '../client';
 import { time } from '../words';
@@ -65,6 +65,7 @@ export function SongRow(props: {
         props.onActive();
         songMenu(event, song(), { list: props.list });
       }}
+      onDragEnd={dropSong}
       onDragStart={(event) => dragSong(event, { ...song() })}
       role="row"
     >
