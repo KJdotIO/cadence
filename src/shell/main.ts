@@ -49,6 +49,7 @@ import {
 import { limitMemory } from './memory';
 import { setMenu } from './menu';
 import { createMenuBar } from './menu-bar';
+import { chapters, transcript } from './public-video';
 import { openStore } from './store';
 import { createUpdater } from './update';
 import { createMainWindow } from './window';
@@ -324,6 +325,7 @@ function run() {
     offline: () => players.active() === 'youtube' && !net.isOnline(),
     catalogue: youtube.catalogue,
     timedLyrics,
+    transcript,
     fileLyrics: (id) => library.lyrics(id),
     store: accounts.store(),
     emit,
@@ -475,6 +477,7 @@ function run() {
     suggest: (typed) => engine.search.suggest(typed),
     match: (typed) => engine.search.match(typed),
     shows: (typed) => engine.search.shows(typed),
+    chapters: (id) => chapters(id),
     searches: () => engine.search.searches(),
     played: () => engine.played(),
     noteSearch: (words) => engine.search.noteSearch(words),

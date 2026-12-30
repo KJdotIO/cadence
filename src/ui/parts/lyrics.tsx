@@ -15,16 +15,20 @@ import {
 
 import { BREAK, passages } from '@/engine/lyrics';
 
+import { Icon } from './icons';
 import { lineMenu } from './menus';
 
 import {
   keepTime,
   lyrics,
+  lyricsShift,
+  nudge,
   player,
   exact,
   position,
   seek,
   send,
+  setNudge,
   settings,
 } from '../client';
 import { calm } from '../motion';
@@ -173,7 +177,7 @@ function Dots(props: { from: number; to: number }): JSX.Element {
   );
 }
 
-const delay = () => settings().lyricsDelay / 1000;
+const delay = () => lyricsShift() / 1000;
 const seekTime = (time: number) => Math.max(0, time + delay());
 
 function Timed(props: {
@@ -374,7 +378,7 @@ function Timed(props: {
             }
           </For>
           <Show when={props.source}>
-            {(source) => <p class="lyrics-from">Lyrics from {source()}</p>}
+            {(source) => <p class="lyrics-from">{credit(source())}</p>}
           </Show>
         </div>
       </div>
@@ -391,6 +395,59 @@ function Timed(props: {
       >
         Back to current line
       </button>
+      <Nudge />
+    </div>
+  );
+}
+
+const credit = (source: string) =>
+  source === 'YouTube captions'
+    ? 'Transcript from YouTube captions, which can be wrong'
+    : `Lyrics from ${source}`;
+
+const STEP = 500;
+
+/** Moves the lines of this song alone, for when its timing is wrong. */
+function Nudge(): JSX.Element {
+  const [open, setOpen] = createSignal(false);
+  const value = () =>
+    nudge() === 0
+      ? 'As it is'
+      : `${Math.abs(nudge()) / 1000} s ${nudge() < 0 ? 'earlier' : 'later'}`;
+  return (
+    <div class="lyrics-nudge" data-open={open() ? '' : undefined}>
+      <Show
+        fallback={
+          <button class="button" onClick={() => setOpen(true)} type="button">
+            Out of time?
+          </button>
+        }
+        when={open()}
+      >
+        <button
+          class="button"
+          onClick={() => setNudge(nudge() - STEP)}
+          type="button"
+        >
+          Earlier
+        </button>
+        <output aria-live="polite">{value()}</output>
+        <button
+          class="button"
+          onClick={() => setNudge(nudge() + STEP)}
+          type="button"
+        >
+          Later
+        </button>
+        <button
+          aria-label="Done"
+          class="icon-button"
+          onClick={() => setOpen(false)}
+          type="button"
+        >
+          <Icon name="check" size={16} />
+        </button>
+      </Show>
     </div>
   );
 }
@@ -429,12 +486,19 @@ export function Lyrics(): JSX.Element {
       </Match>
       <Match when={words()?.status === 'none'}>
         <div class="message">
-          <strong>No lyrics for this song</strong>
+          <strong>
+            {player().song?.kind === 'episode'
+              ? 'No transcript for this episode'
+              : 'No lyrics for this song'}
+          </strong>
         </div>
       </Match>
       <Match when={words()?.status === 'error'}>
         <div class="message">
-          <strong>Lyrics didn’t load</strong>
+          <strong>
+            {player().song?.kind === 'episode' ? 'The transcript' : 'Lyrics'}{' '}
+            didn’t load
+          </strong>
           <span>Check your connection and try again.</span>
           <button
             class="button"

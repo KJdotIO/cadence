@@ -127,11 +127,13 @@ export function Bar(props: {
       </div>
       <div class="bar-side">
         <button
-          aria-label="Lyrics"
+          aria-label={
+            player().song?.kind === 'episode' ? 'Transcript' : 'Lyrics'
+          }
           class="icon-button"
           disabled={!player().song}
           onClick={() => props.onOpen('lyrics')}
-          title="Lyrics"
+          title={player().song?.kind === 'episode' ? 'Transcript' : 'Lyrics'}
           type="button"
         >
           <Icon name="lyrics" size={18} />

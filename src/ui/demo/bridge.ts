@@ -462,6 +462,10 @@ export const createDemo = (state: string | null): Bridge => {
         return pages.home(more);
       },
     },
+    transcript: async () => {
+      await wait(300);
+      return words.map((line) => ({ ...line }));
+    },
     timedLyrics: {
       find: async ({ title }) => {
         await wait(300);
@@ -723,6 +727,13 @@ export const createDemo = (state: string | null): Bridge => {
           }
           engine.setSession('ready');
         },
+        chapters: () =>
+          Promise.resolve([
+            { time: 0, title: 'Intro' },
+            { time: 90, title: 'Life on the ferry' },
+            { time: 240, title: 'What the crew sang' },
+            { time: 400, title: 'Goodbyes' },
+          ]),
         retryLyrics: () => {
           const { song: playing } = engine.snapshot().player;
           if (playing) void engine.loadLyrics(playing);

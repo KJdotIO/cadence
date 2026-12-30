@@ -14,6 +14,7 @@ import {
   type Entry,
   type EpisodePlace,
   type Kept,
+  type LyricLine,
   type Lyrics,
   type Player,
   type PlayerState,
@@ -40,6 +41,8 @@ type Ports = {
   player: Player;
   catalogue: Catalogue;
   timedLyrics: TimedLyrics;
+  /** What is said in an episode, from its captions. */
+  transcript?: (videoId: string) => Promise<LyricLine[]>;
   /** The words that a file on this Mac carries. */
   fileLyrics?: (songId: string) => string | null;
   store: Store;
@@ -839,6 +842,22 @@ export class Engine {
           : own.split('\n').map((line) => ({ time: 0, text: line.trim() }));
       const status = timed.length > 0 ? 'synced' : 'plain';
       show({ songId: song.id, status, lines });
+      return;
+    }
+    // An episode is talk: its captions stand where lyrics would. They are long,
+    // and are not kept.
+    if (song.kind === 'episode' && this.ports.transcript) {
+      show({ songId: song.id, status: 'loading', lines: [] });
+      const lines = await this.ports
+        .transcript(song.episodeId ?? song.id)
+        .catch(() => null);
+      if (mine !== this.lyricsAsked) return;
+      const source = 'YouTube captions';
+      show(
+        lines?.length
+          ? { songId: song.id, status: 'synced', lines, source }
+          : { songId: song.id, status: lines ? 'none' : 'error', lines: [] },
+      );
       return;
     }
     const key = `${LYRICS[lyricsFrom]}:${song.id}`;

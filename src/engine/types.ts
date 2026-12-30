@@ -265,6 +265,9 @@ export type LyricLine = {
   words?: { time: number; end: number; text: string }[];
 };
 
+/** A named part of an episode or a video, from where it starts. */
+export type Chapter = { time: number; title: string };
+
 export type Lyrics = {
   songId: string;
   status: 'loading' | 'synced' | 'plain' | 'none' | 'error';

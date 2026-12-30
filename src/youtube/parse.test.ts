@@ -19,6 +19,7 @@ import {
   parseMore,
   parsePlaylist,
   parseShow,
+  parseChapters,
   parseNewEpisodes,
   parsePodcastDiscover,
   parseRadio,
@@ -1105,4 +1106,23 @@ test('keeps recommended shows and episodes, and leaves other parts out', () => {
     when: '1d ago',
     about: 'All about rain.',
   });
+});
+
+test('reads chapters once, from the first panel that has them', () => {
+  const chapter = (title: string, start?: number) => ({
+    macroMarkersListItemRenderer: {
+      title: { simpleText: title },
+      onTap: { watchEndpoint: { startTimeSeconds: start } },
+    },
+  });
+  const panel = {
+    engagementPanelSectionListRenderer: {
+      content: [chapter('Intro'), chapter('News', 90)],
+    },
+  };
+  expect(parseChapters({ engagementPanels: [panel, panel] })).toEqual([
+    { time: 0, title: 'Intro' },
+    { time: 90, title: 'News' },
+  ]);
+  expect(parseChapters({})).toEqual([]);
 });

@@ -1,8 +1,10 @@
 import {
   batch,
+  createEffect,
   createMemo,
   createRoot,
   createSignal,
+  on,
   onCleanup,
 } from 'solid-js';
 
@@ -14,6 +16,7 @@ import { readSide, readSidebar } from '@/engine/sidebar';
 import type {
   AccountsState,
   Card,
+  Chapter,
   DetailView,
   EngineEvent,
   LibraryView,
@@ -487,6 +490,42 @@ export const position = (): number => {
     now.position + (Math.max(0, clock() - now.at) * (now.speed ?? 1)) / 1000;
   return now.duration > 0 ? Math.min(later, now.duration) : later;
 };
+
+/** How far lyrics are moved for one song, on top of the setting for all. */
+const NUDGES = 'lyrics-nudges';
+const [nudges, setNudges] = createSignal<Record<string, number>>(
+  JSON.parse(localStorage.getItem(NUDGES) ?? '{}') as Record<string, number>,
+);
+export const nudge = (): number => nudges()[player().song?.id ?? ''] ?? 0;
+export const setNudge = (ms: number): void => {
+  const id = player().song?.id;
+  if (!id) return;
+  const { [id]: _, ...others } = nudges();
+  const next = ms === 0 ? others : { ...others, [id]: ms };
+  localStorage.setItem(NUDGES, JSON.stringify(next));
+  setNudges(next);
+};
+/** Milliseconds that the lines of this song are moved altogether. */
+export const lyricsShift = (): number => settings().lyricsDelay + nudge();
+
+/** The parts of the episode or video that plays, if it has any. */
+const [chapters, setChapters] = createSignal<Chapter[]>([]);
+export { chapters };
+createRoot(() => {
+  const video = createMemo(() => {
+    const { song } = player();
+    return song?.kind ? (song.episodeId ?? song.id) : null;
+  });
+  createEffect(
+    on(video, (id) => {
+      setChapters([]);
+      if (!id) return;
+      void send('chapters', id).then(
+        (found) => video() === id && setChapters((found as Chapter[]) ?? []),
+      );
+    }),
+  );
+});
 
 /**
  * Where the song is this instant. `position` steps a few times a second, which

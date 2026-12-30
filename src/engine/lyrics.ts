@@ -274,3 +274,80 @@ export const restoreWords = (
   if (index !== replacements.length || text.includes('*')) return line;
   return { ...line, text, words };
 };
+
+const entities: Record<string, string> = {
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&amp;': '&',
+};
+const spokenText = (markup: string) =>
+  markup
+    .replaceAll(/&(?:lt|gt|quot|amp|#39);/g, (found) => entities[found])
+    // How captions mark that somebody else starts to speak.
+    .replaceAll('>>', '')
+    .replaceAll(/\s+/g, ' ')
+    .trim();
+const millis = (head: string, name: 't' | 'd') =>
+  Number(new RegExp(` ${name}="(\\d+)"`).exec(head)?.[1] ?? 0);
+
+/** How long one spoken word stays lit at most, when a pause follows it. */
+const SPOKEN = 0.9;
+
+/**
+ * Reads YouTube's captions (its `srv3` XML) as lines to follow along with.
+ * Machine captions say when each word is said, so they are put together into
+ * sentences. Captions that a person wrote keep their own lines. The text is
+ * from elsewhere, so it is split apart rather than matched as a whole.
+ */
+export const parseCaptions = (xml: string): LyricLine[] => {
+  const written: LyricLine[] = [];
+  const said: { time: number; text: string }[] = [];
+  for (const chunk of xml.split('</p>')) {
+    const start = chunk.lastIndexOf('<p ');
+    const open = chunk.indexOf('>', start);
+    if (start < 0 || open < 0) continue;
+    const head = chunk.slice(start, open);
+    if (head.includes(' a="1"')) continue;
+    const time = millis(head, 't');
+    const body = chunk.slice(open + 1);
+    if (!body.includes('<s')) {
+      const text = spokenText(body);
+      const end = (time + millis(head, 'd')) / 1000;
+      if (text) written.push({ time: time / 1000, text, end });
+      continue;
+    }
+    for (const part of body.split('</s>')) {
+      const from = part.lastIndexOf('<s');
+      const to = part.indexOf('>', from);
+      if (from < 0 || to < 0) continue;
+      const text = spokenText(part.slice(to + 1));
+      const offset = millis(part.slice(from, to), 't');
+      if (text) said.push({ time: (time + offset) / 1000, text });
+    }
+  }
+  if (said.length === 0) return written;
+
+  const lines: LyricLine[] = [];
+  let words: NonNullable<LyricLine['words']> = [];
+  let length = 0;
+  for (const [i, { time, text }] of said.entries()) {
+    const next = said[i + 1];
+    const end = Math.min(next?.time ?? time + SPOKEN, time + SPOKEN);
+    words.push({ time, end, text: `${text} ` });
+    length += text.length + 1;
+    const sentence = length >= 30 && /[.?!]$/.test(text);
+    if (next && !sentence && length < 90 && next.time - time <= 3) continue;
+    words.at(-1)!.text = text;
+    lines.push({
+      time: words[0].time,
+      end,
+      words,
+      text: words.map((word) => word.text).join(''),
+    });
+    words = [];
+    length = 0;
+  }
+  return lines;
+};

@@ -990,3 +990,57 @@
   flex: none;
   gap: 6px;
 }
+
+.chapter-now {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-bottom: 8px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgb(255 255 255 / 0.14);
+  border-radius: 20px;
+}
+.menu.chapter-menu {
+  max-width: 360px;
+  max-height: min(360px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chapter-menu .menu-item {
+  gap: 10px;
+}
+.chapter-time {
+  min-width: 7ch;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
+.chapter-menu [data-now] {
+  font-weight: 700;
+}
+.lyrics-nudge {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.lyrics-nudge .button {
+  height: 32px;
+  font-size: 12px;
+}
+.lyrics-nudge:not([data-open]) {
+  opacity: 0.6;
+}
+.lyrics-nudge:not([data-open]):is(:hover, :focus-within) {
+  opacity: 1;
+}
+.lyrics-nudge output {
+  min-width: 11ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

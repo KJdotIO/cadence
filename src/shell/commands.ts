@@ -50,6 +50,7 @@ export type Commands = {
   suggest: (typed: string) => void;
   match: (typed: string) => void;
   shows: (typed: string) => void;
+  chapters: (videoId: string) => void;
   searches: () => void;
   /** What was played lately. */
   played: () => void;
@@ -292,6 +293,7 @@ const checks: Record<keyof Commands, Check[]> = {
   suggest: [text],
   match: [text],
   shows: [text],
+  chapters: [text],
   searches: [],
   played: [],
   noteSearch: [text],

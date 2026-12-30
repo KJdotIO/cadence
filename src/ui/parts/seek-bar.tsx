@@ -5,7 +5,15 @@ import { lineAt, passages, shiftLines } from '@/engine/lyrics';
 import { lineMenu } from './menus';
 import { createDrag } from './slider';
 
-import { lyrics, player, position, seek, settings } from '../client';
+import {
+  chapters,
+  lyrics,
+  lyricsShift,
+  player,
+  position,
+  seek,
+  settings,
+} from '../client';
 import { spokenTime, time } from '../words';
 
 /**
@@ -25,15 +33,27 @@ export function SeekBar(props: { class?: string }): JSX.Element {
     return settings().seekBarWords &&
       words?.status === 'synced' &&
       words.songId === player().song?.id
-      ? shiftLines(words.lines, settings().lyricsDelay)
+      ? shiftLines(words.lines, lyricsShift())
       : [];
   });
   const parts = createMemo(() => {
-    const found = passages(lines(), duration());
+    // An episode's chapters say more than the pauses in its talk.
+    const named = chapters();
+    const found = named.length
+      ? named.map((one, i) => ({
+          from: one.time,
+          to: named[i + 1]?.time ?? length(),
+          sung: true,
+        }))
+      : passages(lines(), duration());
     return found.length > 0 ? found : [{ from: 0, to: length(), sung: true }];
   });
 
+  const chapterNear = (seconds: number) =>
+    chapters().findLast((one) => one.time <= seconds);
   const lineNear = (seconds: number) => {
+    // With chapters, a press goes to where you press.
+    if (chapters().length) return null;
     const line = lines()[lineAt(lines(), seconds)];
     const sung = parts().find(
       (part) => seconds >= part.from && seconds < part.to,
@@ -128,7 +148,10 @@ export function SeekBar(props: { class?: string }): JSX.Element {
         <Show when={usable() && hover() !== null}>
           <div class="seek-tip" style={{ '--at': hover()! }}>
             <b>{time(pointed())}</b>
-            <Show when={lineNear(pointed())}>
+            <Show when={chapterNear(pointed())}>
+              {(chapter) => <span class="clip">{chapter().title}</span>}
+            </Show>
+            <Show when={!chapters().length && lineNear(pointed())}>
               {(line) => <span class="clip">{line().text}</span>}
             </Show>
           </div>

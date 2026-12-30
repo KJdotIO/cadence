@@ -3,6 +3,7 @@ import { gridPlace, moodPlace, type Only } from '@/engine/places';
 import type {
   Artist,
   Card,
+  Chapter,
   Explore,
   Grid,
   Home,
@@ -583,6 +584,26 @@ export const parsePodcastDiscover = (reply: Json): Podcasts['discover'] =>
       return [{ title, cards: found, songs }];
     })
     .slice(0, 6);
+
+/** The chapters of a video, from the player's "next" reply. */
+export const parseChapters = (reply: Json): Chapter[] => {
+  // The same list stands in two panels.
+  const panel = findAll(reply, 'engagementPanelSectionListRenderer').find(
+    (one) => findAll(one, 'macroMarkersListItemRenderer').length > 0,
+  );
+  const chapters = findAll(panel, 'macroMarkersListItemRenderer').flatMap(
+    (item) => {
+      const title = string(get(item, 'title.simpleText'));
+      const time = Number(
+        get(item, 'onTap.watchEndpoint.startTimeSeconds') ?? 0,
+      );
+      return title && Number.isFinite(time) ? [{ time, title }] : [];
+    },
+  );
+  return chapters.length > 1
+    ? chapters.toSorted((a, b) => a.time - b.time)
+    : [];
+};
 
 export const parsePlaylist = (id: string, reply: Json): Page => {
   checkSignedIn(reply);

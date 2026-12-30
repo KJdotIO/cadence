@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import {
   lineAt,
+  parseCaptions,
   parseLrc,
   parseTtml,
   passages,
@@ -189,4 +190,25 @@ test('fills half-masked words, and allows one other word to differ', () => {
   expect(
     restoreWords(half, [{ time: 10, text: "I'm a moonshine kind of day, ah" }]),
   ).toBe(half);
+});
+
+test('puts machine captions into sentences with a time for each word', () => {
+  const xml =
+    '<timedtext><body>' +
+    '<p t="1000" d="4000" w="1"><s ac="0">We</s><s t="200" ac="0"> don&#39;t</s></p>' +
+    '<p t="1500" d="100" w="1" a="1">\n</p>' +
+    '<p t="9000" d="1000" w="1"><s ac="0">stop.</s></p>' +
+    '</body></timedtext>';
+  const lines = parseCaptions(xml);
+  expect(lines.map((line) => line.text)).toEqual(["We don't", 'stop.']);
+  expect(lines[0].words?.map((word) => [word.time, word.end])).toEqual([
+    [1, 1.2],
+    [1.2, 2.1],
+  ]);
+});
+
+test('keeps the lines of captions that a person wrote', () => {
+  expect(parseCaptions('<p t="2000" d="1500">Hello &amp; welcome</p>')).toEqual(
+    [{ time: 2, end: 3.5, text: 'Hello & welcome' }],
+  );
 });

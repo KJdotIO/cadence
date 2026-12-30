@@ -10,6 +10,7 @@ import {
 } from 'solid-js';
 
 import { artAddress, bestArt } from './art';
+import { Chapters } from './chapters';
 import { Controls, LikeButton, Volume } from './controls';
 import { Icon } from './icons';
 import { Lyrics } from './lyrics';
@@ -237,11 +238,13 @@ export function NowPlaying(props: RoomProps): JSX.Element {
         </button>
         <div class="room-tools">
           <button
-            aria-label="Lyrics"
+            aria-label={
+              player().song?.kind === 'episode' ? 'Transcript' : 'Lyrics'
+            }
             aria-pressed={props.panel === 'lyrics'}
             class="icon-button"
             onClick={() => toggle('lyrics')}
-            title="Lyrics"
+            title={player().song?.kind === 'episode' ? 'Transcript' : 'Lyrics'}
             type="button"
           >
             <Icon name="lyrics" size={18} />
@@ -289,6 +292,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
           </div>
         </div>
         <div class="room-below">
+          <Chapters />
           <div class="room-names" onContextMenu={menu}>
             <div>
               <h1>

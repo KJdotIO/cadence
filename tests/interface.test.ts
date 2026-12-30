@@ -1127,9 +1127,7 @@ test('an episode resumes on Home with skip controls, speed and a menu', async ({
   );
 });
 
-test('global timing changes the line seek point without adding controls to lyrics', async ({
-  page,
-}) => {
+test('global timing changes the line seek point', async ({ page }) => {
   await play(page);
   await page.keyboard.press('Space');
   await page.keyboard.press('Meta+,');
@@ -1254,4 +1252,27 @@ test('narrows the settings to what you type', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Appearance' })).toBeHidden();
   await field.fill('zzzz');
   await expect(page.getByText('No settings match')).toBeVisible();
+});
+
+test('an episode has chapters and a transcript', async ({ page, address }) => {
+  await page.goto(`${address}?state=podcast`);
+  await page.locator('.episode-open').first().click();
+  await page.getByLabel('Open Now Playing').click();
+  await page.getByRole('button', { name: /^Chapters/ }).click();
+  await page.getByRole('menuitem', { name: /What the crew sang/ }).click();
+  await expect(page.locator('.room')).toContainText('4:00');
+  await page.locator('.room').getByLabel('Transcript').click();
+  await expect(page.locator('.lyrics-from')).toContainText('YouTube captions');
+});
+
+test('moves the lyrics of one song without changing the setting', async ({
+  page,
+}) => {
+  await play(page);
+  await page.locator('.bar').getByLabel('Lyrics').click();
+  await page.getByRole('button', { name: 'Out of time?' }).click();
+  await page.locator('.lyrics-nudge').getByText('Later').click();
+  await expect(page.locator('.lyrics-nudge output')).toHaveText('0.5 s later');
+  await page.keyboard.press('Meta+,');
+  await expect(page.locator('.timing output')).toHaveText('Not moved');
 });
