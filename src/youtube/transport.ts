@@ -54,7 +54,10 @@ export const createTransport = (session: Electron.Session) => {
       credentials: 'include',
       signal: AbortSignal.timeout(30_000),
     });
-    if (!reply.ok) throw new Error(`YouTube answered ${reply.status}`);
+    if (!reply.ok) {
+      const { pathname } = new URL(url);
+      throw new Error(`YouTube answered ${reply.status} to ${pathname}`);
+    }
     return reply;
   };
 
