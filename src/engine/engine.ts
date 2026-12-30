@@ -47,6 +47,9 @@ type Moment = { uid: number; position: number };
 
 /** What was played lately, to go back to. */
 const MOST_PLAYED = 12;
+/** How long a song has played before the next one is lined up. Somebody who
+ *  is skipping through has moved on by then, and nothing is asked for them. */
+const SETTLED = 300;
 /** Going back after this many seconds restarts the song instead. */
 const RESTART_AFTER = 3;
 /** Give up when this many songs in a row will not play. */
@@ -716,7 +719,7 @@ export class Engine {
         this.setQueue(Q.jump(this.queue, entry.uid), false);
         this.begin(entry, 'playing', report.position, report.duration);
         this.lined = undefined;
-        this.lineUp(2000);
+        this.lineUp(SETTLED);
       } else if (entry) {
         // YouTube chose something else. Play what was asked for.
         void this.go(entry);
@@ -868,7 +871,7 @@ export class Engine {
       const duration = this.early || this.player.duration;
       this.setPlayer({ status: 'playing', position: at, duration });
       this.learnLength(this.early);
-      this.lineUp(2000);
+      this.lineUp(SETTLED);
       this.remember();
     } catch (error) {
       if (turn !== this.turn || error instanceof Superseded) return;
