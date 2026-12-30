@@ -210,6 +210,7 @@ function run() {
         youtube.signInNew(window.get(), partition, onDone, onCancel),
     }),
     onBeforeSwitch: () => {
+      history.drop();
       forgetConsent();
       clearTimeout(tidy);
       used = false;
@@ -225,11 +226,13 @@ function run() {
       profile: (hash, profile, partition) =>
         void accounts.onProfile(hash, profile, partition),
       signedOut: (partition) => {
+        if (partition === accounts.activePartition()) history.drop();
         // Whoever signs in next has agreed to nothing.
         if (partition === accounts.activePartition()) forgetConsent();
         void accounts.onSignedOut(partition);
       },
       starting: () => {
+        history.drop();
         if (!accounts.isPending()) engine.setSession('starting');
       },
       offline: (partition) => void accounts.onOffline(partition),
@@ -453,6 +456,7 @@ function run() {
   const addAccount = () => accounts.addAccount();
   const removeAccount = (id: string) => accounts.removeAccount(id);
   const signOut = () => {
+    history.drop();
     const active = accounts.state().active;
     if (accounts.state().list.some((one) => one.id === active)) {
       void accounts.removeAccount(active);

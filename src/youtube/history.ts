@@ -14,6 +14,9 @@ type Tracking = {
 const EVERY = 30;
 
 type Listen = {
+  /** The account that was listening. It is never told under another. */
+  via: Transport;
+  dropped?: true;
   id: string;
   cpn: string;
   from: number;
@@ -36,7 +39,7 @@ export const createHistory = (
     more: Record<string, string>,
   ) => {
     const base = (await one.tracking)[which];
-    if (!base) return;
+    if (!base || one.dropped) return;
     const url = new URL(base);
     url.hostname = 'music.youtube.com';
     for (const [key, value] of Object.entries({
@@ -47,7 +50,7 @@ export const createHistory = (
     })) {
       url.searchParams.set(key, value);
     }
-    await transport().ping(url.href);
+    await one.via.ping(url.href);
     if (which === 'start') note?.('play added to history');
   };
 
@@ -64,7 +67,8 @@ export const createHistory = (
       crypto.getRandomValues(new Uint8Array(16)),
       (byte) => LETTERS[byte % 64],
     ).join('');
-    const tracking = transport()
+    const via = transport();
+    const tracking = via
       .request('/player', { videoId: id, cpn })
       .then((reply) => {
         const found = (reply as Tracking).playbackTracking;
@@ -73,7 +77,14 @@ export const createHistory = (
           watch: found?.videostatsWatchtimeUrl?.baseUrl,
         };
       });
-    const one = { id, cpn, from: position, at: position, tracking };
+    const one: Listen = {
+      via,
+      id,
+      cpn,
+      from: position,
+      at: position,
+      tracking,
+    };
     void ping(one, 'start', {}).catch((error: unknown) =>
       note?.(`history failed: ${String(error).slice(0, 60)}`),
     );
@@ -101,6 +112,11 @@ export const createHistory = (
     },
     end: () => {
       if (listen) tell(listen, 'paused');
+      listen = null;
+    },
+    /** Forgets the listen, when the account changes or goes. */
+    drop: () => {
+      if (listen) listen.dropped = true;
       listen = null;
     },
   };
