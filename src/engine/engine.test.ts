@@ -491,6 +491,140 @@ test('does not ask for a song of the last account', async () => {
   expect(asked).toEqual([]);
 });
 
+test('switching accounts pauses playback and keeps each account’s queue, position and history', async () => {
+  const savedA = new Map<string, { value: unknown; at: number }>();
+  const savedB = new Map<string, { value: unknown; at: number }>();
+  const makeStore = (map: Map<string, { value: unknown; at: number }>) => ({
+    read: <T>(key: string) =>
+      (map.get(key) as { value: T; at: number } | undefined) ?? null,
+    write: (key: string, value: unknown) =>
+      void map.set(key, { value, at: Date.now() }),
+    clear: () => map.clear(),
+  });
+  const storeA = makeStore(savedA);
+  const storeB = makeStore(savedB);
+
+  const { engine, calls, report } = await playing({ store: storeA });
+  report('a', 35, true);
+  engine.search.noteSearch('harbour');
+  expect(engine.snapshot().player.status).toBe('playing');
+  expect(engine.kept().heard).toBe(1);
+  expect(engine.kept().searches).toBe(1);
+
+  // Switch to account B: A is paused and saved, B starts empty.
+  engine.switchStore(storeB, 'starting');
+  expect(calls.at(-1)).toBe('pause');
+  expect(engine.snapshot().player.song).toBeNull();
+  expect(engine.snapshot().queue.entries).toEqual([]);
+  expect(engine.kept()).toEqual({ heard: 0, played: 0, searches: 0 });
+
+  // Play something on B and record a different search.
+  engine.setSession('ready');
+  await engine.playSong(song('z'));
+  report('z', 50, true);
+  engine.search.noteSearch('lanterns');
+
+  // Switch back to A: A's queue, song, position, heard and searches return paused.
+  engine.switchStore(storeA, 'starting');
+  expect(engine.snapshot().player.status).toBe('paused');
+  expect(engine.snapshot().player.song?.id).toBe('a');
+  expect(engine.snapshot().player.position).toBe(35);
+  expect(queued(engine)).toBe('abd');
+  expect(engine.kept().heard).toBe(1);
+  expect(engine.search.searches().map((one) => one.words)).toEqual(['harbour']);
+
+  // Switch back to B: B's state is intact too.
+  engine.switchStore(storeB, 'starting');
+  expect(engine.snapshot().player.status).toBe('paused');
+  expect(engine.snapshot().player.song?.id).toBe('z');
+  expect(engine.snapshot().player.position).toBe(50);
+  expect(engine.search.searches().map((one) => one.words)).toEqual([
+    'lanterns',
+  ]);
+});
+
+test('a late startRadio reply from the previous account does not overwrite the new account', async () => {
+  const savedA = new Map<string, { value: unknown; at: number }>();
+  const savedB = new Map<string, { value: unknown; at: number }>();
+  const makeStore = (map: Map<string, { value: unknown; at: number }>) => ({
+    read: <T>(key: string) =>
+      (map.get(key) as { value: T; at: number } | undefined) ?? null,
+    write: (key: string, value: unknown) =>
+      void map.set(key, { value, at: Date.now() }),
+    clear: () => map.clear(),
+  });
+  const storeA = makeStore(savedA);
+  const storeB = makeStore(savedB);
+
+  // Pre-seed B with uid 1 (the same uid A will have).
+  storeB.write('playing', {
+    position: 10,
+    queue: {
+      entries: [{ uid: 1, song: song('b1') }],
+      index: 0,
+      unshuffled: null,
+      repeat: 'off',
+      source: null,
+      nextUid: 2,
+    },
+  });
+
+  const lateRadio = Promise.withResolvers<ReturnType<typeof song>[]>();
+  const { engine } = await playing({
+    store: storeA,
+    catalogue: { radio: () => lateRadio.promise },
+  });
+  const currentA = engine.snapshot().player.song!;
+  expect(engine.snapshot().player.uid).toBe(1);
+
+  const pending = engine.startRadio(currentA);
+  engine.switchStore(storeB, 'ready');
+  expect(engine.snapshot().player.uid).toBe(1);
+  expect(engine.snapshot().player.song?.id).toBe('b1');
+
+  lateRadio.resolve([song('r1'), song('r2')]);
+  await pending;
+
+  expect(queued(engine)).toBe('b1');
+  expect(engine.played()).toEqual([]);
+});
+
+test('Review 3 #6: restoring a saved song loads async lyrics instead of staying on loading', async () => {
+  const saved = new Map<string, { value: unknown; at: number }>();
+  const store = {
+    read: <T>(key: string) =>
+      (saved.get(key) as { value: T; at: number } | undefined) ?? null,
+    write: (key: string, value: unknown) =>
+      void saved.set(key, { value, at: Date.now() }),
+    clear: () => saved.clear(),
+  };
+  store.write('playing', {
+    position: 20,
+    queue: {
+      entries: [{ uid: 1, song: song('s1') }],
+      index: 0,
+      unshuffled: null,
+      repeat: 'off',
+      source: null,
+      nextUid: 2,
+    },
+  });
+
+  const { engine } = setUp({
+    store,
+    timedLyrics: {
+      find: async () => ({
+        lines: [{ time: 1, text: 'Restored line' }],
+        synced: true,
+        source: 'test',
+      }),
+    },
+  });
+  await settle();
+  expect(engine.snapshot().lyrics?.status).toBe('synced');
+  expect(engine.snapshot().lyrics?.lines[0]?.text).toBe('Restored line');
+});
+
 // Lyrics
 
 /** Timed lyrics of one line. */

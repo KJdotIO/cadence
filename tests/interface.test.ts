@@ -848,3 +848,193 @@ test('shows a dismissible update notice and lists the release in Settings', asyn
   await expect(toggle).not.toBeChecked();
   await expect(page.getByText('Cadence 1.3.0 is available')).toHaveCount(0);
 });
+
+test('switches accounts from the sidebar and keeps each account’s queue and playlists', async ({
+  page,
+}) => {
+  await play(page);
+  await expect(page.locator('.bar')).toContainText('Slow Tide');
+
+  // Switch from Maren Vale to Oda Finch using the sidebar menu.
+  await page.getByRole('button', { name: 'Account: Maren Vale' }).click();
+  await expect(menu(page)).toContainText('Maren Vale');
+  await expect(menu(page)).toContainText('Oda Finch');
+  await menu(page)
+    .getByRole('menuitemradio', { name: /Oda Finch/ })
+    .click();
+
+  await expect(
+    page.getByRole('button', { name: 'Account: Oda Finch' }),
+  ).toBeVisible();
+  await expect(
+    page.locator('.sidebar .place', { hasText: 'Morning coffee' }),
+  ).toBeVisible();
+  await expect(
+    page.locator('.sidebar .place', { hasText: 'Evening, windows open' }),
+  ).toHaveCount(0);
+  await expect(page.locator('.bar')).not.toContainText('Slow Tide');
+
+  // Switch back to Maren Vale: her song returns paused in the bar.
+  await page.getByRole('button', { name: 'Account: Oda Finch' }).click();
+  await menu(page)
+    .getByRole('menuitemradio', { name: /Maren Vale/ })
+    .click();
+  await expect(page.locator('.bar')).toContainText('Slow Tide');
+  await expect(page.getByLabel('Play', { exact: true }).first()).toBeVisible();
+  await expect(
+    page.locator('.sidebar .place', { hasText: 'Evening, windows open' }),
+  ).toBeVisible();
+});
+
+test('manages, adds and removes accounts in Settings with confirmation while sharing settings', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const group = page.getByRole('region', { name: 'Accounts' });
+  await expect(group).toContainText('Maren Vale');
+  await expect(group).toContainText('Oda Finch');
+
+  // Change a shared setting before switching.
+  const shuffle = page.getByRole('switch', {
+    name: /Avoid recent songs when shuffling/,
+  });
+  const before = await shuffle.isChecked();
+  await shuffle.click();
+  await expect(shuffle).toBeChecked({ checked: !before });
+
+  // Switch to Oda Finch from Settings: focus must not fall to document.body,
+  // and inactive accounts must not be labelled "Signed in".
+  await expect(group).not.toContainText('Signed in');
+  await group.getByRole('button', { name: 'Switch to Oda Finch' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Account: Oda Finch' }),
+  ).toBeVisible();
+  await expect(
+    page.evaluate(() => document.activeElement !== document.body),
+  ).resolves.toBe(true);
+  await expect(shuffle).toBeChecked({ checked: !before });
+
+  // Add a third account.
+  await group.getByRole('button', { name: 'Add account' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Account: Ines Okoro' }),
+  ).toBeVisible();
+  await expect(group).toContainText('Ines Okoro');
+
+  // Removing asks for confirmation with Cancel focused first.
+  await group.getByRole('button', { name: 'Remove Ines Okoro' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('Remove “Ines Okoro”?');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(group).toContainText('Ines Okoro');
+
+  // Confirm removal.
+  await group.getByRole('button', { name: 'Remove Ines Okoro' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(group).not.toContainText('Ines Okoro');
+  await expect(
+    page.getByRole('button', { name: 'Account: Maren Vale' }),
+  ).toBeVisible();
+
+  // Removing the remaining accounts returns to the welcome screen.
+  await group.getByRole('button', { name: 'Remove Oda Finch' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(group).not.toContainText('Oda Finch');
+
+  await group.getByRole('button', { name: 'Remove Maren Vale' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Sign in to YouTube Music' }),
+  ).toBeVisible();
+});
+
+test('sidebar puts account and Settings on one row, manages focus, and offers removal', async ({
+  page,
+}) => {
+  // Account trigger and Settings icon button share one horizontal row.
+  const accountBtn = page.getByRole('button', { name: 'Account: Maren Vale' });
+  const settingsBtn = page.getByRole('button', { name: 'Settings' });
+  const aBox = (await accountBtn.boundingBox())!;
+  const sBox = (await settingsBtn.boundingBox())!;
+  expect(Math.abs(aBox.y - sBox.y)).toBeLessThan(2);
+  expect(sBox.x).toBeGreaterThan(aBox.x + aBox.width - 1);
+
+  // "Manage accounts…" opens Settings, scrolls to Accounts and focuses its heading.
+  await accountBtn.click();
+  await menu(page).getByRole('menuitem', { name: 'Manage accounts…' }).click();
+  const heading = page.getByRole('heading', { name: 'Accounts' });
+  await expect(heading).toBeInViewport();
+  await expect(heading).toBeFocused();
+  await expect(settingsBtn).toHaveAttribute('aria-current', 'page');
+
+  // "Remove account…" in the sidebar menu opens the same confirmation dialog.
+  await accountBtn.click();
+  await menu(page).getByRole('menuitem', { name: 'Remove account…' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('Remove “Maren Vale”?');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('switching accounts clears search input and remounts Home without placeholders', async ({
+  page,
+}) => {
+  // Open Search and type a query on Maren Vale.
+  await page.getByRole('button', { name: 'Search' }).click();
+  const field = page.getByRole('combobox', { name: 'Search' });
+  await field.fill('Harbour');
+  await expect(field).toHaveValue('Harbour');
+
+  // Switch to Oda Finch: Search page remounts cleanly (or switches to Home with content).
+  await page.getByRole('button', { name: 'Account: Maren Vale' }).click();
+  await menu(page)
+    .getByRole('menuitemradio', { name: /Oda Finch/ })
+    .click();
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByRole('combobox', { name: 'Search' })).toHaveValue('');
+
+  // Open Home and verify shelves render (not stuck on placeholders).
+  await page.getByRole('button', { name: 'Home' }).click();
+  await expect(page.locator('.shelf').first()).toBeVisible();
+});
+
+test('an expired account with empty library keeps the account switcher reachable', async ({
+  address,
+  page,
+}) => {
+  await page.goto(`${address}?state=expired`);
+  await expect(
+    page.getByRole('button', { name: 'Account: Maren Vale' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Sign in again' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Sign in to YouTube Music' }),
+  ).toHaveCount(0);
+});
+
+test('Review 3 #3: failed cookie cleanup notice stays visible on the welcome screen after removing the last account', async ({
+  address,
+  page,
+}) => {
+  await page.goto(`${address}?state=cleanup-fail`);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const group = page.getByRole('region', { name: 'Accounts' });
+  const dialog = page.getByRole('alertdialog');
+
+  await group.getByRole('button', { name: 'Remove Oda Finch' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await group.getByRole('button', { name: 'Remove Maren Vale' }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+
+  await expect(
+    page.getByRole('button', { name: 'Sign in to YouTube Music' }),
+  ).toBeVisible();
+  await expect(page.locator('.toast')).toContainText(
+    'Couldn’t finish clearing sign-in data',
+  );
+});

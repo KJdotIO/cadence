@@ -888,3 +888,32 @@ export const parseLyrics = (reply: Json): string | null =>
   text(
     get(findAll(reply, 'musicDescriptionShelfRenderer')[0], 'description'),
   ) || null;
+
+export type ParsedAccount = {
+  name?: string;
+  handle?: string;
+  avatar?: string;
+};
+
+/** Name, handle and photo from YouTube Music's account menu reply. */
+export const parseAccount = (reply: Json): ParsedAccount => {
+  const [header] = findAll(reply, 'activeAccountHeaderRenderer');
+  if (!header) return {};
+  const name = text(get(header, 'accountName')) || undefined;
+  const handle =
+    text(get(header, 'channelHandle')) ||
+    text(get(header, 'email')) ||
+    undefined;
+  const thumbs = list(get(header, 'accountPhoto.thumbnails'));
+  const raw = string(get(thumbs.at(-1), 'url'));
+  const avatar = raw
+    ? /googleusercontent\.com|ggpht\.com/.test(raw)
+      ? `${raw.replace(/=[^/=]*$/, '')}=w{size}-h{size}-l90-rj`
+      : raw
+    : undefined;
+  return {
+    ...(name && { name }),
+    ...(handle && { handle }),
+    ...(avatar && { avatar }),
+  };
+};

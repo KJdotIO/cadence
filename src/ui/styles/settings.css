@@ -106,6 +106,20 @@ label.settings-row:active {
   color: var(--accent);
 }
 
+.account-row {
+  gap: 12px 16px;
+}
+
+.account-row .account-avatar {
+  font-size: 13px;
+}
+
+.account-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
 /* On and off */
 
 .switch {

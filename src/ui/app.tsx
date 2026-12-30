@@ -19,8 +19,10 @@ import {
 } from '@/engine/places';
 
 import {
+  accounts,
   dismiss,
   editing,
+  generation,
   isLiked,
   known,
   library,
@@ -41,6 +43,7 @@ import {
   step,
   update,
 } from './client';
+import { RemoveAccount, setRemovingAccount } from './parts/accounts';
 import { AddSongs } from './parts/add-songs';
 import { AlbumPage } from './parts/album';
 import { ArtistPage } from './parts/artist';
@@ -143,6 +146,16 @@ export function App(): JSX.Element {
         const to = readPlace(event.place);
         if (to.kind === 'search' && !to.query) openSearch();
         else show(event.place);
+      } else if (event.type === 'remove-account') {
+        const { active, list } = accounts();
+        const target = list.find((one) => one.id === active);
+        if (target) {
+          closeRoom(true);
+          setRemovingAccount({
+            account: target,
+            focus: document.activeElement,
+          });
+        }
       }
       if (event.type !== 'show') return;
       const wanted = event.panel === 'art' ? panel() : event.panel;
@@ -267,6 +280,7 @@ export function App(): JSX.Element {
   const release = () =>
     queueMicrotask(() => {
       const focused = document.activeElement as HTMLElement | null;
+      if (focused?.closest('[role="dialog"], [role="alertdialog"]')) return;
       if (
         focused?.matches(
           ':is(button, [type="checkbox"], [type="radio"]):not(:focus-visible)',
@@ -295,7 +309,9 @@ export function App(): JSX.Element {
     <Show when={known()}>
       <Show
         fallback={<Welcome />}
-        when={session() !== 'signed-out' || hasMusic()}
+        when={
+          session() !== 'signed-out' || hasMusic() || accounts().list.length > 0
+        }
       >
         <div class="app" inert={room()} onClick={release}>
           <button class="button skip" onClick={() => toHeading()} type="button">
@@ -365,14 +381,16 @@ export function App(): JSX.Element {
         <AddSongs />
         <PlaylistForm />
         <DeletePlaylist />
-        <Toast />
+        <RemoveAccount />
       </Show>
+      <Toast />
     </Show>
   );
 }
 
-/** The open page. Albums and artists are made anew, so nothing is left over
- *  from the one before. Search keeps its field, and the cursor in it. */
+/** The open page. Account-specific pages remount on account switch so search
+ *  text, suggestions and Home state never leak across accounts. Settings stays
+ *  mounted so switching accounts from Settings keeps focus and scroll intact. */
 function Pages(props: {
   where: (Place & { place: string }) | null;
   reveal: number;
@@ -380,43 +398,51 @@ function Pages(props: {
   const only = (kind: Place['kind']) =>
     props.where?.kind === kind ? props.where.place : undefined;
   return (
-    <Switch>
-      <Match when={props.where?.kind === 'library' && props.where}>
-        {(at) => <LibraryPage id={at().place} part={at().part} />}
-      </Match>
-      <Match when={only('playlist')}>
-        {(id) => <PlaylistPage id={id()} reveal={props.reveal} />}
-      </Match>
-      <Match when={only('home')}>
-        <HomePage />
-      </Match>
-      <Match when={only('explore')}>
-        <ExplorePage />
-      </Match>
-      <Match keyed when={only('mood')}>
-        {(id) => <MoodPage id={id} />}
-      </Match>
-      <Match when={only('settings')}>
-        <SettingsPage />
-      </Match>
-      <Match when={only('search')}>{(id) => <SearchPage id={id()} />}</Match>
-      <Match keyed when={only('album')}>
-        {(id) => <AlbumPage id={id} />}
-      </Match>
-      <Match keyed when={only('artist')}>
-        {(id) => <ArtistPage id={id} />}
-      </Match>
-      <Match keyed when={only('grid')}>
-        {(id) => {
-          const place = readPlace(id);
-          return (
-            <GridPage
-              id={id}
-              title={place.kind === 'grid' ? place.title : ''}
-            />
-          );
-        }}
-      </Match>
-    </Switch>
+    <Show
+      fallback={
+        <Show keyed when={generation() + 1}>
+          <Switch>
+            <Match when={props.where?.kind === 'library' && props.where}>
+              {(at) => <LibraryPage id={at().place} part={at().part} />}
+            </Match>
+            <Match when={only('playlist')}>
+              {(id) => <PlaylistPage id={id()} reveal={props.reveal} />}
+            </Match>
+            <Match when={only('home')}>
+              <HomePage />
+            </Match>
+            <Match when={only('explore')}>
+              <ExplorePage />
+            </Match>
+            <Match keyed when={only('mood')}>
+              {(id) => <MoodPage id={id} />}
+            </Match>
+            <Match when={only('search')}>
+              {(id) => <SearchPage id={id()} />}
+            </Match>
+            <Match keyed when={only('album')}>
+              {(id) => <AlbumPage id={id} />}
+            </Match>
+            <Match keyed when={only('artist')}>
+              {(id) => <ArtistPage id={id} />}
+            </Match>
+            <Match keyed when={only('grid')}>
+              {(id) => {
+                const place = readPlace(id);
+                return (
+                  <GridPage
+                    id={id}
+                    title={place.kind === 'grid' ? place.title : ''}
+                  />
+                );
+              }}
+            </Match>
+          </Switch>
+        </Show>
+      }
+      when={props.where?.kind === 'settings'}
+    >
+      <SettingsPage />
+    </Show>
   );
 }

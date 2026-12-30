@@ -5,7 +5,16 @@ import { albumId, artistId, createCatalogue } from './catalogue';
 import { covers } from './covers';
 
 import type { Bridge } from '../client';
-import type { Card, EngineEvent, Playlist, Row, Update } from '@/engine/types';
+import type {
+  Account,
+  AccountsState,
+  Card,
+  EngineEvent,
+  Playlist,
+  Row,
+  Store,
+  Update,
+} from '@/engine/types';
 import type { ShellEvent } from '@/shell/commands';
 
 type Method = (...values: unknown[]) => unknown;
@@ -121,6 +130,22 @@ const words = parseLrc(`
 [02:55.00]
 `);
 
+const secondLists: Playlist[] = [
+  playlist('LM', 'Liked Music', 42, { about: 'Auto playlist' }),
+  playlist('coffee', 'Morning coffee', 16, {
+    art: covers.garden,
+    description: 'Quiet records before nine o’clock.',
+  }),
+  playlist('studio', 'Studio demos', 9, { art: covers.violet }),
+];
+
+const EXTRA_ACCOUNTS: { name: string; handle: string }[] = [
+  { name: 'Ines Okoro', handle: '@inesokoro' },
+  { name: 'Kasper Lind', handle: '@kasperlind' },
+];
+
+const SHARED_DEMO_KEYS = new Set(['settings', 'volume']);
+
 export const createDemo = (state: string | null): Bridge => {
   let hear: (event: EngineEvent | ShellEvent) => void = () => undefined;
   let update: Update | null =
@@ -131,8 +156,70 @@ export const createDemo = (state: string | null): Bridge => {
           dismissed: false,
         }
       : null;
-  const saved = new Map<string, { value: unknown; at: number }>();
-  if (state !== 'empty') {
+
+  const shared = new Map<string, { value: unknown; at: number }>();
+  const accountStores = new Map<
+    string,
+    Map<string, { value: unknown; at: number }>
+  >();
+  const accountLists = new Map<string, Playlist[]>();
+
+  const mapFor = (id: string) => {
+    let map = accountStores.get(id);
+    if (!map) {
+      map = new Map();
+      accountStores.set(id, map);
+    }
+    return map;
+  };
+
+  const storeFor = (id: string): Store => ({
+    read: <T>(key: string) =>
+      ((SHARED_DEMO_KEYS.has(key) ? shared : mapFor(id)).get(key) as
+        | { value: T; at: number }
+        | undefined) ?? null,
+    write: (key, value) =>
+      void (SHARED_DEMO_KEYS.has(key) ? shared : mapFor(id)).set(key, {
+        value,
+        at: Date.now(),
+      }),
+    clear: () => mapFor(id).clear(),
+  });
+
+  const initialAccounts: Account[] =
+    state === 'signed-out'
+      ? []
+      : [
+          { id: 'default', name: 'Maren Vale', handle: '@marenvale' },
+          { id: 'second', name: 'Oda Finch', handle: '@odafinch' },
+        ];
+  let accounts: AccountsState = { active: 'default', list: initialAccounts };
+  let extraIndex = 0;
+
+  accountLists.set(
+    'default',
+    lists.map((one) => ({ ...one, rows: [...one.rows] })),
+  );
+  accountLists.set(
+    'second',
+    secondLists.map((one) => ({ ...one, rows: [...one.rows] })),
+  );
+
+  const currentLists = (): Playlist[] => {
+    let mine = accountLists.get(accounts.active);
+    if (!mine) {
+      mine = [
+        playlist('LM', 'Liked Music', 12, { about: 'Auto playlist' }),
+        playlist(`mix-${accounts.active}`, 'Saved for later', 8, {
+          art: covers.signal,
+        }),
+      ];
+      accountLists.set(accounts.active, mine);
+    }
+    return mine;
+  };
+
+  if (state !== 'empty' && state !== 'expired') {
     const played: Card[] = [
       {
         kind: 'playlist',
@@ -187,7 +274,23 @@ export const createDemo = (state: string | null): Bridge => {
         song: row(9),
       },
     ];
-    saved.set('played', { value: played, at: Date.now() });
+    mapFor('default').set('played', { value: played, at: Date.now() });
+    mapFor('second').set('played', {
+      value: [
+        {
+          kind: 'playlist',
+          id: 'coffee',
+          title: 'Morning coffee',
+          about: 'You',
+          art: covers.garden,
+        },
+      ],
+      at: Date.now(),
+    });
+    mapFor('second').set('searches', {
+      value: [{ words: 'Studio demos', art: covers.violet }],
+      at: Date.now(),
+    });
   }
 
   let song = { id: '', from: 0, at: 0, playing: false, length: 200 };
@@ -232,6 +335,7 @@ export const createDemo = (state: string | null): Bridge => {
         await wait(state === 'loading' ? 1e9 : 60);
         if (state === 'error') throw new Error('no');
         if (state === 'partly' && part === 'artists') throw new Error('no');
+        if (state === 'expired') return [];
         if (part !== 'playlists') {
           if (state === 'empty') return [];
           const all = library[part];
@@ -242,7 +346,7 @@ export const createDemo = (state: string | null): Bridge => {
             title: `${i + 1} ${all[i % all.length].title}`,
           }));
         }
-        return lists.map(({ id, title, art, rows }): Card => ({
+        return currentLists().map(({ id, title, art, rows }): Card => ({
           kind: 'playlist',
           id,
           title,
@@ -263,32 +367,33 @@ export const createDemo = (state: string | null): Bridge => {
         const made = playlist(id, title, 0, { description, visibility, about });
         const all = Array.from({ length: 1200 }, (_, i) => row(i));
         made.rows = all.filter((one) => songIds.includes(one.id));
-        lists.splice(1, 0, made);
+        currentLists().splice(1, 0, made);
         return id;
       },
       editPlaylist: async (id, words) => {
         await wait(300);
         if (state === 'refused') throw new Error('no');
         const about = `${ABOUT[words.visibility]}, 2026`;
-        const list = lists.find((one) => one.id === id)!;
+        const list = currentLists().find((one) => one.id === id)!;
         return Object.assign(list, words, { about });
       },
       setCover: async (id, jpeg) => {
         await wait(900);
         if (state === 'refused') throw new Error('no');
-        const list = lists.find((one) => one.id === id)!;
+        const list = currentLists().find((one) => one.id === id)!;
         return Object.assign(list, { art: `data:image/jpeg;base64,${jpeg}` });
       },
       deletePlaylist: async (id) => {
         await wait(200);
         if (state === 'refused') throw new Error('no');
-        const at = lists.findIndex((one) => one.id === id);
-        lists.splice(at, 1);
+        const activeLists = currentLists();
+        const at = activeLists.findIndex((one) => one.id === id);
+        activeLists.splice(at, 1);
       },
       addTo: async (id, songId) => {
         await wait(200);
         if (state === 'refused') throw new Error('no');
-        const list = lists.find((one) => one.id === id);
+        const list = currentLists().find((one) => one.id === id);
         if (list?.rows.some((one) => one.id === songId)) return null;
         return `added-${Date.now()}`;
       },
@@ -302,7 +407,7 @@ export const createDemo = (state: string | null): Bridge => {
           await wait(200);
           return { playlist: album(id) };
         }
-        const found = lists.find((list) => list.id === id);
+        const found = currentLists().find((list) => list.id === id);
         if (!found || id === 'broken') throw new Error('no');
         return { playlist: found };
       },
@@ -329,12 +434,7 @@ export const createDemo = (state: string | null): Bridge => {
         };
       },
     },
-    store: {
-      read: <T>(key: string) =>
-        (saved.get(key) as { value: T; at: number } | undefined) ?? null,
-      write: (key, value) => void saved.set(key, { value, at: Date.now() }),
-      clear: () => saved.clear(),
-    },
+    store: storeFor(accounts.active),
     emit: (event) => {
       if (event.type === 'settings') {
         // In the app, Electron does this for every window.
@@ -371,12 +471,34 @@ export const createDemo = (state: string | null): Bridge => {
   }, 200);
 
   engine.setSession(
-    state === 'signed-out'
+    state === 'signed-out' || state === 'expired'
       ? 'signed-out'
       : state === 'offline'
         ? 'offline'
         : 'ready',
   );
+
+  const buildSnapshot = () => ({
+    ...engine.snapshot(),
+    place: mapFor(accounts.active).get('place')?.value as string | undefined,
+    panel: mapFor(accounts.active).get('panel')?.value as
+      | 'lyrics'
+      | 'queue'
+      | null
+      | undefined,
+    version: '1.2.3',
+    update,
+    accounts,
+  });
+
+  const switchTo = (id: string, save = true) => {
+    set({ playing: false, id: '' });
+    next = null;
+    accounts = { ...accounts, active: id };
+    engine.switchStore(storeFor(id), 'starting', save);
+    hear({ type: 'switched', snapshot: buildSnapshot() });
+    engine.setSession(state === 'offline' ? 'offline' : 'ready');
+  };
 
   return {
     platform: 'darwin',
@@ -389,7 +511,17 @@ export const createDemo = (state: string | null): Bridge => {
     },
     send: async (name, args) => {
       const run = {
-        snapshot: () => ({ ...engine.snapshot(), version: '1.2.3', update }),
+        snapshot: buildSnapshot,
+        place: () =>
+          void mapFor(accounts.active).set('place', {
+            value: args[0],
+            at: Date.now(),
+          }),
+        panel: () =>
+          void mapFor(accounts.active).set('panel', {
+            value: args[0],
+            at: Date.now(),
+          }),
         copy: () => undefined,
         project: () => undefined,
         openUpdate: () => undefined,
@@ -398,12 +530,80 @@ export const createDemo = (state: string | null): Bridge => {
           update = { ...update, dismissed: true };
           hear({ type: 'update', update });
         },
+        switchAccount: () => {
+          const id = args[0] as string;
+          if (id === accounts.active) return;
+          if (!accounts.list.some((account) => account.id === id)) return;
+          switchTo(id);
+        },
+        addAccount: () => {
+          const extra = EXTRA_ACCOUNTS[extraIndex++];
+          const id = `added-${accounts.list.length + 1}`;
+          const added: Account = extra
+            ? { id, ...extra }
+            : { id, name: `Account ${accounts.list.length + 1}` };
+          accounts = { ...accounts, list: [...accounts.list, added] };
+          switchTo(id);
+        },
+        removeAccount: () => {
+          const id = args[0] as string;
+          if (!accounts.list.some((account) => account.id === id)) return;
+          const wasActive = accounts.active === id;
+          accountStores.delete(id);
+          accountLists.delete(id);
+          const list = accounts.list.filter((account) => account.id !== id);
+          if (!wasActive) {
+            accounts = { ...accounts, list };
+            hear({ type: 'accounts', accounts });
+            return;
+          }
+          if (list.length === 0) {
+            set({ playing: false, id: '' });
+            next = null;
+            accounts = { active: 'default', list: [] };
+            engine.switchStore(storeFor('default'), 'signed-out', false);
+            hear({ type: 'switched', snapshot: buildSnapshot() });
+            if (state === 'cleanup-fail') {
+              hear({
+                type: 'notice',
+                text: 'Couldn’t finish clearing sign-in data. Cadence will retry next time it opens.',
+              });
+            }
+            return;
+          }
+          accounts = { active: list[0].id, list };
+          switchTo(list[0].id, false);
+        },
         signOut: () => {
+          if (accounts.list.some((account) => account.id === accounts.active)) {
+            accountStores.delete(accounts.active);
+            const list = accounts.list.filter(
+              (account) => account.id !== accounts.active,
+            );
+            if (list.length > 0) {
+              accounts = { active: list[0].id, list };
+              switchTo(list[0].id, false);
+              return;
+            }
+          }
+          accounts = { active: 'default', list: [] };
           engine.setSession('signed-out');
           engine.forget();
+          hear({ type: 'accounts', accounts });
         },
         showWindow: () => undefined,
-        signIn: () => engine.setSession('ready'),
+        signIn: () => {
+          if (accounts.list.length === 0) {
+            accounts = {
+              active: 'default',
+              list: [
+                { id: 'default', name: 'Maren Vale', handle: '@marenvale' },
+              ],
+            };
+            hear({ type: 'accounts', accounts });
+          }
+          engine.setSession('ready');
+        },
         retryLyrics: () => {
           const { song: playing } = engine.snapshot().player;
           if (playing) void engine.loadLyrics(playing);

@@ -119,6 +119,25 @@ export class Engine {
     };
 
     this.settings = readSettings(store.read('settings')?.value);
+    this.restoreAccount();
+  }
+
+  private restoreAccount(): void {
+    const { store } = this.ports;
+    this.queue = Q.emptyQueue;
+    this.savedQueue = null;
+    this.cold = false;
+    this.lyrics = null;
+    this.player = {
+      status: 'idle',
+      uid: null,
+      song: null,
+      position: 0,
+      at: this.now(),
+      duration: 0,
+      volume: this.player.volume,
+      muted: this.player.muted,
+    };
     const saved = store.read<Saved>('playing')?.value;
     const place = store.read<Moment>('place-in-song')?.value;
     const entry = saved?.queue?.entries?.[saved.queue.index];
@@ -134,13 +153,38 @@ export class Engine {
         position: place?.uid === entry.uid ? place.position : saved.position,
         duration: entry.song.duration,
       };
-      void this.loadLyrics(entry.song);
     }
     this.openAccount();
+    if (saved && entry) void this.loadLyrics(entry.song);
     // It may have got its heart somewhere else since.
     if (entry && !entry.song.liked && this.pages.withHeart(entry.song).liked) {
       this.markLiked(entry.song.id, true);
     }
+  }
+
+  /** Switches to another account's store, pausing playback and preserving the
+   *  previous account's queue and position unless `save` is false. */
+  switchStore(store: Store, session: Session = 'starting', save = true): void {
+    if (save) {
+      if (['playing', 'loading'].includes(this.player.status)) this.pause();
+      else this.remember();
+    } else {
+      this.ports.player.pause();
+    }
+    clearTimeout(this.lineUpTimer);
+    this.turn++;
+    this.chosen++;
+    this.lyricsAsked++;
+    this.filling = null;
+    this.undoing = null;
+    this.counted = null;
+    this.early = 0;
+    this.lined = undefined;
+    this.failures = 0;
+    this.pages.close();
+    this.ports.store = store;
+    this.session = session;
+    this.restoreAccount();
   }
 
   private openAccount(): void {
@@ -272,7 +316,9 @@ export class Engine {
     const { pages } = this;
     const playlist = await pages.arrive(id);
     // Something else was chosen in the meantime.
-    if (mine !== this.chosen || turn !== this.turn) return;
+    if (pages !== this.pages || mine !== this.chosen || turn !== this.turn) {
+      return;
+    }
     if (!playlist) {
       this.notice('That didn’t load. Try again.');
       return;
@@ -320,10 +366,11 @@ export class Engine {
     this.chosen++;
     this.notePlayedSong(song);
     this.failures = 0;
+    const { pages } = this;
     const started = this.start();
     // The song matters more than what follows it.
     const songs = await this.ports.catalogue.radio(song.id).catch(() => []);
-    if (this.filling === filling) {
+    if (pages === this.pages && this.filling === filling) {
       this.filling = null;
       this.setQueue(Q.extend(this.queue, songs, Math.random, this.heard()));
     }
@@ -349,11 +396,12 @@ export class Engine {
       await this.playSong(song);
       return;
     }
+    const { pages } = this;
     void this.resume();
     const { nextUid } = this.queue;
     // The old queue stays until there is something to put in its place.
     const songs = await this.ports.catalogue.radio(song.id).catch(() => []);
-    if (uid !== this.player.uid) return;
+    if (pages !== this.pages || uid !== this.player.uid) return;
     if (songs.length === 0) {
       this.notice('The radio didn’t load. Try again.');
       return;
@@ -536,9 +584,10 @@ export class Engine {
   async loadLyrics(song: Song): Promise<void> {
     /** Only the last question counts, whichever answer comes last. */
     const mine = ++this.lyricsAsked;
+    const { pages } = this;
     const { lyricsFrom } = this.settings;
     const show = (lyrics: Lyrics) => {
-      if (this.player.song?.id !== song.id) return;
+      if (pages !== this.pages || this.player.song?.id !== song.id) return;
       this.lyrics = lyrics;
       this.ports.emit({ type: 'lyrics', lyrics });
     };
@@ -560,7 +609,7 @@ export class Engine {
       lyricsFrom === 'youtube'
         ? null
         : await this.ports.timedLyrics.find(song, lyricsFrom).catch(nothing);
-    if (mine !== this.lyricsAsked) return;
+    if (pages !== this.pages || mine !== this.lyricsAsked) return;
     let lyrics: Lyrics | null = null;
     if (timed?.synced && timed.lines.length > 0) {
       const { lines, source } = timed;
@@ -570,7 +619,7 @@ export class Engine {
         this.session === 'ready'
           ? await this.ports.catalogue.lyrics(song.id).catch(nothing)
           : null;
-      if (mine !== this.lyricsAsked) return;
+      if (pages !== this.pages || mine !== this.lyricsAsked) return;
       const lines =
         text?.split('\n').map((line) => ({ time: 0, text: line.trim() })) ??
         timed?.lines;
@@ -826,9 +875,14 @@ export class Engine {
 
   /** Puts the queue back as it is now, unless the song has changed since. */
   private restoring(): () => void {
-    const { queue: before, filling } = this;
+    const { pages, queue: before, filling } = this;
     return () => {
-      if (Q.current(before)?.uid !== Q.current(this.queue)?.uid) return;
+      if (
+        pages !== this.pages ||
+        Q.current(before)?.uid !== Q.current(this.queue)?.uid
+      ) {
+        return;
+      }
       const { nextUid, repeat } = this.queue;
       this.setQueue({ ...before, nextUid, repeat });
       this.filling = filling;

@@ -12,6 +12,7 @@ import { readSettings, type Settings } from '@/engine/settings';
 import { readSide, readSidebar } from '@/engine/sidebar';
 
 import type {
+  AccountsState,
   Card,
   DetailView,
   EngineEvent,
@@ -77,7 +78,21 @@ const [notice, setNotice] = createSignal<{
 const [settings, setSettings] = createSignal(empty.settings);
 const [version, setVersion] = createSignal('');
 const [update, setUpdate] = createSignal<Update | null>(null);
+const [accounts, setAccounts] = createSignal<AccountsState>({
+  active: 'default',
+  list: [],
+});
+/** Increments whenever the active account changes, so account-specific pages
+ *  remount cleanly and late replies from the previous account are dropped. */
+const [generation, setGeneration] = createSignal(0);
+/** Counts requests to jump straight to the Accounts section in Settings. */
+const [accountsFocus, setAccountsFocus] = createSignal(0);
 const [known, setKnown] = createSignal(false);
+
+export const openAccountsSettings = (): void => {
+  show(settingsPlace);
+  setAccountsFocus((count) => count + 1);
+};
 
 /** Pages visited in this window, and which one is open. */
 const MOST_STEPS = 50;
@@ -193,7 +208,10 @@ export const takeHint = (id: string): Hint | null => {
 };
 
 export {
+  accounts,
+  accountsFocus,
   details,
+  generation,
   known,
   library,
   lyrics,
@@ -356,7 +374,9 @@ export const sort = (id: string, to: Sort): void => {
 
 /** Shows a playlist from what is saved, while a newer copy is fetched. */
 export const openPlaylist = async (id: string): Promise<void> => {
+  const mine = generation();
   const view = (await send('openPlaylist', id)) as PlaylistView | undefined;
+  if (mine !== generation()) return;
   // A newer copy may have arrived first.
   if (view && (view.playlist || !views()[id]?.playlist)) {
     keepView(view);
@@ -365,7 +385,9 @@ export const openPlaylist = async (id: string): Promise<void> => {
 
 /** The same for every other page that YouTube fills. */
 export const openDetail = async (id: string): Promise<void> => {
+  const mine = generation();
   const view = (await send('openDetail', id)) as DetailView | undefined;
+  if (mine !== generation()) return;
   if (view && (view.detail || !details()[id]?.detail)) keepDetail(view);
 };
 
@@ -448,6 +470,7 @@ const take = (snapshot: Snapshot) =>
     setSettings(snapshot.settings);
     setVersion(snapshot.version ?? '');
     setUpdate(snapshot.update ?? null);
+    setAccounts(snapshot.accounts ?? { active: 'default', list: [] });
     setSession(snapshot.session);
     setPlayer(snapshot.player);
     setQueue(snapshot.queue);
@@ -506,6 +529,7 @@ export const connect = async (to: Bridge): Promise<void> => {
         break;
       case 'forgotten':
         batch(() => {
+          setGeneration((count) => count + 1);
           setPath({ steps: [], at: -1 });
           showPanel(null);
           scrolls.clear();
@@ -527,6 +551,31 @@ export const connect = async (to: Bridge): Promise<void> => {
       case 'update':
         setUpdate(event.update);
         break;
+      case 'accounts':
+        setAccounts(event.accounts);
+        break;
+      case 'switched': {
+        const stayInSettings = place() === settingsPlace;
+        batch(() => {
+          setGeneration((count) => count + 1);
+          scrolls.clear();
+          sides.clear();
+          homes.clear();
+          setViews({});
+          setDetails({});
+          setLikes(new Map<string, boolean>());
+          setNotice(null);
+          setPath(
+            stayInSettings
+              ? { steps: [settingsPlace], at: 0 }
+              : event.snapshot.place
+                ? { steps: [event.snapshot.place], at: 0 }
+                : { steps: [], at: -1 },
+          );
+          take(event.snapshot);
+        });
+        break;
+      }
       case 'refresh':
         void reload();
         break;

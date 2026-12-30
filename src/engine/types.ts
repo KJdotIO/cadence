@@ -289,6 +289,22 @@ export type Update = {
   dismissed: boolean;
 };
 
+export type Account = {
+  id: string;
+  name: string;
+  handle?: string;
+  avatar?: string;
+  /** SHA-256 of YouTube's account identifier. */
+  hash?: string | null;
+  /** Custom Electron partition if adopted from a newer sign-in session. */
+  partition?: string;
+};
+
+export type AccountsState = {
+  active: string;
+  list: Account[];
+};
+
 export type Snapshot = {
   /** By playlist. A list that is not here has its own order. */
   sorts: Record<string, Sort>;
@@ -305,6 +321,8 @@ export type Snapshot = {
   version?: string;
   /** Newer release found by the shell, if any. */
   update?: Update | null;
+  /** Signed-in accounts managed by the shell. */
+  accounts?: AccountsState;
 };
 
 /** How much is remembered about what somebody did. */

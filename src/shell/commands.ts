@@ -1,8 +1,12 @@
+import { isSafeAccountId } from './accounts';
+
 import type { SidePage } from '@/engine/sidebar';
 import type {
+  AccountsState,
   Card,
   PlaylistWords,
   Repeat,
+  Snapshot,
   Song,
   Sort,
   Update,
@@ -14,7 +18,10 @@ export type ShellEvent =
   | { type: 'go'; place: string }
   | { type: 'step'; by: number }
   | { type: 'refresh' }
-  | { type: 'update'; update: Update | null };
+  | { type: 'update'; update: Update | null }
+  | { type: 'accounts'; accounts: AccountsState }
+  | { type: 'switched'; snapshot: Snapshot }
+  | { type: 'remove-account' };
 
 /**
  * Everything the interface can ask for. Messages are checked on arrival: the
@@ -91,6 +98,9 @@ export type Commands = {
   retryLyrics: () => void;
   signIn: () => void;
   signOut: () => void;
+  switchAccount: (id: string) => void;
+  addAccount: () => void;
+  removeAccount: (id: string) => void;
   /** Changes one of the settings. The engine checks that it exists. */
   set: (name: string, value: string | boolean) => void;
   /** How much is remembered about what somebody did. */
@@ -219,6 +229,9 @@ const checks: Record<keyof Commands, Check[]> = {
   retryLyrics: [],
   signIn: [],
   signOut: [],
+  switchAccount: [isSafeAccountId],
+  addAccount: [],
+  removeAccount: [isSafeAccountId],
   set: [text, (value) => flag(value) || text(value)],
   kept: [],
   forgetHeard: [],

@@ -14,4 +14,9 @@ test('takes only songs and cards that the engine can use', () => {
   expect(isCommand('openUpdate', [])).toBe(true);
   expect(isCommand('openUpdate', ['https://evil.example'])).toBe(false);
   expect(isCommand('dismissUpdate', [])).toBe(true);
+  expect(isCommand('switchAccount', ['default'])).toBe(true);
+  expect(isCommand('switchAccount', ['../bad'])).toBe(false);
+  expect(isCommand('addAccount', [])).toBe(true);
+  expect(isCommand('removeAccount', ['a1b2c3d4'])).toBe(true);
+  expect(isCommand('removeAccount', [''])).toBe(false);
 });
