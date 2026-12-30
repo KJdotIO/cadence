@@ -94,7 +94,7 @@ const savePlaying = () => {
       nextUid: 2,
     },
   });
-  store.write('lyrics3:a', {
+  store.write('lyrics4:a', {
     songId: 'a',
     status: 'plain',
     lines: [{ time: 0, text: 'The harbour sleeps' }],

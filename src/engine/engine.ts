@@ -770,7 +770,11 @@ export class Engine {
     // After a failure there can be better ones next time.
     if (lyrics && !failed) this.ports.store.write(key, lyrics);
     const status = failed ? 'error' : 'none';
-    show(lyrics ?? { songId: song.id, status, lines: [] });
+    // Offline, what an older version kept is better than nothing.
+    const older = failed
+      ? this.ports.store.read<Lyrics>(key.replace('lyrics4', 'lyrics3'))?.value
+      : undefined;
+    show(lyrics ?? older ?? { songId: song.id, status, lines: [] });
   }
 
   // What the player says

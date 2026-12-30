@@ -661,6 +661,25 @@ test('asks for lyrics only where it may, and shows the last choice', async () =>
   expect(asked).toEqual(['all', 'lrclib']);
 });
 
+test('shows lyrics that an older version kept, when it cannot ask', async () => {
+  const { engine, store } = setUp({
+    timedLyrics: {
+      find: async () => {
+        throw new Error('offline');
+      },
+    },
+  });
+  store.write('lyrics3:o', {
+    songId: 'o',
+    status: 'plain',
+    lines: [{ time: 0, text: 'Kept before' }],
+  });
+  engine.setSession('ready');
+  await engine.playSong(song('o'));
+  await settle();
+  expect(engine.snapshot().lyrics?.lines[0]?.text).toBe('Kept before');
+});
+
 test('learns the length of a song from the player, and then finds its lyrics', async () => {
   const { engine, report, store } = setUp({
     timedLyrics: {
