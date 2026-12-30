@@ -970,9 +970,11 @@ export const parseSearch = (
 };
 
 export const parseSuggestions = (reply: Json): Suggestions => {
-  const items = findAll(reply, 'searchSuggestionsSectionRenderer').flatMap(
-    (section) => list(get(section, 'contents')),
-  );
+  // Signed out they come in sections of their own, and signed in on shelves.
+  const items = [
+    ...findAll(reply, 'searchSuggestionsSectionRenderer'),
+    ...findAll(reply, 'musicShelfRenderer'),
+  ].flatMap((section) => list(get(section, 'contents')));
   return {
     texts: items.flatMap((item) => {
       const one =
