@@ -184,3 +184,64 @@ export const lineAt = (lines: LyricLine[], time: number): number => {
   }
   return found;
 };
+
+export const masked = (line: LyricLine): boolean =>
+  !!line.words?.length && /\*{2,}/.test(line.text);
+
+const tokens = (text: string) =>
+  text.match(/[\p{L}\p{M}\p{N}]+(?:['’–-][\p{L}\p{M}\p{N}]+)*|\*+/gu) ?? [];
+const normal = (word: string) => word.toLowerCase().replaceAll('’', "'");
+
+// Only complete missing words, with two or more other words to identify
+// the line. Reject competing readings, even if one starts a little closer.
+export const restoreWords = (
+  line: LyricLine,
+  reference: LyricLine[],
+): LyricLine => {
+  if (!masked(line) || !line.words) return line;
+  const original = tokens(line.text);
+  if (original.filter((token) => !token.startsWith('*')).length < 2)
+    return line;
+  if (/[\p{L}\p{N}]\*|\*[\p{L}\p{N}]/u.test(line.text)) return line;
+  const matches = reference
+    .filter(
+      (other) =>
+        Math.abs(other.time - line.time) <= 2 && !other.text.includes('*'),
+    )
+    .map((other) => tokens(other.text))
+    .filter(
+      (words) =>
+        words.length === original.length &&
+        original.every(
+          (part, i) =>
+            part.startsWith('**') || normal(part) === normal(words[i]),
+        ),
+    );
+  if (
+    !matches.length ||
+    new Set(matches.map((words) => words.map(normal).join(' '))).size !== 1
+  )
+    return line;
+  const replacements = matches[0].filter((_, i) =>
+    original[i].startsWith('**'),
+  );
+  let index = 0;
+  const words = line.words.map((word) => ({
+    ...word,
+    text: word.text.replaceAll(
+      /\*{2,}/g,
+      (mask) => replacements[index++] ?? mask,
+    ),
+  }));
+  const text = words
+    .map((word) => word.text)
+    .join('')
+    .trim();
+  if (
+    index !== replacements.length ||
+    text.includes('*') ||
+    tokens(text).map(normal).join(' ') !== matches[0].map(normal).join(' ')
+  )
+    return line;
+  return { ...line, text, words };
+};

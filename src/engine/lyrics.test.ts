@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 
-import { lineAt, parseLrc, parseTtml, passages, shiftLines } from './lyrics';
+import {
+  lineAt,
+  parseLrc,
+  parseTtml,
+  passages,
+  restoreWords,
+  shiftLines,
+} from './lyrics';
 
 test('reads times, repeated times, offsets and empty lines', () => {
   const lines = parseLrc(
@@ -132,4 +139,36 @@ test('nudges lines and words together without changing the original times', () =
   expect(shiftLines(lines, 100)[0].words?.[0].time).toBe(1.1);
   expect(shiftLines(lines, 0)).toBe(lines);
   expect(lines[0].time).toBe(0.05);
+});
+
+test('restores only masked words and keeps the original punctuation and times', () => {
+  const line = {
+    time: 10,
+    end: 14,
+    text: 'Take ****, then ****!',
+    words: ['Take ', '****, ', 'then ', '****!'].map((text, i) => ({
+      time: 10 + i,
+      end: 11 + i,
+      text,
+    })),
+  };
+  const copy = { time: 10.5, text: 'take tea then biscuits' };
+  const fixed = restoreWords(line, [copy]);
+  expect(fixed.text).toBe('Take tea, then biscuits!');
+  expect(fixed.words?.[1]).toEqual({ text: 'tea, ', time: 11, end: 12 });
+  expect(fixed.words?.[3]).toEqual({ text: 'biscuits!', time: 13, end: 14 });
+  expect(
+    restoreWords(line, [copy, { ...copy, text: 'Take milk then biscuits' }]),
+  ).toBe(line);
+  for (const text of [
+    'Take tea and biscuits',
+    'Take tea then',
+    'Take **** then biscuits',
+    'Take two teas then biscuits',
+  ]) {
+    expect(restoreWords(line, [{ ...copy, text }])).toBe(line);
+  }
+  expect(restoreWords(line, [{ ...copy, time: 19 }])).toBe(line);
+  const short = { time: 10, text: '****', words: [line.words[1]] };
+  expect(restoreWords(short, [{ time: 10, text: 'Tea' }])).toBe(short);
 });

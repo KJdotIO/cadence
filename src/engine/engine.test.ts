@@ -1202,3 +1202,18 @@ test('Fresh Shuffle starts with what it has when a long list is slow', async () 
   rest.resolve();
   await settle();
 });
+
+test('refreshes old automatic lyrics before using the new cache', async () => {
+  const { engine, store } = setUp({
+    timedLyrics: { find: async () => timed('Fresh') },
+  });
+  store.write('lyrics4:a', {
+    songId: 'a',
+    status: 'synced',
+    lines: [{ time: 1, text: 'Old' }],
+  });
+  await engine.playSong(song('a'));
+  await settle();
+  expect(engine.snapshot().lyrics?.lines[0]?.text).toBe('Fresh');
+  expect(store.read('lyrics5:a')).not.toBeNull();
+});

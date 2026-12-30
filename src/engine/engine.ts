@@ -84,7 +84,7 @@ const MOST_LONG = 100;
 /** Where the answers of each choice are saved. The number goes up when what is
  *  saved changes. */
 const LYRICS = {
-  all: 'lyrics4',
+  all: 'lyrics5',
   lrclib: 'lyrics4-lrclib',
   youtube: 'lyrics4-youtube',
 };
@@ -884,7 +884,10 @@ export class Engine {
     const status = failed ? 'error' : 'none';
     // Offline, what an older version kept is better than nothing.
     const older = failed
-      ? this.ports.store.read<Lyrics>(key.replace('lyrics4', 'lyrics3'))?.value
+      ? (this.ports.store.read<Lyrics>(key.replace(/^lyrics5:/, 'lyrics4:'))
+          ?.value ??
+        this.ports.store.read<Lyrics>(key.replace(/^lyrics[45]/, 'lyrics3'))
+          ?.value)
       : undefined;
     show(lyrics ?? older ?? { songId: song.id, status, lines: [] });
   }
