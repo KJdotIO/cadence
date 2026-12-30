@@ -1,5 +1,7 @@
 import { type JSX, Show } from 'solid-js';
 
+import { isLocal } from '@/engine/local';
+
 import { Icon, Swap } from './icons';
 import { Slider } from './slider';
 
@@ -103,7 +105,8 @@ export function LikeButton(props: { size?: number }): JSX.Element {
     return song !== null && isLiked(song);
   };
   return (
-    <Show when={player().song}>
+    // A file has no heart: YouTube knows nothing of it.
+    <Show when={!isLocal(player().song?.id ?? '') && player().song}>
       {(song) => (
         <button
           aria-label="Like"

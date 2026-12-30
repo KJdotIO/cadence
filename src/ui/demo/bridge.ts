@@ -526,6 +526,17 @@ export const createDemo = (state: string | null): Bridge => {
         copy: () => undefined,
         project: () => undefined,
         openUpdate: () => undefined,
+        addFolder: () => undefined,
+        removeFolder: () => undefined,
+        rescanFolders: () => undefined,
+        playLocal: () => undefined,
+        editTags: () => undefined,
+        revealSong: () => undefined,
+        newMacPlaylist: () => undefined,
+        renameMacPlaylist: () => undefined,
+        deleteMacPlaylist: () => undefined,
+        addToMacPlaylist: () => undefined,
+        removeFromMacPlaylist: () => undefined,
         installUpdate: () => {
           if (!update) return;
           update = { ...update, install: { step: 'ready' } };

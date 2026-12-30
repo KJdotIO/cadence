@@ -1,4 +1,5 @@
 import { SAVED_IN } from './cards';
+import { isLocal } from './local';
 import { pickOffers } from './offers';
 import { likedPlace, readPlace } from './places';
 import { readSidebar, type SidePage, sidePages } from './sidebar';
@@ -824,6 +825,10 @@ export class Pages {
 
   /** `quiet` is for somebody who sees it happen. Failures are always said. */
   async addTo(id: string, song: Song, quiet = false): Promise<void> {
+    if (isLocal(song.id)) {
+      this.around.notice('A file on this Mac can only go in a Mac playlist.');
+      return;
+    }
     const card = this.ownCard(id);
     if (!card) return;
     const already = `${song.title} is already in ${card.title}`;
@@ -1013,6 +1018,8 @@ export class Pages {
   // Hearts
 
   async like(songId: string, liked: boolean): Promise<void> {
+    // YouTube knows nothing of a file.
+    if (isLocal(songId)) return;
     const before = this.savedList(likedPlace);
     this.markLiked(songId, liked);
     this.noteLike(songId, liked);

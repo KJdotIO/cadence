@@ -1,0 +1,236 @@
+/** The music in the folders that somebody chose, and the playlists kept on
+ *  this computer. Both belong to the computer, not to an account. */
+import { createHash, randomUUID } from 'node:crypto';
+import { readdir, stat } from 'node:fs/promises';
+import { extname, join, sep } from 'node:path';
+
+import { LOCAL } from '@/engine/local';
+
+import { readFacts, type Tags, writeTags } from './tags';
+
+import type { LocalView, MacPlaylist, Song, Store } from '@/engine/types';
+
+const AUDIO = new Set([
+  '.aac',
+  '.aif',
+  '.aiff',
+  '.flac',
+  '.m4a',
+  '.mp3',
+  '.ogg',
+  '.opus',
+  '.wav',
+]);
+
+export const ART_URL = 'cadence-media://local/art/';
+
+type Entry = {
+  path: string;
+  title: string;
+  artists: string[];
+  album: string;
+  duration: number;
+  hasArt: boolean;
+  /** To tell whether the file changed since it was read. */
+  changed: number;
+  size: number;
+};
+
+export const idOf = (path: string): string =>
+  LOCAL + createHash('sha1').update(path).digest('hex').slice(0, 20);
+
+const toSong = (id: string, entry: Entry): Song => ({
+  id,
+  title: entry.title,
+  artists: entry.artists,
+  ...(entry.album && { album: entry.album }),
+  duration: entry.duration,
+  ...(entry.hasArt && {
+    art: `${ART_URL}${id.slice(LOCAL.length)}?v=${Math.round(entry.changed)}`,
+  }),
+});
+
+const inside = (folder: string, path: string) =>
+  path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
+
+/** Every audio file under `folder`. Links are not followed. `null` when the
+ *  folder itself can't be read, as with a disk that isn't there. */
+const walk = async (folder: string): Promise<string[] | null> => {
+  const found: string[] = [];
+  const waiting = [folder];
+  while (waiting.length > 0) {
+    const current = waiting.pop()!;
+    const entries = await readdir(current, { withFileTypes: true }).catch(
+      () => null,
+    );
+    if (!entries) {
+      if (current === folder) return null;
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) waiting.push(path);
+      else if (entry.isFile() && AUDIO.has(extname(path).toLowerCase())) {
+        found.push(path);
+      }
+    }
+  }
+  return found;
+};
+
+export const createLibrary = (
+  store: Store,
+  onChange: (view: LocalView) => void,
+) => {
+  const read = <T>(key: string, otherwise: T): T =>
+    store.read<T>(key)?.value ?? otherwise;
+  let folders = read<string[]>('local-folders', []);
+  let playlists = read<MacPlaylist[]>('mac-playlists', []);
+  const entries = new Map(
+    read<Entry[]>('local-songs', []).map((one) => [idOf(one.path), one]),
+  );
+  let scanning = false;
+  let again = false;
+
+  const view = (): LocalView => ({
+    folders,
+    scanning,
+    playlists,
+    songs: [...entries]
+      .map(([id, entry]) => toSong(id, entry))
+      .toSorted(
+        (a, b) =>
+          a.artists.join().localeCompare(b.artists.join()) ||
+          (a.album ?? '').localeCompare(b.album ?? '') ||
+          a.title.localeCompare(b.title),
+      ),
+  });
+  const tell = () => onChange(view());
+  const save = () => {
+    store.write('local-folders', folders);
+    store.write('local-songs', [...entries.values()]);
+  };
+  const savePlaylists = () => {
+    store.write('mac-playlists', playlists);
+    tell();
+  };
+
+  const note = async (path: string) => {
+    const facts = await stat(path).catch(() => null);
+    if (!facts) return;
+    const id = idOf(path);
+    const known = entries.get(id);
+    if (known?.changed === facts.mtimeMs && known.size === facts.size) return;
+    entries.set(id, {
+      path,
+      ...readFacts(path),
+      changed: facts.mtimeMs,
+      size: facts.size,
+    });
+    // Reading tags is not asynchronous, so the app gets a turn between files.
+    await new Promise((done) => setImmediate(done));
+  };
+
+  const scanOnce = async () => {
+    for (const folder of folders) {
+      const found = await walk(folder);
+      // Songs of a disk that is away stay listed until it is back.
+      if (!found) continue;
+      const present = new Set(found.map(idOf));
+      for (const [id, entry] of entries) {
+        if (inside(folder, entry.path) && !present.has(id)) entries.delete(id);
+      }
+      for (const path of found) await note(path);
+    }
+    for (const [id, entry] of entries) {
+      if (!folders.some((folder) => inside(folder, entry.path))) {
+        entries.delete(id);
+      }
+    }
+  };
+
+  const scan = async (): Promise<void> => {
+    if (scanning) {
+      again = true;
+      return;
+    }
+    scanning = true;
+    tell();
+    try {
+      do {
+        again = false;
+        await scanOnce();
+      } while (again);
+      save();
+    } finally {
+      scanning = false;
+      tell();
+    }
+  };
+
+  const change = (id: string, work: (list: MacPlaylist) => MacPlaylist) => {
+    playlists = playlists.map((list) => (list.id === id ? work(list) : list));
+    savePlaylists();
+  };
+
+  return {
+    view,
+    scan,
+    addFolder: async (folder: string) => {
+      if (!folders.includes(folder)) {
+        folders = [...folders, folder];
+        store.write('local-folders', folders);
+      }
+      await scan();
+    },
+    removeFolder: async (folder: string) => {
+      folders = folders.filter((one) => one !== folder);
+      store.write('local-folders', folders);
+      await scan();
+    },
+    /** The file of a song, only if it is one that the library has. */
+    path: (id: string): string | null => entries.get(id)?.path ?? null,
+    edit: async (id: string, tags: Tags) => {
+      const entry = entries.get(id);
+      if (!entry) throw new Error('That file is no longer in your folders.');
+      writeTags(entry.path, tags);
+      await note(entry.path);
+      save();
+      // A playlist keeps its own copy of what a song is called.
+      const fresh = toSong(id, entries.get(id)!);
+      playlists = playlists.map((list) => ({
+        ...list,
+        songs: list.songs.map((song) => (song.id === id ? fresh : song)),
+      }));
+      savePlaylists();
+      return fresh;
+    },
+
+    createPlaylist: (title: string, songs: Song[]) => {
+      const id = `mac:${randomUUID()}`;
+      playlists = [...playlists, { id, title, songs }];
+      savePlaylists();
+      return id;
+    },
+    renamePlaylist: (id: string, title: string) =>
+      change(id, (list) => ({ ...list, title })),
+    deletePlaylist: (id: string) => {
+      playlists = playlists.filter((list) => list.id !== id);
+      savePlaylists();
+    },
+    addToPlaylist: (id: string, songs: Song[]) =>
+      change(id, (list) => {
+        const had = new Set(list.songs.map((song) => song.id));
+        const fresh = songs.filter((song) => !had.has(song.id));
+        return { ...list, songs: [...list.songs, ...fresh] };
+      }),
+    removeFromPlaylist: (id: string, songId: string) =>
+      change(id, (list) => ({
+        ...list,
+        songs: list.songs.filter((song) => song.id !== songId),
+      })),
+  };
+};
+
+export type Library = ReturnType<typeof createLibrary>;

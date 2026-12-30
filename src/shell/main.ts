@@ -20,6 +20,8 @@ import {
 import { activityOf } from '@/engine/activity';
 import { Engine } from '@/engine/engine';
 import { readPlace } from '@/engine/places';
+import { createLibrary } from '@/local/library';
+import { combine } from '@/local/router';
 import { createYouTube } from '@/youtube';
 
 import { createAccountController } from './account-controller';
@@ -28,6 +30,11 @@ import { type Commands, isCommand } from './commands';
 import { keepDiary } from './diary';
 import { createDiscord } from './discord';
 import * as install from './install';
+import {
+  createLocalPlayer,
+  registerMediaScheme,
+  serveMedia,
+} from './local-player';
 import { limitMemory } from './memory';
 import { setMenu } from './menu';
 import { createMenuBar } from './menu-bar';
@@ -59,6 +66,7 @@ if (!app.commandLine.hasSwitch('user-data-dir')) {
 }
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 limitMemory(app);
+registerMediaScheme();
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else void app.whenReady().then(run);
@@ -67,6 +75,19 @@ function run() {
   keepDiary(join(app.getPath('userData'), 'diary.log'));
   const rootStore = openStore(join(app.getPath('userData'), 'cadence.db'));
   let quitting = false;
+
+  const library = createLibrary(rootStore, (local) =>
+    window.send({ type: 'local', local }),
+  );
+  serveMedia(library);
+
+  const mediaKey = (action: string, time?: number) => {
+    if (action === 'play') void engine.resume();
+    else if (action === 'pause') engine.pause();
+    else if (action === 'nexttrack') void engine.next();
+    else if (action === 'previoustrack') void engine.previous();
+    else if (action === 'seekto' && time !== undefined) engine.seek(time);
+  };
 
   const emit = (event: EngineEvent) => {
     if (quitting) return;
@@ -97,7 +118,7 @@ function run() {
   const startAfresh = () => {
     used = false;
     youtube.open();
-    engine.playerLost();
+    if (players.active() === 'youtube') engine.playerLost();
   };
 
   const buildSnapshot = (): Snapshot => ({
@@ -105,6 +126,7 @@ function run() {
     place: accounts.store().read<string>('place')?.value,
     panel: accounts.store().read<'lyrics' | 'queue' | null>('panel')?.value,
     version,
+    local: library.view(),
     update: updater.current(),
     accounts: accounts.state(),
   });
@@ -144,15 +166,14 @@ function run() {
 
   const youtube = createYouTube(
     {
-      report: (report) => engine.report(report),
-      ended: () => engine.ended(),
-      media: (action, time) => {
-        if (action === 'play') void engine.resume();
-        else if (action === 'pause') engine.pause();
-        else if (action === 'nexttrack') void engine.next();
-        else if (action === 'previoustrack') void engine.previous();
-        else if (action === 'seekto' && time !== undefined) engine.seek(time);
+      // Only the player that is in use is listened to.
+      report: (report) => {
+        if (players.active() === 'youtube') engine.report(report);
       },
+      ended: () => {
+        if (players.active() === 'youtube') engine.ended();
+      },
+      media: mediaKey,
       signedIn: (hash, partition) => void accounts.onSignedIn(hash, partition),
       profile: (hash, profile, partition) =>
         void accounts.onProfile(hash, profile, partition),
@@ -161,7 +182,9 @@ function run() {
         if (!accounts.isPending()) engine.setSession('starting');
       },
       offline: (partition) => void accounts.onOffline(partition),
-      lost: () => engine.playerLost(),
+      lost: () => {
+        if (players.active() === 'youtube') engine.playerLost();
+      },
     },
     {
       preload: join(folder, '../preload/youtube.cjs'),
@@ -212,8 +235,22 @@ function run() {
     onUpdate: (update) => window.send({ type: 'update', update }),
   });
 
+  const local = createLocalPlayer(
+    {
+      report: (report) => {
+        if (players.active() === 'local') engine.report(report);
+      },
+      ended: () => {
+        if (players.active() === 'local') engine.ended();
+      },
+      media: mediaKey,
+    },
+    (id) => library.view().songs.find((song) => song.id === id),
+  );
+  const players = combine(youtube.player, local.player);
+
   const engine: Engine = new Engine({
-    player: youtube.player,
+    player: players.player,
     catalogue: youtube.catalogue,
     timedLyrics,
     store: accounts.store(),
@@ -323,6 +360,38 @@ function run() {
     forgetHeard: () => engine.forgetHeard(),
     project: openProject,
     openUpdate: () => updater.open(),
+    addFolder: async () => {
+      const parent = window.get();
+      if (!parent) return;
+      const picked = await dialog.showOpenDialog(parent, {
+        properties: ['openDirectory'],
+        buttonLabel: 'Add folder',
+      });
+      const [folder] = picked.filePaths;
+      if (folder) await library.addFolder(folder);
+    },
+    removeFolder: (folder) => library.removeFolder(folder),
+    rescanFolders: () => library.scan(),
+    playLocal: (listId, songId, shuffle) => {
+      const { songs, playlists } = library.view();
+      const list = playlists.find((one) => one.id === listId);
+      const source = list
+        ? { id: list.id, title: list.title }
+        : { id: 'mac', title: 'On this Mac' };
+      return engine.playSongs(list?.songs ?? songs, songId, source, shuffle);
+    },
+    editTags: async (songId, title, artists, album) =>
+      engine.retag(await library.edit(songId, { title, artists, album })),
+    revealSong: (songId) => {
+      const path = library.path(songId);
+      if (path) shell.showItemInFolder(path);
+    },
+    newMacPlaylist: (title, songs) => void library.createPlaylist(title, songs),
+    renameMacPlaylist: (id, title) => library.renamePlaylist(id, title),
+    deleteMacPlaylist: (id) => library.deletePlaylist(id),
+    addToMacPlaylist: (id, songs) => library.addToPlaylist(id, songs),
+    removeFromMacPlaylist: (id, songId) =>
+      library.removeFromPlaylist(id, songId),
     installUpdate: () => void updater.install(),
     restartToUpdate: () => {
       const staged = updater.staged();
@@ -401,6 +470,7 @@ function run() {
     const opened = window.get();
     if (opened) rootStore.write('window', opened.getNormalBounds());
     youtube.close();
+    local.close();
     updater.close();
     menuBar.turn(false);
   });
@@ -412,5 +482,6 @@ function run() {
   // Our own page first, so that it never waits for YouTube's.
   window.open();
   youtube.open();
+  void library.scan();
   void accounts.retryStalePartitions();
 }

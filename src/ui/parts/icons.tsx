@@ -2,6 +2,7 @@ import { For, type JSX } from 'solid-js';
 
 /** One 24px grid. `solid` shapes get a same-colour outline to round corners. */
 const icons = {
+  mac: { d: ['M5 5h14v10H5z', 'M3 19h18', 'M9.5 19l.5-4h4l.5 4'] },
   play: { solid: true, d: ['M7.4 5.6 18 12 7.4 18.4Z'] },
   pause: { solid: true, d: ['M7.6 6h1.8v12H7.6z', 'M14.6 6h1.8v12h-1.8z'] },
   next: {

@@ -457,3 +457,75 @@ test('switches between two accounts with only one hidden page running at a time'
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await expect(window.locator('.bar')).toContainText('Slow Tide');
 });
+
+test('plays, seeks and edits a file from a folder', async () => {
+  // Ten seconds of silence.
+  const data = Buffer.alloc(160_000);
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0);
+  head.writeUInt32LE(36 + data.length, 4);
+  head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(8000, 24);
+  head.writeUInt32LE(16_000, 28);
+  head.writeUInt16LE(2, 32);
+  head.writeUInt16LE(16, 34);
+  head.write('data', 36);
+  head.writeUInt32LE(data.length, 40);
+  const music = path.join(profile, 'music');
+  fs.mkdirSync(music);
+  fs.writeFileSync(
+    path.join(music, 'Maren Vale - Slow Tide.wav'),
+    Buffer.concat([head, data]),
+  );
+  const store = openStore(path.join(profile, 'cadence.db'));
+  store.write('account', createHash('sha256').update('files').digest('hex'));
+  store.write('local-folders', [music]);
+  store.close();
+
+  app = await electron.launch({
+    args: [
+      '-r',
+      path.join(import.meta.dirname, 'quiet.cjs'),
+      path.resolve(import.meta.dirname, '..'),
+      `--user-data-dir=${profile}`,
+      '--rehearse',
+      '--host-resolver-rules=MAP * ~NOTFOUND',
+    ],
+  });
+  await app.evaluate(
+    ({ session }, page) => {
+      session
+        .fromPartition('persist:youtube')
+        .protocol.handle(
+          'https',
+          () =>
+            new Response(page, { headers: { 'content-type': 'text/html' } }),
+        );
+    },
+    signedInPage('files', 'Maren Vale'),
+  );
+  const window = await opened();
+  await window
+    .locator('.sidebar .place', { hasText: 'On this Mac' })
+    .click({ timeout: 15_000 });
+  await window.locator('.mac-song', { hasText: 'Slow Tide' }).click();
+  const bar = window.locator('.bar');
+  await expect(bar).toContainText('Slow Tide');
+  // The time only moves when the sound does.
+  await expect(bar).toContainText('0:02', { timeout: 10_000 });
+  await expect(bar.getByRole('button', { name: 'Like' })).toHaveCount(0);
+
+  await window
+    .locator('.mac-song', { hasText: 'Slow Tide' })
+    .click({ button: 'right' });
+  await window.getByRole('menuitem', { name: 'Edit details' }).click();
+  await window.getByLabel('Title').fill('Low Water');
+  await window.getByRole('button', { name: 'Save' }).click();
+  await expect(
+    window.locator('.mac-song', { hasText: 'Low Water' }),
+  ).toBeVisible();
+  await expect(bar).toContainText('Low Water');
+});

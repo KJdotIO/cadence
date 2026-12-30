@@ -315,7 +315,19 @@ export type AccountsState = {
   list: Account[];
 };
 
+/** A playlist kept on this computer. Its songs can be files or YouTube's. */
+export type MacPlaylist = { id: string; title: string; songs: Song[] };
+
+/** The music on this computer. */
+export type LocalView = {
+  folders: string[];
+  songs: Song[];
+  scanning: boolean;
+  playlists: MacPlaylist[];
+};
+
 export type Snapshot = {
+  local?: LocalView;
   /** By playlist. A list that is not here has its own order. */
   sorts: Record<string, Sort>;
   settings: Settings;

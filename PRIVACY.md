@@ -6,6 +6,7 @@ Everything is in `~/Library/Application Support/Cadence`.
 
 - `cadence.db` holds your settings and, for each account, its name, handle and picture, a scrambled form (a SHA-256 hash) of its YouTube identifier, your queue and where you left off, your listening history, your recent searches, and saved copies of pages and lyrics.
 - `diary.log` notes when Cadence starts, quits or crashes. It starts again when it passes 100 KB.
+- `cadence.db` also holds the folders of music you add, what's in them and your Mac playlists. Every account on this Mac shares them. The files stay where they are, and Cadence changes one only when you edit its details.
 - Each account's YouTube sign-in is kept in cookies in its own browser session, as in a web browser. They aren't encrypted, because Electron can only do that in an app signed with an Apple certificate.
 
 You can clear an account's listening history and recent searches in Settings. Removing an account deletes its sign-in, queue, history, recent searches and saved pages.
@@ -18,5 +19,7 @@ You can clear an account's listening history and recent searches in Settings. Re
 - LRCLIB (`lrclib.net`) receives the title and first artist if Better Lyrics doesn't have the song.
 - Discord receives what you're playing if you turn that on in Settings. It's off by default, and you choose what it shows. Cadence passes this to the Discord app on your Mac, which sends it on.
 - GitHub (`api.github.com`) is asked once a day whether a newer release of Cadence is available. You can turn this off in Settings. If you choose to update, the new release is downloaded from GitHub and checked against Cadence's signing key before it's installed.
+
+The lyrics services receive the same details for a song from your own files. Discord receives its title and artists only.
 
 To stop using the lyrics services, set the lyrics source to YouTube Music in Settings.

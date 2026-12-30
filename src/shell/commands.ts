@@ -4,6 +4,7 @@ import type { SidePage } from '@/engine/sidebar';
 import type {
   AccountsState,
   Card,
+  LocalView,
   PlaylistWords,
   Repeat,
   Snapshot,
@@ -19,6 +20,7 @@ export type ShellEvent =
   | { type: 'step'; by: number }
   | { type: 'refresh' }
   | { type: 'update'; update: Update | null }
+  | { type: 'local'; local: LocalView }
   | { type: 'accounts'; accounts: AccountsState }
   | { type: 'switched'; snapshot: Snapshot }
   | { type: 'remove-account' };
@@ -116,6 +118,28 @@ export type Commands = {
   restartToUpdate: () => void;
   /** Dismisses the floating notice for the current newer version. */
   dismissUpdate: () => void;
+  /** Asks for a folder of music and adds it. */
+  addFolder: () => void;
+  removeFolder: (folder: string) => void;
+  rescanFolders: () => void;
+  /** All songs on this Mac, or those of one Mac playlist, from the one given. */
+  playLocal: (
+    listId: string | null,
+    songId: string | null,
+    shuffle: boolean,
+  ) => void;
+  editTags: (
+    songId: string,
+    title: string,
+    artists: string[],
+    album: string,
+  ) => void;
+  revealSong: (songId: string) => void;
+  newMacPlaylist: (title: string, songs: Song[]) => void;
+  renameMacPlaylist: (id: string, title: string) => void;
+  deleteMacPlaylist: (id: string) => void;
+  addToMacPlaylist: (id: string, songs: Song[]) => void;
+  removeFromMacPlaylist: (id: string, songId: string) => void;
   /** Copies the address of something on YouTube Music. */
   copy: (link: string) => void;
   sort: (id: string, by: Sort['by'], down: boolean) => void;
@@ -144,6 +168,8 @@ const song: Check = (value) => {
     artists.every((name) => typeof name === 'string')
   );
 };
+const songs: Check = (value) => Array.isArray(value) && value.every(song);
+const names: Check = (value) => Array.isArray(value) && value.every(text);
 const words: Check = (value) => {
   const { title, description, visibility } = (value ??
     {}) as Partial<PlaylistWords>;
@@ -241,6 +267,17 @@ const checks: Record<keyof Commands, Check[]> = {
   forgetHeard: [],
   project: [],
   openUpdate: [],
+  addFolder: [],
+  removeFolder: [address],
+  rescanFolders: [],
+  playLocal: [orNull(text), orNull(text), flag],
+  editTags: [text, text, names, text],
+  revealSong: [text],
+  newMacPlaylist: [text, songs],
+  renameMacPlaylist: [text, text],
+  deleteMacPlaylist: [text],
+  addToMacPlaylist: [text, songs],
+  removeFromMacPlaylist: [text, text],
   installUpdate: [],
   restartToUpdate: [],
   dismissUpdate: [],

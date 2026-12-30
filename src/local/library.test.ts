@@ -1,0 +1,148 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { expect, test } from '@playwright/test';
+
+import { createLibrary, idOf } from './library';
+import { combine } from './router';
+import { readFacts } from './tags';
+
+import type { Player, Store } from '@/engine/types';
+
+let folder: string;
+test.beforeEach(() => {
+  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-music-'));
+});
+test.afterEach(() => fs.rmSync(folder, { recursive: true, force: true }));
+
+/** One second of silence, as a WAV file. */
+const wav = () => {
+  const data = Buffer.alloc(16_000);
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0);
+  head.writeUInt32LE(36 + data.length, 4);
+  head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(8000, 24);
+  head.writeUInt32LE(16_000, 28);
+  head.writeUInt16LE(2, 32);
+  head.writeUInt16LE(16, 34);
+  head.write('data', 36);
+  head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+};
+
+/** macOS makes a real m4a from it, as downloads are. */
+const m4a = (file: string) => {
+  const source = `${file}.wav`;
+  fs.writeFileSync(source, wav());
+  execFileSync('/usr/bin/afconvert', ['-f', 'm4af', '-d', 'aac', source, file]);
+  fs.rmSync(source);
+};
+
+const memory = (): Store => {
+  const kept = new Map<string, unknown>();
+  return {
+    read: <T>(key: string) =>
+      kept.has(key) ? { value: kept.get(key) as T, at: 0 } : null,
+    write: (key, value) => void kept.set(key, structuredClone(value)),
+    clear: () => kept.clear(),
+  };
+};
+
+test('finds songs, names them from the file and forgets what is gone', async () => {
+  fs.mkdirSync(path.join(folder, 'album'));
+  const one = path.join(folder, 'album', 'Maren Vale - Slow Tide.wav');
+  fs.writeFileSync(one, wav());
+  fs.writeFileSync(path.join(folder, 'notes.txt'), 'not music');
+
+  const store = memory();
+  const library = createLibrary(store, () => undefined);
+  await library.addFolder(folder);
+  expect(library.view().songs).toMatchObject([
+    { id: idOf(one), title: 'Slow Tide', artists: ['Maren Vale'], duration: 1 },
+  ]);
+  expect(library.path(idOf(one))).toBe(one);
+  expect(library.path('local:../../etc/passwd')).toBeNull();
+
+  // The list is there at the next start, without reading the files again.
+  expect(createLibrary(store, () => undefined).view().songs).toHaveLength(1);
+
+  fs.rmSync(one);
+  await library.scan();
+  expect(library.view().songs).toEqual([]);
+});
+
+test('keeps the songs of a folder that is away', async () => {
+  const music = path.join(folder, 'disk');
+  fs.mkdirSync(music);
+  fs.writeFileSync(path.join(music, 'a.wav'), wav());
+  const library = createLibrary(memory(), () => undefined);
+  await library.addFolder(music);
+
+  fs.renameSync(music, `${music}-away`);
+  await library.scan();
+  expect(library.view().songs).toHaveLength(1);
+
+  await library.removeFolder(music);
+  expect(library.view().songs).toEqual([]);
+});
+
+for (const kind of ['wav', 'm4a'] as const) {
+  test(`saves new details in a ${kind} file and in its playlists`, async () => {
+    const file = path.join(folder, `song.${kind}`);
+    if (kind === 'm4a') m4a(file);
+    else fs.writeFileSync(file, wav());
+    const library = createLibrary(memory(), () => undefined);
+    await library.addFolder(folder);
+    const [song] = library.view().songs;
+    library.createPlaylist('Mine', [song]);
+
+    await library.edit(song.id, {
+      title: 'New name',
+      artists: ['One', 'Two'],
+      album: 'Record',
+    });
+
+    expect(readFacts(file)).toMatchObject({
+      title: 'New name',
+      artists: ['One', 'Two'],
+      album: 'Record',
+      duration: 1,
+    });
+    expect(library.view().playlists[0]?.songs[0]?.title).toBe('New name');
+  });
+}
+
+test('only one of the two players is ever heard', async () => {
+  const log: string[] = [];
+  const fake = (name: string): Player => ({
+    play: async (id) => void log.push(`${name} play ${id}`),
+    skip: async (id) => void log.push(`${name} skip ${id}`),
+    prepare: async (id) => void log.push(`${name} prepare ${id}`),
+    resume: () => void log.push(`${name} resume`),
+    pause: () => void log.push(`${name} pause`),
+    seek: () => undefined,
+    volume: () => undefined,
+    loop: () => undefined,
+  });
+  const { player, active } = combine(fake('youtube'), fake('local'));
+
+  await player.play('abc');
+  await player.prepare('local:1');
+  await player.skip('local:1');
+  player.resume();
+  expect(active()).toBe('local');
+  expect(log).toEqual([
+    'youtube play abc',
+    'youtube prepare null',
+    'youtube pause',
+    'youtube prepare null',
+    'local play local:1',
+    'local resume',
+  ]);
+});

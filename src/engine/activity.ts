@@ -1,3 +1,5 @@
+import { isLocal } from './local';
+
 import type { Settings } from './settings';
 import type { PlayerState } from './types';
 
@@ -11,7 +13,7 @@ export type Activity = {
   /** What stands beside the name: the app, `state` or `details`. */
   status_display_type: 0 | 1 | 2;
   details: string;
-  details_url: string;
+  details_url?: string;
   state?: string;
   state_url?: string;
   timestamps?: { start: number; end: number };
@@ -43,23 +45,26 @@ export const activityOf = (
   if (!song || !(playing || kept)) return null;
 
   const { discordAlbum, discordCover, discordGet, discordName } = settings;
+  // A file has no page to link to, and Discord cannot reach its cover.
+  const file = isLocal(song.id);
   const listen = `${YOUTUBE}/watch?v=${song.id}`;
   const artist = song.artistIds?.[0];
   const buttons = [
-    ...(settings.discordListen
+    ...(settings.discordListen && !file
       ? [{ label: 'Listen on YouTube Music', url: listen }]
       : []),
     ...(discordGet ? [{ label: 'Get Cadence', url: PROJECT }] : []),
   ];
   const start = Math.round(at - position * 1000);
   // Without a picture, Discord puts in the one of the app.
-  const picture = discordCover && song.art?.replaceAll('{size}', '544');
+  const picture =
+    discordCover && !file && song.art?.replaceAll('{size}', '544');
 
   return {
     type: 2,
     status_display_type: { app: 0, artist: 1, song: 2 }[discordName] as 0,
     details: fit(song.title),
-    details_url: listen,
+    ...(!file && { details_url: listen }),
     ...(song.artists.length > 0 && { state: fit(song.artists.join(', ')) }),
     ...(artist && { state_url: `${YOUTUBE}/channel/${artist}` }),
     ...(playing &&

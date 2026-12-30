@@ -1,4 +1,5 @@
 import { songCard } from './cards';
+import { isLocal } from './local';
 import { Pages } from './pages';
 import * as Q from './queue';
 import { Search } from './search';
@@ -352,8 +353,45 @@ export class Engine {
     await this.start();
   }
 
+  /** Plays these songs, from the one chosen. For lists that are not YouTube's. */
+  async playSongs(
+    songs: Song[],
+    startId: string | null,
+    source: Source,
+    shuffle: boolean,
+  ): Promise<void> {
+    if (songs.length === 0) return;
+    this.chosen++;
+    this.filling = null;
+    const rows = songs.map((song) => ({
+      ...song,
+      key: song.id,
+      playable: true,
+    }));
+    const start = rows.findIndex((row) => row.id === startId);
+    this.setQueue(
+      Q.playList(
+        this.queue,
+        rows,
+        start >= 0 ? start : null,
+        source,
+        shuffle,
+        Math.random,
+        this.heard(),
+      ),
+    );
+    this.failures = 0;
+    await this.start();
+  }
+
   /** Plays one song, and then songs like it. */
   async playSong(chosen: Song): Promise<void> {
+    // A file has no radio. It plays on its own.
+    if (isLocal(chosen.id)) {
+      const source = { id: chosen.id, title: chosen.title };
+      await this.playSongs([chosen], chosen.id, source, false);
+      return;
+    }
     const song = this.pages.withHeart(chosen);
     const source: Source = {
       id: `radio/${song.id}`,
@@ -391,6 +429,10 @@ export class Engine {
   /** Songs like this one. When it is the one that plays, it plays on, and only
    *  what follows changes. */
   async startRadio(song: Song): Promise<void> {
+    if (isLocal(song.id)) {
+      this.notice('There is no radio for a file on this Mac.');
+      return;
+    }
     const { uid, song: current } = this.player;
     if (!current || current.id !== song.id) {
       await this.playSong(song);
@@ -616,7 +658,7 @@ export class Engine {
       lyrics = { songId: song.id, status: 'synced', lines, source };
     } else {
       const text =
-        this.session === 'ready'
+        this.session === 'ready' && !isLocal(song.id)
           ? await this.ports.catalogue.lyrics(song.id).catch(nothing)
           : null;
       if (pages !== this.pages || mine !== this.lyricsAsked) return;
@@ -694,6 +736,23 @@ export class Engine {
     const entry = Q.upNext(this.queue);
     if (entry) void this.go(entry);
     else this.finish();
+  }
+
+  /** The details of a file on this Mac changed. */
+  retag(fresh: Song): void {
+    for (const { uid, song } of this.queue.entries) {
+      if (song.id !== fresh.id) continue;
+      const renewed = { ...song, ...fresh };
+      this.setQueue(Q.renew(this.queue, uid, renewed), false);
+    }
+    const { song, status } = this.player;
+    if (song?.id !== fresh.id) return;
+    this.setPlayer({ song: { ...song, ...fresh } });
+    // The file was written under the player, so it has to load it again.
+    if (status === 'playing' || status === 'loading') {
+      void this.start(this.position());
+    } else this.cold = true;
+    this.remember();
   }
 
   /** The player went away, for example because its page crashed. */

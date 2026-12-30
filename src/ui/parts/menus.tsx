@@ -9,9 +9,12 @@ import {
   Show,
 } from 'solid-js';
 
+import { isLocal } from '@/engine/local';
+
 import { setAdding } from './add-songs';
 import { Art } from './art';
 import { Icon, type IconName } from './icons';
+import { editTags } from './local';
 import { setDeleting, setForming } from './playlist-form';
 
 import {
@@ -20,6 +23,7 @@ import {
   isOwn,
   isSaved,
   library,
+  local,
   move,
   place,
   player,
@@ -212,6 +216,27 @@ export const songMenu = (
   song: Song & Partial<Pick<Row, 'key' | 'playable'>>,
   { uid, list, onGo }: From = {},
 ): void => {
+  // YouTube knows nothing of a file.
+  if (isLocal(song.id)) {
+    ask(
+      event,
+      tidy([
+        ...localItems(song, null),
+        ...(uid !== undefined && uid !== player().uid
+          ? ([
+              'line',
+              ...moving(uid),
+              {
+                icon: 'close',
+                name: 'Remove from queue',
+                run: () => void send('remove', uid),
+              },
+            ] as const)
+          : []),
+      ]),
+    );
+    return;
+  }
   const liked = isLiked(song);
   ask(
     event,
@@ -228,6 +253,7 @@ export const songMenu = (
           ] as const)),
       'line',
       adding(song),
+      addingToMac(song),
       ...(list && song.key && isOwn(list)
         ? [
             {
@@ -260,6 +286,61 @@ export const songMenu = (
     ]),
   );
 };
+
+/** Putting any song in a playlist kept on this computer. */
+const addingToMac = (song: Song): Item => ({
+  icon: 'mac',
+  name: 'Add to Mac playlist',
+  items: [
+    {
+      icon: 'plus',
+      name: 'New playlist',
+      run: () => void send('newMacPlaylist', song.title, [{ ...song }]),
+    },
+    ...(local().playlists.length > 0 ? (['line'] as const) : []),
+    ...local().playlists.map(({ id, title }) => ({
+      icon: 'mac' as const,
+      name: title,
+      run: () => {
+        void send('addToMacPlaylist', id, [{ ...song }]);
+        say(`Added to ${title}`);
+      },
+    })),
+  ],
+});
+
+const localItems = (song: Song, list: string | null): Item[] => [
+  ...waiting((last) => void send('add', [{ ...song }], last)),
+  'line',
+  addingToMac(song),
+  ...(list
+    ? [
+        {
+          icon: 'minus',
+          name: 'Remove from playlist',
+          run: () => void send('removeFromMacPlaylist', list, song.id),
+        } as const,
+      ]
+    : []),
+  ...(isLocal(song.id)
+    ? ([
+        'line',
+        { icon: 'edit', name: 'Edit details', run: () => editTags(song) },
+        {
+          icon: 'library',
+          name: 'Show in Finder',
+          run: () => void send('revealSong', song.id),
+        },
+      ] as const)
+    : []),
+];
+
+/** The menu of a song on this Mac, or in a Mac playlist. */
+export const localMenu = (
+  event: MouseEvent,
+  song: Song,
+  list: string | null,
+): void => ask(event, tidy(localItems(song, list)));
 
 /** Your own playlists cannot be taken out of the library, only deleted. When
  *  Cadence does not know whose it is, it does not offer to. */

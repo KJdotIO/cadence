@@ -9,7 +9,7 @@ import {
   Show,
 } from 'solid-js';
 
-import { explorePlace, settingsPlace } from '@/engine/places';
+import { explorePlace, macPlace, settingsPlace } from '@/engine/places';
 import { readRest, type Side, type SidePage } from '@/engine/sidebar';
 
 import { AccountSwitcher } from './accounts';
@@ -429,6 +429,14 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
             </Row>
           )}
         </For>
+        <Place
+          icon="mac"
+          name="On this Mac"
+          onOpen={() => show(macPlace())}
+          open={
+            props.open === 'mac' || (props.open?.startsWith('mac/') ?? false)
+          }
+        />
         <For each={rest().pages}>
           {(page) => (
             <Spare

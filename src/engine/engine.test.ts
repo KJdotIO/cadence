@@ -761,3 +761,42 @@ test('keeps lyrics when an earlier question fails later', async () => {
   await settle();
   expect(engine.snapshot().lyrics?.status).toBe('synced');
 });
+
+// Files on this Mac
+
+test('plays a list of files from the one chosen', async () => {
+  const { engine, calls } = setUp();
+  engine.setSession('ready');
+  calls.length = 0;
+  const files = ['local:1', 'local:2', 'local:3'].map((id) => song(id));
+  await engine.playSongs(files, 'local:2', { id: 'mac', title: 'Mac' }, false);
+  expect(calls).toEqual(['play local:2']);
+  await engine.next();
+  expect(engine.snapshot().player.song?.id).toBe('local:3');
+});
+
+test('a file plays on its own and has no radio', async () => {
+  const { engine, calls, events } = setUp();
+  engine.setSession('ready');
+  calls.length = 0;
+  await engine.playSong(song('local:1'));
+  expect(calls).toEqual(['play local:1']);
+  expect(engine.snapshot().queue.entries).toHaveLength(1);
+  await engine.startRadio(song('local:1'));
+  expect(events.at(-1)).toMatchObject({
+    type: 'notice',
+    text: 'There is no radio for a file on this Mac.',
+  });
+});
+
+test('shows new details of the file that plays, and loads it again', async () => {
+  const { engine, calls } = setUp();
+  engine.setSession('ready');
+  await engine.playSong(song('local:1'));
+  calls.length = 0;
+  engine.retag({ ...song('local:1'), title: 'Low Water' });
+  await settle();
+  expect(calls).toEqual(['play local:1']);
+  expect(engine.snapshot().player.song?.title).toBe('Low Water');
+  expect(engine.snapshot().queue.entries[0]?.song.title).toBe('Low Water');
+});

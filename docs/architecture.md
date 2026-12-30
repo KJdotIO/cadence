@@ -29,6 +29,8 @@ YouTube's own player makes the sound because it handles the protection on its st
 
 **The YouTube adapter** is the only code that touches the hidden page. It has two jobs: control the player, and make requests. A small script inside the page does the work.
 
+**Files on this Mac** have their own player, a hidden window with an `<audio>` element (`src/shell/local-player.ts`). It reads the files through `cadence-media://`, which serves only songs that are in your folders. `src/local/router.ts` gives the engine one player and makes sure that only one of the two is heard. A file's id starts with `local:`, and nothing sends such an id to YouTube.
+
 **Saved data** is a SQLite database, using the `node:sqlite` that comes with Electron. It never holds cookies, tokens, passwords or raw replies from YouTube.
 
 **The shell** is the Electron part: windows, menus, the menu bar player, media keys and the database. It stays thin.
@@ -47,6 +49,7 @@ src/
     activity.ts  what Discord shows, for the card and its preview
     lyrics.ts    finds and keeps lyrics
     types.ts     the shapes that all parts share
+  local/       music files: folders, tags, Mac playlists and which player is heard
   youtube/     the only part that knows YouTube
     index.ts     the hidden page, sign-in and requests
     page.ts      the script inside the hidden page

@@ -21,6 +21,7 @@ import type {
   Song,
   Snapshot,
   Sort,
+  LocalView,
   Update,
 } from '@/engine/types';
 import type { Commands, ShellEvent } from '@/shell/commands';
@@ -78,6 +79,12 @@ const [notice, setNotice] = createSignal<{
 const [settings, setSettings] = createSignal(empty.settings);
 const [version, setVersion] = createSignal('');
 const [update, setUpdate] = createSignal<Update | null>(null);
+const [local, setLocal] = createSignal<LocalView>({
+  folders: [],
+  songs: [],
+  scanning: false,
+  playlists: [],
+});
 const [accounts, setAccounts] = createSignal<AccountsState>({
   active: 'default',
   list: [],
@@ -214,6 +221,7 @@ export {
   generation,
   known,
   library,
+  local,
   lyrics,
   notice,
   place,
@@ -470,6 +478,7 @@ const take = (snapshot: Snapshot) =>
     setSettings(snapshot.settings);
     setVersion(snapshot.version ?? '');
     setUpdate(snapshot.update ?? null);
+    if (snapshot.local) setLocal(snapshot.local);
     setAccounts(snapshot.accounts ?? { active: 'default', list: [] });
     setSession(snapshot.session);
     setPlayer(snapshot.player);
@@ -550,6 +559,9 @@ export const connect = async (to: Bridge): Promise<void> => {
         break;
       case 'update':
         setUpdate(event.update);
+        break;
+      case 'local':
+        setLocal(event.local);
         break;
       case 'accounts':
         setAccounts(event.accounts);

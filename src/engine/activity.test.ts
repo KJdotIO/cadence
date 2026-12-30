@@ -77,3 +77,15 @@ test('fits names that Discord would refuse', () => {
   expect(details).toHaveLength(2);
   expect(state).toHaveLength(128);
 });
+
+test('gives no links or cover for a file', () => {
+  const file = { ...player.song!, id: 'local:1' };
+  const activity = show(
+    { discordListen: true, discordCover: true, discordGet: true },
+    { song: file },
+  );
+  expect(activity?.details).toBe('Slow Tide');
+  expect(activity?.assets).toBeUndefined();
+  expect(activity).not.toHaveProperty('details_url');
+  expect(activity?.buttons?.map((one) => one.label)).toEqual(['Get Cadence']);
+});

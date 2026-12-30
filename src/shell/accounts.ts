@@ -11,6 +11,9 @@ export const DEFAULT_ACCOUNT = 'default';
 export const SHARED_KEYS = [
   'settings',
   'volume',
+  'local-folders',
+  'local-songs',
+  'mac-playlists',
   'window',
   'zoom',
   'dismissed-update',

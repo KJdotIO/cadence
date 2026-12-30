@@ -53,6 +53,7 @@ import { GridPage } from './parts/grid';
 import { HomePage } from './parts/home';
 import { Icon } from './parts/icons';
 import { LibraryPage } from './parts/library';
+import { LocalPage, TagEditor } from './parts/local';
 import { menuKeys, Menus } from './parts/menus';
 import { NowPlaying } from './parts/now-playing';
 import { toHeading } from './parts/page';
@@ -393,6 +394,7 @@ export function App(): JSX.Element {
         <DeletePlaylist />
         <RemoveAccount />
       </Show>
+      <TagEditor />
       <Toast />
     </Show>
   );
@@ -417,6 +419,17 @@ function Pages(props: {
             </Match>
             <Match when={only('playlist')}>
               {(id) => <PlaylistPage id={id()} reveal={props.reveal} />}
+            </Match>
+            <Match keyed when={only('mac')}>
+              {(id) => {
+                const place = readPlace(id);
+                return (
+                  <LocalPage
+                    id={id}
+                    list={place.kind === 'mac' ? place.list : null}
+                  />
+                );
+              }}
             </Match>
             <Match when={only('home')}>
               <HomePage />
