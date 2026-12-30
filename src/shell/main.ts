@@ -1,9 +1,10 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import betaLightIcon from '@assets/icon/beta-light.png?asset';
 import betaIcon from '@assets/icon/beta.png?asset';
 import darkIcon from '@assets/icon/dark.png?asset';
 import lightIcon from '@assets/icon/light.png?asset';
+import updateKey from '@assets/update-key.pem?raw';
 import {
   app,
   BrowserWindow,
@@ -25,6 +26,7 @@ import { timedLyrics } from './better-lyrics';
 import { type Commands, isCommand } from './commands';
 import { keepDiary } from './diary';
 import { createDiscord } from './discord';
+import * as install from './install';
 import { limitMemory } from './memory';
 import { setMenu } from './menu';
 import { createMenuBar } from './menu-bar';
@@ -182,7 +184,25 @@ function run() {
     },
   });
   const menuBar = createMenuBar(() => engine, window.open);
+  /** The running app's folder, such as /Applications/Cadence.app. */
+  const bundle = resolve(process.execPath, '../../..');
+  if (app.isPackaged) void install.tidy(bundle).catch(() => undefined);
   const updater = createUpdater({
+    installer: {
+      blocked: () =>
+        app.isPackaged && process.platform === 'darwin'
+          ? install.blocked(bundle)
+          : 'This copy of Cadence can’t update itself.',
+      prepare: (version, files, onProgress) =>
+        install.prepare({
+          ...files,
+          bundle,
+          version,
+          publicKey: updateKey,
+          onProgress,
+          fetch: (url) => net.fetch(url, { credentials: 'omit' }),
+        }),
+    },
     current: app.getVersion(),
     fetch: (input, init) => net.fetch(input, init),
     store: rootStore,
@@ -301,6 +321,22 @@ function run() {
     forgetHeard: () => engine.forgetHeard(),
     project: openProject,
     openUpdate: () => updater.open(),
+    installUpdate: () => void updater.install(),
+    restartToUpdate: () => {
+      const staged = updater.staged();
+      if (!staged) return;
+      // Swapped as the very last thing, so that the old app reads nothing from
+      // the new one. The relaunch waits for this process to end.
+      app.once('quit', () => {
+        try {
+          install.swap(bundle, staged);
+        } catch (error) {
+          console.error('Update failed:', (error as Error).message);
+        }
+      });
+      app.relaunch();
+      app.quit();
+    },
     dismissUpdate: () => updater.dismiss(),
     copy: (link) => clipboard.writeText(link),
     showWindow: (panel) => {

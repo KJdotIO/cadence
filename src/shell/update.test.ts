@@ -174,13 +174,13 @@ test('remembers dismissed versions, opens the release URL, and stops when turned
   updater.turn(true);
   await expect
     .poll(() => updater.current())
-    .toEqual({ version: '1.0.1', url: RELEASE_URL, dismissed: false });
+    .toMatchObject({ version: '1.0.1', url: RELEASE_URL, dismissed: false });
 
   updater.open();
   expect(opened).toEqual([RELEASE_URL]);
 
   updater.dismiss();
-  expect(updater.current()).toEqual({
+  expect(updater.current()).toMatchObject({
     version: '1.0.1',
     url: RELEASE_URL,
     dismissed: true,
@@ -196,7 +196,7 @@ test('remembers dismissed versions, opens the release URL, and stops when turned
   updater.turn(true);
   await expect
     .poll(() => updater.current())
-    .toEqual({ version: '1.0.1', url: RELEASE_URL, dismissed: true });
+    .toMatchObject({ version: '1.0.1', url: RELEASE_URL, dismissed: true });
 
   // A still newer version shows again.
   tag = 'v1.0.2';
@@ -205,7 +205,7 @@ test('remembers dismissed versions, opens the release URL, and stops when turned
   updater.turn(true);
   await expect
     .poll(() => updater.current())
-    .toEqual({ version: '1.0.2', url, dismissed: false });
+    .toMatchObject({ version: '1.0.2', url, dismissed: false });
 
   updater.close();
 });
@@ -234,4 +234,54 @@ test('a beta is offered the highest newer beta and nothing else', async () => {
   expect(asked).toBe(
     'https://api.github.com/repos/KJdotIO/cadence/releases?per_page=20',
   );
+});
+
+test('updates in place only from a signed release, and only once ready', async () => {
+  const base = 'https://github.com/KJdotIO/cadence/releases/download/v9.0.0';
+  const asset = (name: string) => ({
+    name,
+    browser_download_url: `${base}/${name}`,
+  });
+  const body = {
+    tag_name: 'v9.0.0',
+    html_url: 'https://github.com/KJdotIO/cadence/releases/tag/v9.0.0',
+    assets: [asset('Cadence.dmg'), asset('Cadence.dmg.sig')],
+  };
+  expect(parseRelease(body, '1.0.0')?.files).toEqual({
+    dmg: `${base}/Cadence.dmg`,
+    sig: `${base}/Cadence.dmg.sig`,
+  });
+  const unsigned = { ...body, assets: [asset('Cadence.dmg')] };
+  expect(parseRelease(unsigned, '1.0.0')?.files).toBeUndefined();
+
+  let attempts = 0;
+  const updater = createUpdater({
+    current: '1.0.0',
+    fetch: async () => ({ ok: true, json: async () => body }),
+    store: { read: () => null, write: () => undefined },
+    open: () => undefined,
+    onUpdate: () => undefined,
+    installer: {
+      blocked: () => null,
+      prepare: async () => {
+        if (++attempts === 1) throw new Error('The download failed.');
+        return '/staged/Cadence.app';
+      },
+    },
+    firstDelay: 0,
+  });
+  updater.turn(true);
+  await expect.poll(() => updater.current()?.install.step).toBe('available');
+
+  await updater.install();
+  expect(updater.current()?.install).toEqual({
+    step: 'failed',
+    problem: 'The download failed.',
+  });
+  expect(updater.staged()).toBeNull();
+
+  await updater.install();
+  expect(updater.current()?.install.step).toBe('ready');
+  expect(updater.staged()).toBe('/staged/Cadence.app');
+  updater.close();
 });

@@ -154,6 +154,7 @@ export const createDemo = (state: string | null): Bridge => {
           version: '1.3.0',
           url: 'https://github.com/KJdotIO/cadence/releases/tag/v1.3.0',
           dismissed: false,
+          install: { step: 'available' },
         }
       : null;
 
@@ -525,6 +526,12 @@ export const createDemo = (state: string | null): Bridge => {
         copy: () => undefined,
         project: () => undefined,
         openUpdate: () => undefined,
+        installUpdate: () => {
+          if (!update) return;
+          update = { ...update, install: { step: 'ready' } };
+          hear({ type: 'update', update });
+        },
+        restartToUpdate: () => undefined,
         dismissUpdate: () => {
           if (!update || update.dismissed) return;
           update = { ...update, dismissed: true };

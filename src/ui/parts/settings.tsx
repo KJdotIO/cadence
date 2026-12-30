@@ -34,7 +34,7 @@ import {
 } from '../client';
 import { calm } from '../motion';
 
-import type { Kept } from '@/engine/types';
+import type { Kept, Update } from '@/engine/types';
 
 /** Everything on one page, in the order that people look for it. */
 export function SettingsPage(): JSX.Element {
@@ -561,30 +561,56 @@ function About(): JSX.Element {
           View on GitHub
         </button>
       </div>
-      <Show when={update()}>
-        {(available) => (
-          <div class="settings-row">
-            <Words
-              about="Download the new release from GitHub."
-              title={`Cadence ${available().version} is available`}
-            />
-            <button
-              class="button settings-button"
-              data-main
-              data-plain
-              onClick={() => void send('openUpdate')}
-              type="button"
-            >
-              View release
-            </button>
-          </div>
-        )}
-      </Show>
+      <Show when={update()}>{(found) => <UpdateRow update={found()} />}</Show>
       <Toggle
         about="Asks GitHub once a day."
         name="checkUpdates"
         title="Check for updates"
       />
     </Group>
+  );
+}
+
+function UpdateRow(props: { update: Update }): JSX.Element {
+  const command = () => {
+    const { step } = props.update.install;
+    if (step === 'ready') return 'restartToUpdate';
+    return step === 'manual' ? 'openUpdate' : 'installUpdate';
+  };
+  const label = () =>
+    ({
+      available: 'Update',
+      downloading: 'Downloading',
+      ready: 'Restart to update',
+      failed: 'Try again',
+      manual: 'View release',
+    })[props.update.install.step];
+  const about = () => {
+    const state = props.update.install;
+    if (state.step === 'downloading') return `${state.percent}% downloaded`;
+    if (state.step === 'ready') return 'Downloaded and checked.';
+    if (state.step === 'failed') return state.problem;
+    if (state.step === 'manual') {
+      return state.why ?? 'Download the new release from GitHub.';
+    }
+    return `You have ${version()}.`;
+  };
+  return (
+    <div class="settings-row">
+      <Words
+        about={about()}
+        title={`Cadence ${props.update.version} is available`}
+      />
+      <button
+        class="button settings-button"
+        data-main
+        data-plain
+        disabled={props.update.install.step === 'downloading'}
+        onClick={() => void send(command())}
+        type="button"
+      >
+        {label()}
+      </button>
+    </div>
   );
 }

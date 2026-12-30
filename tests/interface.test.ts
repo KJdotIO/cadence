@@ -830,7 +830,7 @@ test('shows a dismissible update notice and lists the release in Settings', asyn
   await expect(notice).toBeVisible();
   await expect(notice).toContainText('Cadence 1.3.0 is available.');
   await expect(
-    notice.getByRole('button', { name: 'View release' }),
+    notice.getByRole('button', { name: 'Update', exact: true }),
   ).toBeVisible();
 
   await notice.getByRole('button', { name: 'Dismiss update notice' }).click();
@@ -838,8 +838,9 @@ test('shows a dismissible update notice and lists the release in Settings', asyn
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByText('Cadence 1.3.0 is available')).toBeVisible();
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
   await expect(
-    page.getByRole('button', { name: 'View release' }),
+    page.getByRole('button', { name: 'Restart to update' }),
   ).toBeVisible();
 
   const toggle = page.getByRole('switch', { name: /Check for updates/ });

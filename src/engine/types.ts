@@ -280,7 +280,17 @@ export type SidebarChoice = {
   order: string[];
 };
 
+/** How far an update from inside Cadence has got. */
+export type Install =
+  | { step: 'available' }
+  | { step: 'downloading'; percent: number }
+  | { step: 'ready' }
+  | { step: 'failed'; problem: string }
+  /** It has to be downloaded by hand, for the reason given, if there is one. */
+  | { step: 'manual'; why: string | null };
+
 export type Update = {
+  install: Install;
   /** Version number without leading `v`, e.g. `1.0.1`. */
   version: string;
   /** Release page on GitHub. */

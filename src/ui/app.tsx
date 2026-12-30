@@ -360,10 +360,20 @@ export function App(): JSX.Element {
                 class="button"
                 data-main
                 data-plain
-                onClick={() => void send('openUpdate')}
+                onClick={() => {
+                  // Progress and the restart are in Settings.
+                  if (available().install.step === 'manual') {
+                    void send('openUpdate');
+                    return;
+                  }
+                  void send('installUpdate');
+                  show(settingsPlace);
+                }}
                 type="button"
               >
-                View release
+                {available().install.step === 'manual'
+                  ? 'View release'
+                  : 'Update'}
               </button>
               <button
                 aria-label="Dismiss update notice"

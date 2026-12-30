@@ -158,3 +158,11 @@ Cadence never loads new code while it runs. Whoever controlled that download wou
 - Only listed YouTube requests are allowed.
 - Cookies stay in Electron's session. They are never written to our database, logs or diagnostics.
 - `diary.log` notes when Cadence starts, quits or crashes. It stays on your computer.
+
+## Updating
+
+The app has no Apple certificate, so it updates itself (`src/shell/install.ts`). The `Release` workflow signs each disk image with an Ed25519 key kept as a GitHub secret. The app holds the public key in `assets/update-key.pem`.
+
+It downloads the image, checks the signature, then checks that the app inside has the same identifier, has the expected version and passes `codesign`. It copies that app beside the running one, and swaps them as it quits. A copy that runs from a disk image, or can't write to its folder, offers the release page instead.
+
+Replacing the key needs a release that people install by hand.

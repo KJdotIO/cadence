@@ -1,4 +1,4 @@
-import type { Store, Update } from '@/engine/types';
+import type { Install, Store, Update } from '@/engine/types';
 
 const RELEASES_URL = 'https://api.github.com/repos/KJdotIO/cadence/releases';
 /** GitHub's newest full release. It never names a beta. */
@@ -14,6 +14,36 @@ const DISMISSED_KEY = 'dismissed-update';
 export type Release = {
   version: string;
   url: string;
+  /** The disk image and its signature, when the release has both. */
+  files?: { dmg: string; sig: string };
+};
+
+/** What can put a release in place of the running app. */
+export type Installer = {
+  blocked: () => string | null;
+  prepare: (
+    version: string,
+    files: { dmg: string; sig: string },
+    onProgress: (percent: number) => void,
+  ) => Promise<string>;
+};
+
+/** The first disk image that has a signature beside it. */
+const signed = (assets: unknown): Release['files'] => {
+  if (!Array.isArray(assets)) return undefined;
+  const urls = new Map<string, string>();
+  for (const asset of assets) {
+    const { name, browser_download_url: url } = (asset ?? {}) as {
+      name?: unknown;
+      browser_download_url?: unknown;
+    };
+    if (typeof name === 'string' && isReleaseUrl(url)) urls.set(name, url);
+  }
+  for (const [name, dmg] of urls) {
+    const sig = urls.get(`${name}.sig`);
+    if (name.endsWith('.dmg') && sig) return { dmg, sig };
+  }
+  return undefined;
 };
 
 type FetchLike = (
@@ -109,7 +139,8 @@ export const parseRelease = (
   current: string,
 ): Release | null => {
   if (!body || typeof body !== 'object') return null;
-  const { tag_name, html_url, draft, prerelease } = body as {
+  const { tag_name, html_url, draft, prerelease, assets } = body as {
+    assets?: unknown;
     tag_name?: unknown;
     html_url?: unknown;
     draft?: unknown;
@@ -119,7 +150,12 @@ export const parseRelease = (
   if (draft === true || (prerelease === true) !== isBeta(current)) return null;
   if (typeof tag_name !== 'string' || !isReleaseUrl(html_url)) return null;
   if (!isNewerVersion(tag_name, current)) return null;
-  return { version: tag_name.trim().replace(/^v/i, ''), url: html_url };
+  const files = signed(assets);
+  return {
+    version: tag_name.trim().replace(/^v/i, ''),
+    url: html_url,
+    ...(files && { files }),
+  };
 };
 
 /** The highest newer beta in a list of releases. */
@@ -166,6 +202,7 @@ type Options = {
   store: Pick<Store, 'read' | 'write'>;
   open: (url: string) => void;
   onUpdate: (update: Update | null) => void;
+  installer?: Installer;
   firstDelay?: number;
   interval?: number;
 };
@@ -177,6 +214,7 @@ export const createUpdater = ({
   store,
   open,
   onUpdate,
+  installer,
   firstDelay = FIRST_CHECK,
   interval = CHECK_EVERY,
 }: Options) => {
@@ -186,18 +224,28 @@ export const createUpdater = ({
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active: AbortController | null = null;
 
+  let files: Release['files'];
+  /** The new app, once it is downloaded and checked. */
+  let staged: string | null = null;
+
   const same = (a: Update | null, b: Update | null) =>
-    a === b ||
-    (a !== null &&
-      b !== null &&
-      a.version === b.version &&
-      a.url === b.url &&
-      a.dismissed === b.dismissed);
+    JSON.stringify(a) === JSON.stringify(b);
+
+  /** What can be done with a release before anything is downloaded. */
+  const offer = (release: Release): Install => {
+    if (!installer || !release.files) return { step: 'manual', why: null };
+    const why = installer.blocked();
+    return why ? { step: 'manual', why } : { step: 'available' };
+  };
 
   const publish = (next: Update | null) => {
     if (same(found, next)) return;
     found = next;
     onUpdate(found);
+  };
+
+  const move = (version: string, install: Install) => {
+    if (found?.version === version) publish({ ...found, install });
   };
 
   const stop = () => {
@@ -225,7 +273,18 @@ export const createUpdater = ({
     if (release) {
       const dismissed =
         store.read<string>(DISMISSED_KEY)?.value === release.version;
-      publish({ ...release, dismissed });
+      // A later check leaves a download of the same release alone.
+      const kept = found?.version === release.version ? found : null;
+      if (!kept) {
+        staged = null;
+        files = release.files;
+      }
+      publish({
+        version: release.version,
+        url: release.url,
+        dismissed,
+        install: kept?.install ?? offer(release),
+      });
     }
     schedule(interval);
   };
@@ -250,6 +309,27 @@ export const createUpdater = ({
     open: () => {
       if (found && isReleaseUrl(found.url)) open(found.url);
     },
+    install: async () => {
+      const step = found?.install.step;
+      if (!found || !installer || !files) return;
+      if (step !== 'available' && step !== 'failed') return;
+      const { version } = found;
+      move(version, { step: 'downloading', percent: 0 });
+      try {
+        const app = await installer.prepare(version, files, (percent) =>
+          move(version, { step: 'downloading', percent }),
+        );
+        if (found?.version !== version) return;
+        staged = app;
+        move(version, { step: 'ready' });
+      } catch (error) {
+        console.error('Update failed:', (error as Error).message);
+        move(version, { step: 'failed', problem: (error as Error).message });
+      }
+    },
+    /** The app to put in place when Cadence quits to update. */
+    staged: (): string | null =>
+      found?.install.step === 'ready' ? staged : null,
     close: () => {
       closed = true;
       stop();

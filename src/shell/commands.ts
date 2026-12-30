@@ -110,6 +110,10 @@ export type Commands = {
   project: () => void;
   /** Opens the newer release page on GitHub, in the browser. */
   openUpdate: () => void;
+  /** Downloads and checks the newer version. */
+  installUpdate: () => void;
+  /** Quits, puts the newer version in place and opens it. */
+  restartToUpdate: () => void;
   /** Dismisses the floating notice for the current newer version. */
   dismissUpdate: () => void;
   /** Copies the address of something on YouTube Music. */
@@ -237,6 +241,8 @@ const checks: Record<keyof Commands, Check[]> = {
   forgetHeard: [],
   project: [],
   openUpdate: [],
+  installUpdate: [],
+  restartToUpdate: [],
   dismissUpdate: [],
   copy: [
     (value) =>
