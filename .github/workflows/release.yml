@@ -49,10 +49,13 @@ jobs:
           cache: pnpm
 
       - if: steps.version.outputs.new
+        env:
+          VERSION: ${{ steps.version.outputs.new }}
         run: |
           pnpm install --frozen-lockfile
           pnpm check
-          pnpm test:app --workers=3
+          # A full release reaches everyone, so it also waits for the app tests.
+          if [[ "$VERSION" != *-* ]]; then pnpm test:app; fi
           pnpm dist
           codesign --verify --deep --strict pack/mac-arm64/*.app
 

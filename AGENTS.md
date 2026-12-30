@@ -2,6 +2,10 @@
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and code layout.
 
+## Checks
+
+Before you push, run `pnpm check` and `pnpm test:app`. Pull requests and beta releases run only `pnpm check` on GitHub.
+
 ## Releases
 
 A release happens when a new `version` in `package.json` reaches `main` or `beta`. The `Release` workflow builds the app and publishes it. Only `main` makes full releases.
