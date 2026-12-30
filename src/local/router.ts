@@ -9,7 +9,13 @@ export type Source = 'youtube' | 'local';
 export const sourceOf = (id: string): Source =>
   isLocal(id) ? 'local' : 'youtube';
 
-export const combine = (youtube: Player, local: Player) => {
+export const combine = (
+  youtube: Player,
+  local: Player,
+  /** The file to play in place of a song from YouTube, when there is one and
+   *  YouTube can't be reached. */
+  copyOf: (id: string) => string | null = () => null,
+) => {
   const players: Record<Source, Player> = { youtube, local };
   let active: Source = 'youtube';
 
@@ -23,15 +29,37 @@ export const combine = (youtube: Player, local: Player) => {
     return players[source];
   };
 
+  /** The file that stands in for a song, while one does. */
+  let stand: { file: string; id: string } | null = null;
+  /** Where a song is played from, and by what name there. */
+  const from = (id: string): { source: Source; id: string } => {
+    const file = isLocal(id) ? null : copyOf(id);
+    return file ? { source: 'local', id: file } : { source: sourceOf(id), id };
+  };
+  const begin = (asked: string): { source: Source; id: string } => {
+    const found = from(asked);
+    stand = found.id === asked ? null : { file: found.id, id: asked };
+    return found;
+  };
+
   const player: Player = {
-    play: (id, at) => take(sourceOf(id)).play(id, at),
+    play: (id, at) => {
+      const found = begin(id);
+      return take(found.source).play(found.id, at);
+    },
     // The next song was never lined up if the other one has it.
-    skip: (id) =>
-      sourceOf(id) === active
-        ? players[active].skip(id)
-        : take(sourceOf(id)).play(id),
-    prepare: (id) =>
-      players[active].prepare(id && sourceOf(id) === active ? id : null),
+    skip: (id) => {
+      const found = begin(id);
+      return found.source === active
+        ? players[active].skip(found.id)
+        : take(found.source).play(found.id);
+    },
+    prepare: (id) => {
+      const found = id ? from(id) : null;
+      return players[active].prepare(
+        found && found.source === active ? found.id : null,
+      );
+    },
     resume: () => players[active].resume(),
     pause: () => players[active].pause(),
     seek: (seconds) => players[active].seek(seconds),
@@ -44,5 +72,10 @@ export const combine = (youtube: Player, local: Player) => {
       local.loop(on);
     },
   };
-  return { player, active: (): Source => active };
+  return {
+    player,
+    active: (): Source => active,
+    /** The engine's name for a song that a player reports. */
+    asked: (id: string): string => (stand?.file === id ? stand.id : id),
+  };
 };

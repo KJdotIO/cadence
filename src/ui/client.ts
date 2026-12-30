@@ -29,12 +29,16 @@ import type { Commands, ShellEvent } from '@/shell/commands';
 
 /** What the interface shows, and how it asks for things to happen. */
 
+// This module holds everything that is known. A changed copy of it would know
+// nothing, so in dev mode the whole window starts again instead.
+import.meta.hot?.accept(() => window.location.reload());
+
 export type Panel = 'lyrics' | 'queue' | null;
 
 export type Bridge = {
   platform: string;
-  /** Where a dropped file is. Not there in the demo. */
-  pathOf?: (file: File) => string;
+  /** Adds the folders among dropped files. Not there in the demo. */
+  dropFolders?: (files: File[]) => void;
   send: (name: string, args: unknown[]) => Promise<unknown>;
   listen: (hear: (event: EngineEvent | ShellEvent) => void) => void;
 };
@@ -477,7 +481,7 @@ export const seek = (seconds: number): void => {
 type Listener = (event: ShellEvent) => void;
 const listeners = new Set<Listener>();
 /** Hears what the menus and the small player ask, also from before. */
-export const pathOf = (file: File): string => bridge.pathOf?.(file) ?? '';
+export const dropFolders = (files: File[]) => bridge.dropFolders?.(files);
 
 export const onShell = (hear: Listener) => {
   listeners.add(hear);

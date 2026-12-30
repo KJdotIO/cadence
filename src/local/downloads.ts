@@ -81,7 +81,16 @@ export const createDownloads = (ports: {
     null;
   let running = false;
 
-  const save = () => ports.store.write('downloads', Object.fromEntries(files));
+  /** Each song as YouTube Music had it, with its cover and links. */
+  const songs = new Map(
+    Object.entries(
+      ports.store.read<Record<string, Song>>('download-songs')?.value ?? {},
+    ),
+  );
+  const save = () => {
+    ports.store.write('downloads', Object.fromEntries(files));
+    ports.store.write('download-songs', Object.fromEntries(songs));
+  };
 
   /** A disk can leave at any moment, so each file is looked at on its own. */
   const sizeOf = (path: string): number | null => {
@@ -145,6 +154,7 @@ export const createDownloads = (ports: {
       const folder = ports.folder();
       await mkdir(folder, { recursive: true });
       files.set(song.id, await place(file, folder, fileName(song)));
+      songs.set(song.id, song);
       save();
       await ports.arrived(folder);
     } finally {
@@ -210,8 +220,16 @@ export const createDownloads = (ports: {
       // Something else may stand at that path by now. It stays.
       if (readNote(path) === noteOf(id)) await discard(path);
       files.delete(id);
+      songs.delete(id);
       save();
       ports.changed();
+    },
+    /** The song on YouTube Music that a file of the library came from. */
+    origin: (localId: string): Song | null => {
+      for (const [id, path] of files) {
+        if (idOf(path) === localId) return songs.get(id) ?? null;
+      }
+      return null;
     },
     path: (id: string): string | null => {
       const path = files.get(id);

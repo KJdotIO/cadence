@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { copyFile, mkdir, stat } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, parse, resolve } from 'node:path';
 
 import betaLightIcon from '@assets/icon/beta-light.png?asset';
 import betaIcon from '@assets/icon/beta.png?asset';
@@ -24,11 +24,12 @@ import {
 
 import { activityOf } from '@/engine/activity';
 import { Engine } from '@/engine/engine';
+import { isLocal } from '@/engine/local';
 import { readPlace } from '@/engine/places';
 import { readSettings, type Settings } from '@/engine/settings';
 import { sorted } from '@/engine/sort';
-import { createDownloads } from '@/local/downloads';
-import { createLibrary } from '@/local/library';
+import { createDownloads, type DownloadQueue } from '@/local/downloads';
+import { createLibrary, idOf } from '@/local/library';
 import { combine } from '@/local/router';
 import { createYouTube } from '@/youtube';
 
@@ -89,8 +90,12 @@ function run() {
     // A file may have come or gone.
     sendDownloads();
   });
-  const sendDownloads = () =>
+  // The players and Discord ask about downloads before they are set up.
+  let downloads: DownloadQueue | undefined;
+  const sendDownloads = () => {
+    if (!downloads) return;
     window.send({ type: 'downloads', downloads: downloads.view() });
+  };
   serveMedia(library);
 
   const mediaKey = (action: string, time?: number) => {
@@ -114,7 +119,21 @@ function run() {
   const share = () => {
     if (rehearse) return;
     const { player, settings } = engine.snapshot();
-    discord.show(settings.discord ? activityOf(player, settings) : null);
+    // A downloaded file still has its cover and links on YouTube Music.
+    const { song } = player;
+    const origin = song && isLocal(song.id) && downloads?.origin(song.id);
+    const shown = origin
+      ? {
+          ...player,
+          song: {
+            ...origin,
+            title: song.title,
+            artists: song.artists,
+            album: song.album,
+          },
+        }
+      : player;
+    discord.show(settings.discord ? activityOf(shown, settings) : null);
   };
 
   // YouTube's page grows by a few megabytes with every song. A long pause is
@@ -139,7 +158,7 @@ function run() {
     panel: accounts.store().read<'lyrics' | 'queue' | null>('panel')?.value,
     version,
     local: library.view(),
-    downloads: downloads.view(),
+    downloads: downloads?.view(),
     update: updater.current(),
     accounts: accounts.state(),
   });
@@ -263,7 +282,9 @@ function run() {
   const local = createLocalPlayer(
     {
       report: (report) => {
-        if (players.active() === 'local') engine.report(report);
+        if (players.active() === 'local') {
+          engine.report({ ...report, id: players.asked(report.id) });
+        }
       },
       ended: () => {
         if (players.active() === 'local') engine.ended();
@@ -272,7 +293,11 @@ function run() {
     },
     (id) => library.view().songs.find((song) => song.id === id),
   );
-  const players = combine(youtube.player, local.player);
+  const players = combine(youtube.player, local.player, (id) => {
+    if (net.isOnline()) return null;
+    const path = downloads?.path(id);
+    return path && library.path(idOf(path)) ? idOf(path) : null;
+  });
 
   const engine: Engine = new Engine({
     player: players.player,
@@ -342,7 +367,7 @@ function run() {
       .toJPEG(92)
       .toString('base64');
   };
-  const downloads = createDownloads({
+  downloads = createDownloads({
     store: rootStore,
     folder: downloadFolder,
     temp: downloadWork,
@@ -483,22 +508,6 @@ function run() {
       const [folder] = picked.filePaths;
       if (folder) await library.addFolder(folder);
     },
-    addFolders: async (paths) => {
-      let added = 0;
-      for (const path of paths) {
-        const found = await stat(path).catch(() => null);
-        if (!found?.isDirectory()) continue;
-        await library.addFolder(path);
-        added++;
-      }
-      emit({
-        type: 'notice',
-        text: added
-          ? `Added ${added === 1 ? 'the folder' : `${added} folders`} to On this Mac.`
-          : 'Drop a folder, not a file.',
-        undo: false,
-      });
-    },
     removeFolder: (folder) => library.removeFolder(folder),
     rescanFolders: () => library.scan(),
     playLocal: (listId, songId, shuffle) => {
@@ -612,6 +621,31 @@ function run() {
     },
   };
 
+  // Folders dropped on the window. The preload finds their paths itself, so
+  // the page can't name one.
+  ipcMain.on('drop-folders', async (event, paths: unknown) => {
+    const from = BrowserWindow.fromWebContents(event.sender);
+    if (from === null || from !== window.get() || !Array.isArray(paths)) return;
+    let added = 0;
+    for (const path of paths.slice(0, 20)) {
+      // Not the whole disk.
+      if (typeof path !== 'string' || !isAbsolute(path)) continue;
+      if (parse(path).root === path) continue;
+      const found = await stat(path).catch(() => null);
+      if (!found?.isDirectory()) continue;
+      await library.addFolder(path);
+      added++;
+    }
+    const what = added === 1 ? 'the folder' : `${added} folders`;
+    emit({
+      type: 'notice',
+      text: added
+        ? `Added ${what} to On this Mac.`
+        : 'Drop a folder, not a file.',
+      undo: false,
+    });
+  });
+
   ipcMain.handle('command', (event, name: unknown, args: unknown) => {
     const from = BrowserWindow.fromWebContents(event.sender);
     const ours = from !== null && from === window.get();
@@ -657,7 +691,7 @@ function run() {
     quitting = true;
     clearTimeout(tidy);
     accounts.close();
-    downloads.stop();
+    downloads?.stop();
     library.close();
     rmSync(downloadWork, { recursive: true, force: true });
     engine.remember();

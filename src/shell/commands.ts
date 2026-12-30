@@ -123,8 +123,6 @@ export type Commands = {
   dismissUpdate: () => void;
   /** Asks for a folder of music and adds it. */
   addFolder: () => void;
-  /** Adds the folders among what was dropped on the window. */
-  addFolders: (paths: string[]) => void;
   removeFolder: (folder: string) => void;
   rescanFolders: () => void;
   /** All songs on this Mac, or those of one Mac playlist, from the one given. */
@@ -301,7 +299,6 @@ const checks: Record<keyof Commands, Check[]> = {
   project: [],
   openUpdate: [],
   addFolder: [],
-  addFolders: [(value) => Array.isArray(value) && value.every(address)],
   removeFolder: [address],
   rescanFolders: [],
   playLocal: [orNull(text), orNull(text), flag],

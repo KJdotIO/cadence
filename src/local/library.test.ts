@@ -250,3 +250,27 @@ test('notices a file that arrives and one that goes', async () => {
     .toBe(0);
   library.close();
 });
+
+test('plays the downloaded file of a song when YouTube is away', async () => {
+  const heard: string[] = [];
+  const player = (name: string) => ({
+    play: async (id: string) => void heard.push(`${name} ${id}`),
+    skip: async () => undefined,
+    prepare: async () => undefined,
+    resume: () => undefined,
+    pause: () => undefined,
+    seek: () => undefined,
+    volume: () => undefined,
+    loop: () => undefined,
+  });
+  let away = false;
+  const players = combine(player('youtube'), player('local'), (id) =>
+    away && id === 'abc' ? 'local:1' : null,
+  );
+  await players.player.play('abc');
+  away = true;
+  await players.player.play('abc');
+  expect(heard).toEqual(['youtube abc', 'local local:1']);
+  // The engine hears of the song that it asked for.
+  expect(players.asked('local:1')).toBe('abc');
+});

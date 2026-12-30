@@ -3,7 +3,7 @@ import { createSignal, type JSX, onCleanup, onMount, Show } from 'solid-js';
 
 import { Icon } from './icons';
 
-import { pathOf, send } from '../client';
+import { dropFolders } from '../client';
 
 /** Files from outside, and not a row that is being moved. */
 const files = (event: DragEvent) =>
@@ -27,10 +27,8 @@ export function FolderDrop(): JSX.Element {
       if (!over()) return;
       event.preventDefault();
       setOver(false);
-      const paths = [...(event.dataTransfer?.files ?? [])]
-        .map(pathOf)
-        .filter(Boolean);
-      if (paths.length > 0) void send('addFolders', paths);
+      const dropped = [...(event.dataTransfer?.files ?? [])];
+      if (dropped.length > 0) dropFolders(dropped);
     };
     window.addEventListener('dragover', hover);
     window.addEventListener('drop', drop);
