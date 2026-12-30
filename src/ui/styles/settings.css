@@ -292,10 +292,17 @@ label.look {
   width: 73%;
 }
 
-/* The picture has a margin around its tile, as a Dock icon does. */
+/* The picture is the whole tile, with a margin around it as a Dock icon has. It
+   is scaled from its centre: made wider than its box, it would hang off one
+   side. */
+.app-icon > span:has(img) {
+  background: none;
+  box-shadow: none;
+}
+
 .app-icon img {
-  width: 124%;
-  max-width: none;
+  width: 100%;
+  transform: scale(calc(512 / 412));
 }
 
 .app-icon:has(:checked) > span {
