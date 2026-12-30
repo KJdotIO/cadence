@@ -102,3 +102,37 @@ test('asks as a new visitor when the sound is refused partway', async () => {
   expect((await reply.arrayBuffer()).byteLength).toBe(2 * MB);
   expect(visitors).toBe(2);
 });
+
+// The answer has already said what it is sending, so it cannot switch.
+test('stops a stream whose new address is for something else', async () => {
+  const MB = 1 << 20;
+  let asked = 0;
+  const streams = createStreams({
+    fetch: async (url, init) => {
+      if (url.endsWith('sw.js_data')) {
+        const row = [];
+        row[13] = 'visitor';
+        return new Response(`)]}'\n${JSON.stringify([[0, 0, [[row]]]])}`);
+      }
+      if (url.includes('/player')) {
+        return Response.json(++asked === 1 ? playable(2 * MB) : {});
+      }
+      const range = new Headers(init?.headers).get('range')!;
+      const [from = 0, to = 0] = range.slice(6).split('-').map(Number);
+      return from >= MB
+        ? new Response(null, { status: 403 })
+        : new Response(new Uint8Array(to - from + 1), { status: 206 });
+    },
+    fallback: async () => ({
+      url: '',
+      file: '/tmp/whole.m4a',
+      type: 'audio/mp4',
+      size: 5,
+      loudness: 0,
+      expires: Infinity,
+    }),
+  });
+  const reply = await streams.serve('a', 'bytes=0-');
+  await expect(reply.arrayBuffer()).rejects.toThrow('changed partway');
+  expect((await streams.address('a')).file).toBe('/tmp/whole.m4a');
+});

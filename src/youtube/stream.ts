@@ -69,8 +69,10 @@ export const createStreams = (options: {
   /** For what the first way refuses, such as a song with an age limit. */
   fallback?: (id: string) => Promise<Address>;
   note?: (words: string) => void;
+  /** An address is no longer kept, so its file can go. */
+  forget?: (address: Address) => void;
 }) => {
-  const { fetch, fallback, note } = options;
+  const { fetch, fallback, note, forget } = options;
   const known = new Map<string, Promise<Address>>();
   let visitor: Promise<string> | undefined;
 
@@ -132,7 +134,11 @@ export const createStreams = (options: {
     known.delete(id);
     known.set(id, asked);
     // A few are kept: the last ones and the next.
-    if (known.size > 12) known.delete(known.keys().next().value!);
+    if (known.size > 12) {
+      const oldest = known.keys().next().value!;
+      void known.get(oldest)!.then(forget, () => undefined);
+      known.delete(oldest);
+    }
     asked.catch(() => known.delete(id));
     return asked;
   };
@@ -141,9 +147,15 @@ export const createStreams = (options: {
     id: string,
     from: number,
     to: number,
+    /** What the answer has already said it is sending. */
+    told: Pick<Address, 'type' | 'size'>,
     tries = 1,
   ): Promise<Uint8Array> => {
-    const { url } = await address(id);
+    const { url, file, type, size } = await address(id);
+    // A new address can be for something else. The player then starts again.
+    if (file || type !== told.type || size !== told.size) {
+      throw new Error('The sound changed partway');
+    }
     const reply = await fetch(url, {
       credentials: 'omit',
       headers: { range: `bytes=${from}-${to}`, 'user-agent': AGENT },
@@ -156,7 +168,7 @@ export const createStreams = (options: {
     known.delete(id);
     if (reply.status === 403) visitor = undefined;
     note?.(`YouTube answered ${reply.status} at byte ${from}`);
-    if (tries < TRIES) return piece(id, from, to, tries + 1);
+    if (tries < TRIES) return piece(id, from, to, told, tries + 1);
     throw new Error(`YouTube answered ${reply.status}`);
   };
 
@@ -170,7 +182,8 @@ export const createStreams = (options: {
     let at = start;
     const body = new ReadableStream<Uint8Array>({
       pull: async (out) => {
-        const got = await piece(id, at, Math.min(end, at + PIECE - 1));
+        const to = Math.min(end, at + PIECE - 1);
+        const got = await piece(id, at, to, { size, type });
         out.enqueue(got);
         at += got.length;
         if (at > end || got.length === 0) out.close();
