@@ -32,6 +32,7 @@ import {
   choose,
   exact,
   lyrics,
+  nudge,
   player,
   say,
   send,
@@ -706,6 +707,7 @@ function BlockedArtists(): JSX.Element {
 
 const STEP = 100;
 const MOST = 2000;
+const TAPS = 3;
 
 function LyricsTiming(): JSX.Element {
   const delay = () => settings().lyricsDelay;
@@ -718,7 +720,7 @@ function LyricsTiming(): JSX.Element {
   return (
     <div class="settings-row timing">
       <Words
-        about="Words light up after they’re sung? Move them earlier."
+        about="For speakers or headphones that lag. Measure it, or set it yourself."
         title="Lyrics timing"
       />
       <div class="timing-steps">
@@ -760,6 +762,28 @@ function TimingPreview(): JSX.Element {
   onCleanup(() => clearInterval(clock));
 
   const sung = () => now() - settings().lyricsDelay / 1000;
+  // What the line was measured against, without this song's own nudge.
+  const heard = () => now() - nudge() / 1000;
+  const [taps, setTaps] = createSignal<number[] | null>(null);
+  const next = () => words()?.find((one) => one.text && one.time > heard() - 1);
+  const tap = () => {
+    const at = exact() - nudge() / 1000;
+    const late = (words() ?? [])
+      .filter((one) => one.text)
+      .map((one) => at - one.time)
+      .toSorted((a, b) => Math.abs(a) - Math.abs(b))[0];
+    // Too far from any line to have been meant for one.
+    if (late === undefined || Math.abs(late) > 2.5) return;
+    const all = [...(taps() ?? []), late];
+    if (all.length < TAPS) {
+      setTaps(all);
+      return;
+    }
+    const middle = all.toSorted((a, b) => a - b)[Math.floor(TAPS / 2)];
+    const ms = Math.round((middle * 1000) / STEP) * STEP;
+    choose('lyricsDelay', Math.max(-MOST, Math.min(MOST, ms)));
+    setTaps(null);
+  };
   const index = () => lineAt(words() ?? [], sung());
   const line = (step: number) => words()?.[index() + step];
   return (
@@ -783,7 +807,18 @@ function TimingPreview(): JSX.Element {
             size={16}
           />
         </button>
-        <div aria-hidden="true">
+        <Show when={taps()}>
+          {(done) => (
+            <div class="timing-measure">
+              <p>Press Tap as you hear this line start</p>
+              <p data-now>{next()?.text ?? '♪'}</p>
+              <p>
+                {done().length} of {TAPS}
+              </p>
+            </div>
+          )}
+        </Show>
+        <div aria-hidden="true" hidden={!!taps()}>
           <Show
             fallback={<p data-now>♪</p>}
             when={line(0)?.text ? line(0) : null}
@@ -804,6 +839,36 @@ function TimingPreview(): JSX.Element {
           </Show>
           <p>{line(1)?.text || '♪'}</p>
         </div>
+        <Show
+          fallback={
+            <button
+              class="button"
+              data-plain
+              onClick={() => setTaps([])}
+              type="button"
+            >
+              Measure
+            </button>
+          }
+          when={taps()}
+        >
+          <button
+            class="button"
+            disabled={player().status !== 'playing'}
+            onClick={tap}
+            type="button"
+          >
+            Tap
+          </button>
+          <button
+            class="button"
+            data-plain
+            onClick={() => setTaps(null)}
+            type="button"
+          >
+            Cancel
+          </button>
+        </Show>
       </div>
     </Show>
   );

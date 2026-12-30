@@ -816,7 +816,11 @@ kbd {
   border-radius: 10px;
 }
 .timing-preview > div {
+  flex: 1;
   min-width: 0;
+}
+.timing-preview > [hidden] {
+  display: none;
 }
 .timing-preview p {
   margin: 0;
