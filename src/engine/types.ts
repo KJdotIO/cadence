@@ -237,6 +237,8 @@ export type LyricLine = {
   text: string;
   /** When its last word ends, if the source knows. */
   end?: number;
+  /** When each word is sung, if the source knows. Together they are `text`. */
+  words?: { time: number; end: number; text: string }[];
 };
 
 export type Lyrics = {

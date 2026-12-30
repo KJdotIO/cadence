@@ -70,9 +70,9 @@ const MOST_LONG = 100;
 /** Where the answers of each choice are saved. The number goes up when what is
  *  saved changes. */
 const LYRICS = {
-  all: 'lyrics3',
-  lrclib: 'lyrics3-lrclib',
-  youtube: 'lyrics3-youtube',
+  all: 'lyrics4',
+  lrclib: 'lyrics4-lrclib',
+  youtube: 'lyrics4-youtube',
 };
 
 export class Superseded extends Error {}

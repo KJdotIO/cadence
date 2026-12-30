@@ -68,14 +68,47 @@ export const parseTtml = (text: string): LyricLine[] => {
     let words = '';
     /** How deep we are inside a part that is left out. */
     let aside = 0;
+    const timed: NonNullable<LyricLine['words']> = [];
+    let word: (typeof timed)[number] | null = null;
+    /** False once some of the line has no time of its own. */
+    let whole = true;
+    const add = (text: string) => {
+      words += text;
+      if (word) word.text += text;
+      else if (timed.length > 0 && !text.trim()) timed.at(-1)!.text += text;
+      else if (text.trim()) whole = false;
+    };
     for (const [piece] of inside.matchAll(/<[^<>]+>|[^<]+/g)) {
-      if (piece.startsWith('</')) aside = Math.max(0, aside - 1);
-      else if (!piece.startsWith('<')) words += aside > 0 ? '' : piece;
-      else if (piece.endsWith('/>')) words += ' ';
+      if (piece.startsWith('</')) {
+        if (aside > 0) aside--;
+        else if (word) {
+          timed.push(word);
+          word = null;
+        }
+      } else if (!piece.startsWith('<')) {
+        if (aside === 0) add(piece);
+      } else if (piece.endsWith('/>')) add(' ');
       else if (aside > 0 || /\brole="/.test(piece)) aside++;
+      else {
+        const from = seconds(/\bbegin="([^"]+)"/.exec(piece)?.[1]);
+        const to = seconds(/\bend="([^"]+)"/.exec(piece)?.[1]);
+        if (from !== undefined && to !== undefined) {
+          word = { time: from, end: to, text: '' };
+        }
+      }
     }
     words = readable(words).replaceAll(/\s+/g, ' ').trim();
-    if (words) lines.push({ time, text: words, ...(end && { end }) });
+    if (!words) continue;
+    const sung = timed.map((one) => ({
+      ...one,
+      text: readable(one.text).replaceAll(/\s+/g, ' '),
+    }));
+    lines.push({
+      time,
+      text: words,
+      ...(end && { end }),
+      ...(whole && sung.length > 0 && { words: sung }),
+    });
   }
   return lines.toSorted((a, b) => a.time - b.time);
 };

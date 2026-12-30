@@ -93,3 +93,21 @@ test('reads a long text without ends before the test runs out of time', () => {
   expect(parseTtml('<p begin="1s">'.repeat(200_000))).toEqual([]);
   expect(parseTtml(`${'<p '.repeat(200_000)}</p>`)).toEqual([]);
 });
+
+test('keeps the time of each word, apart from background voices', () => {
+  const [line] = parseTtml(
+    '<p begin="1.0" end="3.0"><span begin="1.0" end="1.5">We&apos;re</span> <span begin="1.5" end="3.0">here</span><span ttm:role="x-bg"><span begin="2" end="3">(here)</span></span></p>',
+  );
+  expect(line.text).toBe("We're here");
+  expect(line.words).toEqual([
+    { time: 1, end: 1.5, text: "We're " },
+    { time: 1.5, end: 3, text: 'here' },
+  ]);
+});
+
+test('has no word times when only part of a line has them', () => {
+  const [line] = parseTtml(
+    '<p begin="1.0"><span begin="1.0" end="1.5">One</span> two</p>',
+  );
+  expect(line).toEqual({ time: 1, text: 'One two' });
+});

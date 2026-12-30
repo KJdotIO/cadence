@@ -391,7 +391,7 @@
 
 /* The current line comes forward. Its size is a transform, so that the words
    never wrap differently. */
-.lyrics-line span {
+.lyrics-line > span {
   display: block;
   opacity: 0.4;
   transform: scale(0.94);
@@ -401,9 +401,40 @@
     transform 460ms var(--spring);
 }
 
-.lyrics-line[aria-current] span {
+.lyrics-line[aria-current] > span {
   opacity: 1;
   transform: none;
+}
+
+/* A word fills from the left as it is sung. */
+.lyrics-word {
+  color: transparent;
+  background: linear-gradient(
+      90deg,
+      var(--ink) 50%,
+      color-mix(in srgb, var(--ink) 35%, transparent) 0
+    )
+    100% 0 / 200% 100%;
+  background-clip: text;
+  animation: sung linear both;
+  box-decoration-break: clone;
+}
+
+@keyframes sung {
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* The word lights at once, where movement is not wanted. */
+:root[data-lighter] .lyrics-word {
+  animation-timing-function: step-start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-word {
+    animation-timing-function: step-start;
+  }
 }
 
 .lyrics-line:active {
@@ -415,11 +446,11 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .lyrics-line:hover span {
+  .lyrics-line:hover > span {
     opacity: 0.75;
   }
 
-  .lyrics-line[aria-current]:hover span {
+  .lyrics-line[aria-current]:hover > span {
     opacity: 1;
   }
 }

@@ -10,6 +10,7 @@ import {
   onCleanup,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 
 import { BREAK, passages } from '@/engine/lyrics';
@@ -21,7 +22,7 @@ import { keepTime, lyrics, player, position, seek, send } from '../client';
 import type { LyricLine } from '@/engine/types';
 
 type Item =
-  | { kind: 'line'; time: number; text: string }
+  | ({ kind: 'line' } & LyricLine)
   | { kind: 'break'; time: number; to: number };
 
 /** Lines, with a place for each long break between them. */
@@ -40,6 +41,31 @@ const itemsOf = (lines: LyricLine[], duration: number): Item[] => {
 const ANCHOR = 0.38;
 /** Movement starts a little early, so that a line arrives as it is sung. */
 const LEAD = 0.2;
+
+/**
+ * The line being sung, filling word by word. Each word is an animation with its
+ * own start, so nothing has to run while they fill.
+ */
+function Sung(props: { words: NonNullable<LyricLine['words']> }): JSX.Element {
+  const now = untrack(position);
+  const still = untrack(() => player().status !== 'playing');
+  return (
+    <For each={props.words}>
+      {(word) => (
+        <span
+          class="lyrics-word"
+          style={{
+            'animation-delay': `${word.time - now}s`,
+            'animation-duration': `${Math.max(0.05, word.end - word.time)}s`,
+            'animation-play-state': still ? 'paused' : 'running',
+          }}
+        >
+          {word.text}
+        </span>
+      )}
+    </For>
+  );
+}
 
 function Timed(props: {
   songId: string;
@@ -147,6 +173,9 @@ function Timed(props: {
     elements()[to].focus({ preventScroll: true });
   };
 
+  /** Changes when the fill has to start again: after a seek or a pause. */
+  const stamp = () => `${player().at} ${player().status}`;
+
   return (
     <div class="lyrics">
       <div
@@ -184,7 +213,18 @@ function Timed(props: {
                   tabindex={i() === stop() ? 0 : -1}
                   type="button"
                 >
-                  <span>{item.text}</span>
+                  <span>
+                    <Show
+                      fallback={item.text}
+                      when={i() === current() && item.words}
+                    >
+                      {(words) => (
+                        <Show keyed when={stamp()}>
+                          <Sung words={words()} />
+                        </Show>
+                      )}
+                    </Show>
+                  </span>
                 </button>
               ) : (
                 <div
