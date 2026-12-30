@@ -25,6 +25,7 @@ import {
 import { activityOf } from '@/engine/activity';
 import { Engine } from '@/engine/engine';
 import { readPlace } from '@/engine/places';
+import { readSettings, type Settings } from '@/engine/settings';
 import { sorted } from '@/engine/sort';
 import { createDownloads } from '@/local/downloads';
 import { createLibrary } from '@/local/library';
@@ -52,7 +53,6 @@ import { cookiesFile, createYtdlp } from './ytdlp';
 
 import { version } from '../../package.json';
 
-import type { Settings } from '@/engine/settings';
 import type { EngineEvent, PlayerState, Snapshot, Song } from '@/engine/types';
 
 /** `--rehearse` runs against a copied profile without touching the account. */
@@ -211,6 +211,9 @@ function run() {
     {
       preload: join(folder, '../preload/youtube.cjs'),
       rehearse,
+      // Read from the store: the first window is made before the engine.
+      blockAds: () =>
+        readSettings(accounts.store().read('settings')?.value).blockAds,
       partition: accounts.activePartition(),
     },
   );
@@ -280,8 +283,16 @@ function run() {
     emit,
   });
 
+  /** What YouTube's page was opened with, once it has been. */
+  let blocking: boolean | undefined;
   /** Does what the settings say about everything outside the page. */
   const follow = (settings: Settings) => {
+    // The page is told before its scripts run, so it takes a new window.
+    if (blocking !== undefined && blocking !== settings.blockAds) {
+      youtube.switchPartition(accounts.activePartition());
+      if (players.active() === 'youtube') engine.playerLost();
+    }
+    blocking = settings.blockAds;
     nativeTheme.themeSource = settings.look;
     app.dock?.setIcon(dockIcons[settings.icon]);
     menuBar.turn(settings.menuBar);

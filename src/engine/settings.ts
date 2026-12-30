@@ -32,6 +32,8 @@ export type Settings = {
   discordPaused: boolean;
   /** Checks GitHub for newer releases, once a day. */
   checkUpdates: boolean;
+  /** YouTube's ads are taken out of its page. */
+  blockAds: boolean;
   /** Downloads are fetched as the signed-in account. */
   downloadCookies: boolean;
 };
@@ -56,6 +58,8 @@ const choices: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   discordGet: [true, false],
   discordPaused: [false, true],
   checkUpdates: [true, false],
+  // Off until somebody chooses it. A test holds it to that.
+  blockAds: [false, true],
   // Stays off until somebody agrees to the warning. A test holds it to that.
   downloadCookies: [false, true],
 };

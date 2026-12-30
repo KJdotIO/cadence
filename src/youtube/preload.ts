@@ -1,5 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
+import { blockAds } from './ads';
+
+// The window is opened with this when ad blocking is on. It runs before any of
+// YouTube's scripts.
+if (process.argv.includes('--cadence-block-ads')) {
+  contextBridge.executeInMainWorld({ func: blockAds });
+}
+
 // Passes messages from our script in YouTube's page to the engine, and
 // nothing in the other direction.
 window.addEventListener('message', ({ source, data }) => {

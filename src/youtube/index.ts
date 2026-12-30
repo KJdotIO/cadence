@@ -94,6 +94,8 @@ type Options = {
   preload: string;
   /** Protects a real account in tests: silent, and nothing is recorded. */
   rehearse: boolean;
+  /** Asked each time the page's window is made. */
+  blockAds?: () => boolean;
   /** Initial Electron session partition. Defaults to `persist:youtube`. */
   partition?: string;
 };
@@ -207,6 +209,9 @@ export const createYouTube = (events: Events, options: Options) => {
       webPreferences: {
         session,
         preload: options.preload,
+        additionalArguments: options.blockAds?.()
+          ? ['--cadence-block-ads']
+          : [],
         backgroundThrottling: false,
       },
     });

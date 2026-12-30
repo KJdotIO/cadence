@@ -177,6 +177,11 @@ function Listening(): JSX.Element {
         title="Avoid recent songs when shuffling"
       />
       <Toggle
+        about="For accounts without Premium. Changing it reloads the player."
+        name="blockAds"
+        title="Block ads"
+      />
+      <Toggle
         about="Control music with the window closed."
         name="menuBar"
         title={`Show in ${onMac() ? 'menu bar' : 'system tray'}`}

@@ -51,3 +51,45 @@ test('a song without a known length has the length of the player', () => {
   player.about = { videoId: 'a', lengthSeconds: '0' };
   expect(api.read().duration).toBe(187);
 });
+
+test('silences an ad and runs it to its end, with ad blocking on', () => {
+  const ad = (blocking: boolean) => {
+    const video = { muted: false, duration: 30, currentTime: 0 };
+    const posted: unknown[] = [];
+    const player = {
+      isConnected: true,
+      classList: { contains: () => true },
+      getVideoData: () => ({ video_id: 'a' }),
+      getPlayerState: () => 1,
+      getCurrentTime: () => 1,
+      getDuration: () => 30,
+    };
+    runInNewContext(`(${install.toString()})()`, {
+      window: {
+        cadenceBlockAds: blocking,
+        postMessage: (message: unknown) => posted.push(message),
+        location: { origin: '' },
+        setTimeout: () => 0,
+      },
+      document: {
+        querySelector: (what: string) => {
+          if (what === '#movie_player') return player;
+          return what === 'video' ? video : null;
+        },
+      },
+      navigator: { mediaSession: { setActionHandler: () => undefined } },
+      setInterval: () => 0,
+      performance,
+    });
+    return { video, posted: posted.length };
+  };
+  expect(ad(true)).toEqual({
+    video: { muted: true, duration: 30, currentTime: 30 },
+    posted: 0,
+  });
+  expect(ad(false).video).toEqual({
+    muted: false,
+    duration: 30,
+    currentTime: 0,
+  });
+});

@@ -90,7 +90,29 @@ export function install(): void {
     };
   };
 
+  /** Whether the ad that is playing was silenced here. */
+  let silenced = false;
+  /** An ad that got through is silenced and run to its end. Only with ad
+   *  blocking on. Says whether one is playing. */
+  const passAd = (): boolean => {
+    if (!page.cadenceBlockAds) return false;
+    const video = find('video');
+    const ad = player()?.classList?.contains('ad-showing') === true;
+    if (ad && video) {
+      if (!video.muted) silenced = true;
+      video.muted = true;
+      if (Number.isFinite(video.duration)) video.currentTime = video.duration;
+      find('.ytp-ad-skip-button, .ytp-skip-ad-button')?.click();
+    } else if (silenced && video) {
+      video.muted = false;
+      silenced = false;
+    }
+    return ad;
+  };
+
   const look = () => {
+    // An ad is not a song: nothing is said about it.
+    if (passAd()) return;
     const now = read();
     if (!now.id) return;
     // It has run into the song that was lined up, so nothing is any more.
