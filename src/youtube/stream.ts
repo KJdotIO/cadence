@@ -41,6 +41,8 @@ const CLIENT = {
 const WANTED = [251, 140, 250, 139];
 /** YouTube slows a long download to a crawl, and not one of this size. */
 const PIECE = 1 << 20;
+/** About one visitor in six is refused, so four in a row is very unlikely. */
+const TRIES = 4;
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -135,7 +137,12 @@ export const createStreams = (options: {
     return asked;
   };
 
-  const piece = async (id: string, from: number, to: number, again = true) => {
+  const piece = async (
+    id: string,
+    from: number,
+    to: number,
+    tries = 1,
+  ): Promise<Uint8Array> => {
     const { url, agent = AGENT } = await address(id);
     const reply = await fetch(url, {
       credentials: 'omit',
@@ -143,9 +150,13 @@ export const createStreams = (options: {
       signal: AbortSignal.timeout(30_000),
     });
     if (reply.ok) return new Uint8Array(await reply.arrayBuffer());
-    // An address can stop working before its time.
+    // An address can stop working before its time. And YouTube is trying out a
+    // refusal of all but the first minute, on some visitors and not others: who
+    // is in it stays in it, so ask again as somebody new.
     known.delete(id);
-    if (again) return piece(id, from, to, false);
+    if (reply.status === 403) visitor = undefined;
+    note?.(`YouTube answered ${reply.status} at byte ${from}`);
+    if (tries < TRIES) return piece(id, from, to, tries + 1);
     throw new Error(`YouTube answered ${reply.status}`);
   };
 

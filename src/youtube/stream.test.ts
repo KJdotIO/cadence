@@ -69,3 +69,36 @@ test('turns to the fallback for what is refused', async () => {
   });
   expect(await streams.address('a')).toEqual(other);
 });
+
+// Some visitors are in an experiment that refuses everything past the first
+// minute. It stays with the visitor, so only a new one gets further.
+test('asks as a new visitor when the sound is refused partway', async () => {
+  const MB = 1 << 20;
+  let visitors = 0;
+  const streams = createStreams({
+    fetch: async (url, init) => {
+      if (url.endsWith('sw.js_data')) {
+        const row = [];
+        row[13] = `visitor${++visitors}`;
+        return new Response(`)]}'\n${JSON.stringify([[0, 0, [[row]]]])}`);
+      }
+      if (url.includes('/player')) {
+        const reply = playable(2 * MB);
+        const who = new Headers(init?.headers).get('x-goog-visitor-id');
+        for (const one of reply.streamingData.adaptiveFormats) {
+          one.url += `&who=${who}`;
+        }
+        return Response.json(reply);
+      }
+      const range = new Headers(init?.headers).get('range')!;
+      const [from = 0, to = 0] = range.slice(6).split('-').map(Number);
+      if (url.includes('visitor1') && from >= MB) {
+        return new Response(null, { status: 403 });
+      }
+      return new Response(new Uint8Array(to - from + 1), { status: 206 });
+    },
+  });
+  const reply = await streams.serve('a', 'bytes=0-');
+  expect((await reply.arrayBuffer()).byteLength).toBe(2 * MB);
+  expect(visitors).toBe(2);
+});
