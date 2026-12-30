@@ -50,6 +50,9 @@ export default defineConfig({
     build: {
       outDir: 'dist/ui',
       minify: true,
+      // Its CSS minifier folds `animation-timeline` into `animation`, which
+      // Chromium then throws away, and nothing moves with scrolling.
+      cssMinify: false,
       license: { fileName: 'licences.md' },
       rolldownOptions: { input: 'src/ui/index.html' },
     },

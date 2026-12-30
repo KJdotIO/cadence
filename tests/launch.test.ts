@@ -773,3 +773,18 @@ test('goes on playing when the page that makes the sound crashes', async () => {
     })
     .toBe(true);
 });
+
+// A minifier once folded the timeline into the shorthand, which Chromium
+// throws away, so nothing moved with scrolling any more.
+test('keeps what moves with scrolling in the built app', async () => {
+  await launch(signedInPage('files', 'Maren Vale'));
+  const window = await opened();
+  await window.locator('.toolbar').first().waitFor();
+  const name = () =>
+    window.evaluate(
+      () =>
+        getComputedStyle(document.querySelector('.toolbar')!, '::before')
+          .animationName,
+    );
+  await expect.poll(name).toBe('toolbar-frost');
+});
