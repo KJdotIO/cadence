@@ -45,6 +45,8 @@ type Forming = Asked & {
   id?: string;
   song?: Song;
   dark?: boolean;
+  /** A copy on YouTube Music of a playlist kept on this Mac. */
+  copy?: { title: string; description?: string; songs: Song[] };
   /** A playlist kept on this Mac: a new one with these songs, or this one. */
   /** With `queue`, YouTube Music can hold it instead. */
   mac?: { list?: MacPlaylist; songs?: Song[]; queue?: boolean };
@@ -190,12 +192,18 @@ export function PlaylistForm(): JSX.Element {
       );
       // An empty playlist has nothing to make a cover from.
       setCover(
-        now.id || now.song || now.mac ? null : coverFor(String(Date.now())),
+        now.id || now.song || now.mac || now.copy
+          ? null
+          : coverFor(String(Date.now())),
       );
       setBusy(false);
       setWrong('');
       setFilled(!now.id);
       if (now.id) void openPlaylist(now.id);
+      if (now.copy) {
+        setTitle(now.copy.title);
+        setDescription(now.copy.description ?? '');
+      }
       if (now.mac?.list) {
         setTitle(now.mac.list.title);
         setDescription(now.mac.list.description ?? '');
@@ -272,9 +280,11 @@ export function PlaylistForm(): JSX.Element {
           picture,
           now.mac
             ? theirs().map((one) => ({ ...one }))
-            : now.song
-              ? [{ ...now.song }]
-              : [],
+            : now.copy
+              ? now.copy.songs.map((one) => ({ ...one }))
+              : now.song
+                ? [{ ...now.song }]
+                : [],
         );
     // Closed in the meantime.
     if (forming() !== now) return;
@@ -288,7 +298,8 @@ export function PlaylistForm(): JSX.Element {
       return;
     }
     // Somebody who adds a song carries on where they are.
-    if (!now.id && !now.song && !now.mac) {
+    if (now.copy) show(done as string);
+    else if (!now.id && !now.song && !now.mac) {
       show(done as string);
       setAdding(done as string);
     }
@@ -324,11 +335,13 @@ export function PlaylistForm(): JSX.Element {
               <Dialog.Title class="ask-title">
                 {editing()
                   ? 'Edit playlist'
-                  : mac()?.queue
-                    ? 'Save queue'
-                    : mac()
-                      ? 'New Mac playlist'
-                      : 'New playlist'}
+                  : last()?.copy
+                    ? 'Save to YouTube Music'
+                    : mac()?.queue
+                      ? 'Save queue'
+                      : mac()
+                        ? 'New Mac playlist'
+                        : 'New playlist'}
               </Dialog.Title>
               <div class="form-body">
                 <label

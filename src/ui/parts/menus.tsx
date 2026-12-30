@@ -19,15 +19,15 @@ import { setDeleting as deleteMac, setFolders, setNaming } from './mac-dialogs';
 import { setDeleting, setForming } from './playlist-form';
 
 import {
-  offline,
-  downloads,
   arrange,
+  downloads,
   isLiked,
   isOwn,
   isSaved,
   library,
   local,
   move,
+  offline,
   place,
   player,
   position,
@@ -35,6 +35,7 @@ import {
   say,
   searchCalls,
   send,
+  session,
   setEditing,
   show,
   side,
@@ -44,7 +45,7 @@ import {
 import { time } from '../words';
 
 import type { SidePage } from '@/engine/sidebar';
-import type { Card, Row, Song } from '@/engine/types';
+import type { Card, MacPlaylist, Row, Song } from '@/engine/types';
 
 /** The menus of songs and covers. One at a time, so one place draws them. */
 
@@ -482,6 +483,28 @@ const saved = (listId: string): string[] =>
     downloads().saved[row.id] ? [row.id] : [],
   ) ?? [];
 
+/** A Mac playlist can be copied to the account, to share it from there. Files
+ *  cannot go. */
+const copying = (list: MacPlaylist): Item[] => {
+  const songs = list.songs.filter((song) => !isLocal(song.id));
+  if (songs.length === 0 || session() !== 'ready' || offline()) return [];
+  const { title, description } = list;
+  return [
+    {
+      icon: 'plus',
+      name:
+        songs.length < list.songs.length
+          ? 'Save to YouTube Music (without files)…'
+          : 'Save to YouTube Music…',
+      run: () => {
+        const { focus } = asked()!;
+        after = () =>
+          setForming({ focus, copy: { title, description, songs } });
+      },
+    },
+  ];
+};
+
 /** The menu of a Mac playlist, or with `null` of the files on this Mac. */
 export const pageMenu = (event: MouseEvent, id: string | null): void => {
   const list = local().playlists.find((one) => one.id === id);
@@ -498,6 +521,7 @@ export const pageMenu = (event: MouseEvent, id: string | null): void => {
           name: 'Edit details',
           run: () => setNaming({ list }),
         },
+        ...copying(list),
         { icon: 'bin', name: 'Delete', run: () => deleteMac(list) },
       ]),
     );
