@@ -1,7 +1,7 @@
 import { Engine } from '@/engine/engine';
 import { parseLrc } from '@/engine/lyrics';
 
-import { albumId, artistId, createCatalogue } from './catalogue';
+import { albumId, artistId, createCatalogue, episode } from './catalogue';
 import { covers } from './covers';
 
 import type { Bridge } from '../client';
@@ -299,12 +299,16 @@ export const createDemo = (state: string | null): Bridge => {
       { id: artistId('Oda Finch'), name: 'Oda Finch' },
     ]);
 
-  let song = { id: '', from: 0, at: 0, playing: false, length: 200 };
+  if (state === 'podcast')
+    storeFor('default').write('episodes', [{ song: episode, position: 125 }]);
+
+  let song = { speed: 1, id: '', from: 0, at: 0, playing: false, length: 200 };
   let next: string | null = null;
   const length = (id: string) =>
     tracks[Number(id.split('-')[1]) % tracks.length][3];
   const now = () =>
-    song.from + (song.playing ? (Date.now() - song.at) / 1000 : 0);
+    song.from +
+    (song.playing ? ((Date.now() - song.at) * song.speed) / 1000 : 0);
   const set = (change: Partial<typeof song>) => {
     song = { ...song, from: now(), at: Date.now(), ...change };
   };
@@ -318,7 +322,7 @@ export const createDemo = (state: string | null): Bridge => {
       refuseRetry = false;
       throw new Error('refused');
     }
-    set({ id, from, playing: true, length: length(id) });
+    set({ id, from, speed: 1, playing: true, length: length(id) });
     next = null;
   };
 
@@ -338,6 +342,7 @@ export const createDemo = (state: string | null): Bridge => {
       resume: () => set({ playing: true }),
       pause: () => set({ playing: false }),
       seek: (from) => set({ from }),
+      speed: (speed) => set({ speed }),
       volume: () => undefined,
       loop: () => undefined,
     },

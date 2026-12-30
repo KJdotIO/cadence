@@ -312,6 +312,23 @@ const blocking = (song: Song): Item[] => {
     : items;
 };
 
+const episodeItems = (song: Song): Item[] =>
+  song.kind !== 'episode'
+    ? []
+    : [
+        {
+          icon: 'previous',
+          name: 'Start again',
+          run: () => void send('startAgain', { ...song }),
+        },
+        {
+          icon: 'check',
+          name: 'Mark as played',
+          run: () => void send('markPlayed', song.id),
+        },
+        'line',
+      ];
+
 export const songMenu = (
   event: MouseEvent,
   song: Song & Partial<Pick<Row, 'key' | 'playable'>>,
@@ -324,6 +341,7 @@ export const songMenu = (
     ask(
       event,
       tidy([
+        ...episodeItems(song),
         ...localItems(song, mac),
         ...blocking(song),
         ...sleeping(song.id),
@@ -347,6 +365,7 @@ export const songMenu = (
     ask(
       event,
       tidy([
+        ...episodeItems(song),
         ...(file
           ? waiting((last) => void send('add', [{ ...song }], last))
           : []),
@@ -367,6 +386,7 @@ export const songMenu = (
   ask(
     event,
     tidy([
+      ...episodeItems(song),
       ...(song.playable === false
         ? []
         : ([
@@ -722,6 +742,7 @@ export const cardMenu = (
     event,
     tidy([
       { icon: 'play', name: 'Play', run: play(false) },
+      ...(song ? episodeItems(song) : []),
       ...(song
         ? []
         : [{ icon: 'shuffle', name: 'Shuffle', run: play(true) } as const]),

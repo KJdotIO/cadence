@@ -62,6 +62,7 @@ export const combine = (
     },
     resume: () => players[active].resume(),
     pause: () => players[active].pause(),
+    speed: (rate) => players[active].speed(rate),
     seek: (seconds) => players[active].seek(seconds),
     volume: (percent) => {
       youtube.volume(percent);

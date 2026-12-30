@@ -179,6 +179,7 @@ export const createYouTube = (events: Events, options: Options) => {
         id: reading.id,
         playing: reading.playing === true,
         stalled: reading.stalled === true,
+        speed: amount(reading.speed),
         position: amount(reading.position),
         duration: amount(reading.duration),
       });

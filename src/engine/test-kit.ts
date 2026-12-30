@@ -86,6 +86,7 @@ type Options = {
   store?: Store;
   catalogue?: Partial<Catalogue>;
   timedLyrics?: TimedLyrics;
+  origin?: (id: string) => Song | null;
   fileLyrics?: (songId: string) => string | null;
 };
 
@@ -108,6 +109,7 @@ export const setUp = (options: Options = {}) => {
       seek: (at) => void calls.push(`seek ${at}`),
       volume: () => undefined,
       loop: () => undefined,
+      speed: () => undefined,
       ...options.player,
     },
     catalogue: {
@@ -167,6 +169,7 @@ export const setUp = (options: Options = {}) => {
     },
     timedLyrics: options.timedLyrics ?? { find: async () => null },
     fileLyrics: options.fileLyrics,
+    origin: options.origin,
     store,
     emit: (event) => void events.push(event),
   });

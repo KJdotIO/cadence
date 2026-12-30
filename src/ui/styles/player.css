@@ -771,3 +771,10 @@
     outline: 1px solid ButtonText;
   }
 }
+
+.controls .podcast-speed {
+  width: 44px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

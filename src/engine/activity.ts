@@ -36,7 +36,7 @@ const fit = (words: string) => {
 
 /** `undefined` while the next song loads: what is there may stay until then. */
 export const activityOf = (
-  { status, song, position, at, duration }: PlayerState,
+  { status, song, position, at, duration, speed = 1 }: PlayerState,
   settings: Settings,
 ): Activity | null | undefined => {
   if (status === 'loading') return undefined;
@@ -55,7 +55,7 @@ export const activityOf = (
       : []),
     ...(discordGet ? [{ label: 'Get Cadence', url: PROJECT }] : []),
   ];
-  const start = Math.round(at - position * 1000);
+  const start = Math.round(at - (position * 1000) / speed);
   // Without a picture, Discord puts in the one of the app.
   const picture =
     discordCover && !file && song.art?.replaceAll('{size}', '544');
@@ -70,7 +70,10 @@ export const activityOf = (
     ...(playing &&
       settings.discordTime &&
       duration > 0 && {
-        timestamps: { start, end: start + Math.round(duration * 1000) },
+        timestamps: {
+          start,
+          end: start + Math.round((duration * 1000) / speed),
+        },
       }),
     ...(picture && {
       assets: {

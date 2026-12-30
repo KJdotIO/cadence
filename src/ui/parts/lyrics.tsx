@@ -48,7 +48,9 @@ const LEAD = 0.2;
  */
 const exact = (): number => {
   const { status, position: from, at } = player();
-  return status === 'playing' ? from + (Date.now() - at) / 1000 : from;
+  return status === 'playing'
+    ? from + ((Date.now() - at) * (player().speed ?? 1)) / 1000
+    : from;
 };
 
 /**

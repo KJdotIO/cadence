@@ -48,6 +48,7 @@ let bridge: Bridge;
 
 const empty: Snapshot = {
   blocked: [],
+  episodes: [],
   settings: readSettings(null),
   session: 'starting',
   player: {
@@ -85,6 +86,7 @@ const [notice, setNotice] = createSignal<{
   text: string;
   undo: boolean;
 } | null>(null);
+const [episodes, setEpisodes] = createSignal(empty.episodes);
 const [blocked, setBlocked] = createSignal(empty.blocked);
 export { blocked };
 const [settings, setSettings] = createSignal(empty.settings);
@@ -236,6 +238,7 @@ export {
   accounts,
   accountsFocus,
   details,
+  episodes,
   generation,
   known,
   library,
@@ -480,7 +483,8 @@ createRoot(() => {
 export const position = (): number => {
   const now = player();
   if (now.status !== 'playing') return now.position;
-  const later = now.position + Math.max(0, clock() - now.at) / 1000;
+  const later =
+    now.position + (Math.max(0, clock() - now.at) * (now.speed ?? 1)) / 1000;
   return now.duration > 0 ? Math.min(later, now.duration) : later;
 };
 
@@ -507,6 +511,7 @@ export const onShell = (hear: Listener) => {
 
 const take = (snapshot: Snapshot) =>
   batch(() => {
+    setEpisodes(snapshot.episodes);
     setBlocked(snapshot.blocked);
     setSettings(snapshot.settings);
     setSleep(snapshot.sleep ?? null);
@@ -563,6 +568,9 @@ export const connect = async (to: Bridge): Promise<void> => {
           for (const id of Object.keys(details())) void openDetail(id);
         }
         break;
+      case 'episodes':
+        setEpisodes(event.episodes);
+        break;
       case 'blocked':
         setBlocked(event.blocked);
         break;
@@ -592,6 +600,7 @@ export const connect = async (to: Bridge): Promise<void> => {
         break;
       case 'forgotten':
         batch(() => {
+          setEpisodes([]);
           setBlocked([]);
           setGeneration((count) => count + 1);
           setPath({ steps: [], at: -1 });

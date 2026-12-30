@@ -1002,3 +1002,70 @@ test('playlist suggestions leave out blocked artists', async () => {
     ['y'],
   );
 });
+
+test('even a short episode resumes in the first and last minute and remembers its speed', async () => {
+  const rates: number[] = [];
+  const episode = { ...song('talk'), kind: 'episode' as const, duration: 47 };
+  const kit = setUp({ player: { speed: (rate) => void rates.push(rate) } });
+  const { engine, store } = kit;
+  await engine.playSong(episode);
+  engine.setPodcastSpeed(1.5);
+  pass(4);
+  engine.pause();
+  expect(engine.snapshot().episodes[0].position).toBe(6);
+  expect(engine.played()[0].kind).toBe('episode');
+  expect(rates).toEqual([1, 1.5]);
+  await engine.next();
+  expect(engine.snapshot().player.speed).toBe(1);
+  engine.setPodcastSpeed(2);
+  expect(rates).toEqual([1, 1.5]);
+  const restored = setUp({
+    store,
+    player: { speed: (rate) => void rates.push(rate) },
+  });
+  await restored.engine.playSong(episode);
+  expect(restored.calls).toContain('play talk 6');
+  expect(rates.at(-1)).toBe(1.5);
+  restored.engine.seek(44);
+  restored.engine.pause();
+  expect(restored.engine.snapshot().episodes[0].position).toBe(44);
+  await restored.engine.startAgain(episode);
+  expect(restored.calls.at(-1)).toBe('play talk');
+  expect(restored.engine.snapshot().episodes).toEqual([]);
+  pass(4);
+  restored.engine.markPlayed('talk');
+  restored.engine.pause();
+  expect(restored.engine.snapshot().episodes).toEqual([]);
+});
+
+test('episode completion and clearing listening history both clear progress', async () => {
+  const { engine } = setUp();
+  const talk = { ...song('talk'), kind: 'episode' as const };
+  await engine.playSong(talk);
+  pass(5);
+  engine.remember();
+  expect(engine.snapshot().episodes).toHaveLength(1);
+  engine.ended();
+  await settle();
+  expect(engine.snapshot().episodes).toEqual([]);
+  await engine.playSong(talk);
+  pass(5);
+  engine.pause();
+  engine.forgetHeard();
+  engine.remember();
+  expect(engine.snapshot().episodes).toEqual([]);
+});
+
+test('a downloaded episode shares progress with the same recording on YouTube', async () => {
+  const talk = { ...song('talk'), kind: 'episode' as const };
+  const { engine, calls } = setUp({ origin: () => talk });
+  await engine.playSong(talk);
+  engine.seek(21);
+  await engine.playSong(song('local:1'));
+  expect(calls.at(-1)).toBe('play local:1 21');
+  expect(engine.snapshot().player.song?.kind).toBe('episode');
+  engine.seek(43);
+  await engine.playSong(talk);
+  expect(calls.at(-1)).toBe('play talk 43');
+  expect(engine.snapshot().episodes).toHaveLength(1);
+});

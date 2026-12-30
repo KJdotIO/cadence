@@ -46,11 +46,13 @@ window.player = {
     id = next;
     audio.src = '${SCHEME}://local/file/' + next.slice(${LOCAL.length});
     media.metadata = new MediaMetadata(about);
+    audio.playbackRate = 1;
     audio.currentTime = at;
     await audio.play();
   },
   resume: () => void audio.play().catch(() => {}),
   pause: () => audio.pause(),
+  speed: (rate) => { audio.playbackRate = rate; },
   seek: (seconds) => { audio.currentTime = seconds; },
   volume: (percent) => { audio.volume = percent / 100; },
   loop: (on) => { audio.loop = on; },
@@ -224,6 +226,7 @@ export const createLocalPlayer = (
       clearInterval(timer);
       tell('player.pause()');
     },
+    speed: (rate) => tell(`player.speed(${Number(rate)})`),
     seek: (seconds) => tell(`player.seek(${Number(seconds)})`),
     volume: (percent) => {
       volume = Number(percent);

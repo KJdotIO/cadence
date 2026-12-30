@@ -16,16 +16,18 @@ import { Art } from './art';
 import { Swap } from './icons';
 import { cardMenu } from './menus';
 import { Page, PageError } from './page';
-import { isOn, playCard, Recommendations, TileBones } from './shelf';
+import { isOn, Pick, playCard, Recommendations, TileBones } from './shelf';
 
 import {
   details,
+  episodes,
   openDetail,
   player,
   send,
   session,
   showCard,
 } from '../client';
+import { time } from '../words';
 
 import type { Card, Home } from '@/engine/types';
 
@@ -33,6 +35,8 @@ const names: Partial<Record<Card['kind'], string>> = {
   album: 'Album',
   playlist: 'Playlist',
   song: 'Song',
+  video: 'Video',
+  episode: 'Episode',
 };
 
 /** Something played lately. The last one leads, because most people go on where
@@ -103,11 +107,40 @@ export function HomePage(): JSX.Element {
     () => (view()?.detail as Home | undefined)?.shelves ?? [],
   );
 
-  const ready = () => played() !== undefined && shelves().length > 0;
+  const ready = () =>
+    played() !== undefined && (episodes().length > 0 || shelves().length > 0);
 
   return (
     <Page after={70} id={homePlace} ready={ready()} title="Home">
       <h1 class="page-title">Home</h1>
+      <Show when={episodes().length}>
+        <section aria-label="Continue listening" class="shelf">
+          <header>
+            <h2>Continue listening</h2>
+          </header>
+          <div class="episodes">
+            <For each={episodes().map(({ song }) => song.id)}>
+              {(id, i) => {
+                const place = () => episodes()[i()];
+                const song = () => place().song;
+                const left = () => song().duration - place().position;
+                return (
+                  <Pick
+                    about={[
+                      left() > 0 ? `${time(left())} left` : '',
+                      ...song().artists,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    onPlay={() => void send('playSong', song())}
+                    song={{ ...song(), key: id, playable: true }}
+                  />
+                );
+              }}
+            </For>
+          </div>
+        </section>
+      </Show>
       <Show when={played()}>
         {(cards) => (
           <>

@@ -157,6 +157,7 @@ test('only one of the two players is ever heard', async () => {
     seek: () => undefined,
     volume: () => undefined,
     loop: () => undefined,
+    speed: () => undefined,
   });
   const { player, active } = combine(fake('youtube'), fake('local'));
 
@@ -262,6 +263,7 @@ test('plays the downloaded file of a song when YouTube is away', async () => {
     seek: () => undefined,
     volume: () => undefined,
     loop: () => undefined,
+    speed: () => undefined,
   });
   let away = false;
   const players = combine(player('youtube'), player('local'), (id) =>

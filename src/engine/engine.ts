@@ -6,27 +6,28 @@ import { Pages } from './pages';
 import * as Q from './queue';
 import { Search } from './search';
 import { isChoice, readSettings, type Settings } from './settings';
-
-import type {
-  Card,
-  Catalogue,
-  EngineEvent,
-  Entry,
-  Kept,
-  Lyrics,
-  Player,
-  PlayerState,
-  QueueState,
-  Repeat,
-  Report,
-  Row,
-  Session,
-  Sleep,
-  Snapshot,
-  Song,
-  Source,
-  Store,
-  TimedLyrics,
+import {
+  podcastSpeeds,
+  type Card,
+  type Catalogue,
+  type EngineEvent,
+  type Entry,
+  type EpisodePlace,
+  type Kept,
+  type Lyrics,
+  type Player,
+  type PlayerState,
+  type QueueState,
+  type Repeat,
+  type Report,
+  type Row,
+  type Session,
+  type Sleep,
+  type Snapshot,
+  type Song,
+  type Source,
+  type Store,
+  type TimedLyrics,
 } from './types';
 
 type Ports = {
@@ -39,6 +40,8 @@ type Ports = {
   emit: (event: EngineEvent) => void;
   now?: () => number;
   offline?: () => boolean;
+  /** A downloaded episode can also be opened by its file on this Mac. */
+  origin?: (id: string) => Song | null;
 };
 
 type Saved = {
@@ -116,6 +119,9 @@ export class Engine {
   private savedQueue: QueueState | null = null;
   private settings: Settings;
   private blocked: Block[] = [];
+  private episodes: EpisodePlace[] = [];
+  private podcastSpeed = 1;
+  private marked: number | null = null;
   private sleep: Sleep = null;
   private sleepTimer?: ReturnType<typeof setTimeout>;
   /** Takes back the last change, however long ago its message left. */
@@ -146,6 +152,10 @@ export class Engine {
 
   private restoreAccount(): void {
     const { store } = this.ports;
+    this.episodes = store.read<EpisodePlace[]>('episodes')?.value ?? [];
+    this.podcastSpeed = store.read<number>('podcast-speed')?.value ?? 1;
+    this.marked = null;
+    this.unplaced = null;
     this.blocked = store.read<Block[]>('blocked')?.value ?? [];
     this.queue = Q.emptyQueue;
     this.savedQueue = null;
@@ -175,6 +185,7 @@ export class Engine {
         song: entry.song,
         position: place?.uid === entry.uid ? place.position : saved.position,
         duration: entry.song.duration,
+        speed: this.speedFor(entry.song),
       };
     }
     this.openAccount();
@@ -241,6 +252,7 @@ export class Engine {
     const { library, sorts } = this.pages;
     return {
       blocked: this.blocked,
+      episodes: this.episodes,
       session,
       player,
       queue,
@@ -303,7 +315,10 @@ export class Engine {
     return {
       heard: this.heardIds().length,
       // Places in long songs say what was listened to as well.
-      played: this.played().length + Object.keys(this.longPlaces()).length,
+      played:
+        this.played().length +
+        Object.keys(this.longPlaces()).length +
+        this.episodes.length,
       searches: this.search.searches().length,
     };
   }
@@ -312,6 +327,7 @@ export class Engine {
     this.ports.store.write('heard', []);
     this.ports.store.write('played', []);
     this.ports.store.write('long-places', {});
+    this.saveEpisodes([]);
     // Where the paused song stands must not be noted again.
     if (this.player.status !== 'playing') this.unplaced = this.player.uid;
   }
@@ -357,7 +373,7 @@ export class Engine {
     this.cold = true;
     this.lined = undefined;
     this.setQueue(Q.jump(this.queue, entry.uid), false);
-    const at = this.leftAt(entry.song.id);
+    const at = this.leftAt(entry.song);
     this.begin(entry, 'paused', at, entry.song.duration);
     this.remember();
   }
@@ -394,6 +410,9 @@ export class Engine {
     this.ports.player.pause();
     this.ports.store.clear();
     this.blocked = [];
+    this.episodes = [];
+    this.podcastSpeed = 1;
+    this.marked = null;
     // These belong to the computer, not to the account.
     this.ports.store.write('settings', this.settings);
     this.ports.store.write('volume', this.player.volume);
@@ -670,6 +689,7 @@ export class Engine {
     const position = Math.min(Math.max(0, seconds), Math.max(0, duration - 1));
     if (!this.cold) this.ports.player.seek(position);
     this.setPlayer({ position });
+    if (this.player.song?.kind === 'episode') this.remember();
   }
 
   setVolume(volume: number): void {
@@ -760,7 +780,10 @@ export class Engine {
 
   /** Plays what a card stands for. */
   async playCard(card: Card, shuffle: boolean): Promise<void> {
-    if (card.song) await this.playSong(card.song);
+    if (card.song)
+      await this.playSong(
+        card.kind === 'episode' ? { ...card.song, kind: 'episode' } : card.song,
+      );
     else if (card.kind !== 'artist')
       await this.playList(card.id, null, shuffle);
   }
@@ -870,7 +893,7 @@ export class Engine {
         this.keepPlace(player.duration);
         this.setQueue(Q.jump(this.queue, entry.uid), false);
         this.begin(entry, 'playing', report.position, report.duration);
-        const left = this.leftAt(entry.song.id);
+        const left = this.leftAt(entry.song);
         if (left > 0) this.seek(left);
         this.lined = undefined;
         this.lineUp(SETTLED);
@@ -891,15 +914,22 @@ export class Engine {
       void this.start(report.position, false, true);
       return;
     }
+    const speed =
+      player.song.kind === 'episode' &&
+      report.speed &&
+      podcastSpeeds.includes(report.speed)
+        ? report.speed
+        : player.speed;
     const drift = Math.abs(report.position - this.position());
     const status = report.playing ? 'playing' : 'paused';
     const duration = report.duration || player.duration;
     if (
+      speed !== player.speed ||
       status !== player.status ||
       drift > 0.25 ||
       Math.abs(duration - player.duration) > 0.5
     ) {
-      this.setPlayer({ status, position: report.position, duration });
+      this.setPlayer({ status, position: report.position, duration, speed });
     }
     this.learnLength(report.duration);
     this.count();
@@ -909,7 +939,9 @@ export class Engine {
   /** The song ran out with nothing lined up behind it. */
   ended(): void {
     if (this.player.status === 'loading' || this.cold) return;
-    this.keepPlace(this.player.duration);
+    if (this.player.song?.kind === 'episode')
+      this.markPlayed(this.player.song.id);
+    else this.keepPlace(this.player.duration);
     if (this.sleep === 'song') {
       this.stopAfterSong();
       return;
@@ -968,19 +1000,89 @@ export class Engine {
 
   // Inside
 
+  private speedFor(song: Song): number {
+    return song.kind === 'episode' ? this.podcastSpeed : 1;
+  }
+
+  setPodcastSpeed(rate: number): void {
+    if (this.player.song?.kind !== 'episode' || !podcastSpeeds.includes(rate))
+      return;
+    this.podcastSpeed = rate;
+    this.ports.store.write('podcast-speed', rate);
+    this.setPlayer({ position: this.position(), speed: rate });
+    if (!this.cold && this.player.status !== 'loading')
+      this.ports.player.speed(rate);
+  }
+
+  private saveEpisodes(episodes: EpisodePlace[]): void {
+    this.episodes = episodes;
+    this.ports.store.write('episodes', episodes);
+    this.ports.emit({ type: 'episodes', episodes });
+  }
+
+  markPlayed(id: string): void {
+    if (this.player.song?.id === id) this.marked = this.player.uid;
+    const places = this.longPlaces();
+    if (Object.hasOwn(places, id)) {
+      delete places[id];
+      this.ports.store.write('long-places', places);
+    }
+    const key =
+      this.player.song?.id === id ? (this.player.song.episodeId ?? id) : id;
+    this.saveEpisodes(
+      this.episodes.filter(
+        ({ song }) => song.id !== id && (song.episodeId ?? song.id) !== key,
+      ),
+    );
+  }
+
+  async startAgain(song: Song): Promise<void> {
+    if (song.kind !== 'episode') return;
+    this.markPlayed(song.id);
+    if (this.player.song?.id === song.id) {
+      this.marked = null;
+      await this.start(0, false, true);
+    } else await this.playSong(song);
+  }
+
   private longPlaces(): Record<string, number> {
     const { store } = this.ports;
     return store.read<Record<string, number>>('long-places')?.value ?? {};
   }
 
-  private leftAt(songId: string): number {
-    return this.longPlaces()[songId] ?? 0;
+  private leftAt(song: Song): number {
+    const songId = song.episodeId ?? song.id;
+    return (
+      this.episodes.find(
+        (one) => (one.song.episodeId ?? one.song.id) === songId,
+      )?.position ??
+      this.longPlaces()[songId] ??
+      0
+    );
   }
 
   /** Notes how far into a long song somebody is, or forgets it at either end. */
   private keepPlace(at = this.position()): void {
     const { song, duration } = this.player;
-    if (!song || duration < LONG || this.player.uid === this.unplaced) return;
+    if (!song || this.player.uid === this.unplaced) return;
+    if (song.kind === 'episode') {
+      if (this.marked === this.player.uid || this.player.status === 'loading')
+        return;
+      const rest = this.episodes.filter(
+        (one) =>
+          (one.song.episodeId ?? one.song.id) !== (song.episodeId ?? song.id),
+      );
+      if (at > 0 && (!duration || at < duration)) {
+        this.saveEpisodes(
+          [{ song: { ...song, duration }, position: at }, ...rest].slice(
+            0,
+            MOST_LONG,
+          ),
+        );
+      } else if (rest.length !== this.episodes.length) this.saveEpisodes(rest);
+      return;
+    }
+    if (duration < LONG) return;
     const { [song.id]: before, ...others } = this.longPlaces();
     const keep = at > EDGE && at < duration - EDGE;
     if (!keep && before === undefined) return;
@@ -1031,25 +1133,38 @@ export class Engine {
   private position(): number {
     const { status, position, at, duration } = this.player;
     if (status !== 'playing') return position;
-    const later = position + (this.now() - at) / 1000;
+    const later =
+      position + ((this.now() - at) * (this.player.speed ?? 1)) / 1000;
     return duration > 0 ? Math.min(later, duration) : later;
   }
 
   private async go(entry: Entry): Promise<void> {
     const ready =
       this.lined === entry.song.id &&
+      !isLocal(entry.song.id) &&
       !this.cold &&
-      this.leftAt(entry.song.id) === 0;
+      this.leftAt(entry.song) === 0;
     this.keepPlace();
     this.setQueue(Q.jump(this.queue, entry.uid), false);
     await this.start(0, ready);
   }
 
   private async start(from = 0, skip = false, retry = false): Promise<void> {
-    const entry = Q.current(this.queue);
+    let entry = Q.current(this.queue);
     if (!entry) return;
+    if (isLocal(entry.song.id) && !entry.song.kind) {
+      const original = this.ports.origin?.(entry.song.id);
+      if (original?.kind === 'episode') {
+        entry = {
+          ...entry,
+          song: { ...entry.song, kind: 'episode', episodeId: original.id },
+        };
+        this.setQueue(Q.renew(this.queue, entry.uid, entry.song), false);
+      }
+    }
     if (this.player.uid !== entry.uid) this.keepPlace();
-    const at = retry ? from : from || (skip ? 0 : this.leftAt(entry.song.id));
+    const at = retry ? from : from || (skip ? 0 : this.leftAt(entry.song));
+    if (at === 0) this.marked = null;
     const turn = ++this.turn;
     this.cold = false;
     this.lined = undefined;
@@ -1062,6 +1177,8 @@ export class Engine {
       if (turn !== this.turn) return;
       this.failures = 0;
       const duration = this.early || this.player.duration;
+      if (entry.song.kind === 'episode')
+        this.ports.player.speed(this.podcastSpeed);
       this.setPlayer({ status: 'playing', position: at, duration });
       this.learnLength(this.early);
       this.lineUp(SETTLED);
@@ -1112,6 +1229,7 @@ export class Engine {
       status,
       uid: entry.uid,
       song: entry.song,
+      speed: this.speedFor(entry.song),
       position,
       duration: duration || entry.song.duration,
       error: undefined,
@@ -1136,8 +1254,15 @@ export class Engine {
       if (this.cold || status === 'loading' || status === 'idle') return;
       // Repeating one song is the player's own loop.
       if (this.queue.repeat === 'one' && this.sleep !== 'song') return;
+      // A change of speed needs a fresh load. Never run straight from
+      // an episode into music at the podcast speed.
+      const next = Q.upNext(this.queue)?.song;
       const id =
-        this.sleep === 'song' ? null : (Q.upNext(this.queue)?.song.id ?? null);
+        this.sleep === 'song' ||
+        this.player.song?.kind === 'episode' ||
+        next?.kind === 'episode'
+          ? null
+          : (next?.id ?? null);
       if (id === this.lined) return;
       const turn = this.turn;
       this.lined = undefined;

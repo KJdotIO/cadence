@@ -7,6 +7,7 @@
 
 type Reading = {
   stalled?: boolean;
+  speed?: number;
   id: string;
   playing: boolean;
   position: number;
@@ -33,6 +34,7 @@ export type PageApi = {
   prepare: (id: string | null) => Promise<void>;
   resume: () => void;
   pause: () => void;
+  speed: (rate: number) => void;
   seek: (seconds: number) => void;
   volume: (percent: number) => void;
   loop: (on: boolean) => void;
@@ -92,6 +94,7 @@ export function install(): void {
       playing: player()?.getPlayerState?.() === 1,
       position: player()?.getCurrentTime?.() ?? 0,
       duration: lengthOf(id),
+      speed: player()?.getPlaybackRate?.() ?? 1,
     };
   };
 
@@ -223,12 +226,13 @@ export function install(): void {
     }
     const expected =
       last && last.playing
-        ? last.position + (time - sent) / 1000
+        ? last.position + ((time - sent) * (last.speed ?? 1)) / 1000
         : last?.position;
     const changed =
       !last ||
       last.id !== now.id ||
       last.playing !== now.playing ||
+      last.speed !== now.speed ||
       last.duration !== now.duration ||
       Math.abs((expected ?? 0) - now.position) > 0.3;
     if (now.stalled || changed || time - sent > 5000) {
@@ -399,6 +403,7 @@ export function install(): void {
       wanted = false;
       player().pauseVideo();
     },
+    speed: (rate) => player()?.setPlaybackRate?.(rate),
     seek: (seconds) => {
       wake();
       player().seekTo(seconds, true);

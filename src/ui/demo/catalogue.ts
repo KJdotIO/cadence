@@ -76,6 +76,17 @@ const shelf = (title: string, cards: Card[], more = false): Shelf => ({
 const about =
   'Maren Vale is a songwriter from a town with one harbour and two weather forecasts. She recorded her first album in the back room of a ferry office, with the door open, and the horn is still audible on the fourth song.\nHer second record took six years. She has said that five of them were spent looking for a piano that was out of tune in the right way. It went on to be played in kitchens all over the world, mostly late, and mostly by people who had meant to go to bed.\nShe does not like to talk about the third one.';
 
+export const episode: Row = {
+  kind: 'episode',
+  id: 'episode-7',
+  key: 'episode-7',
+  title: 'On touring by ferry',
+  artists: ['The Slow Talk'],
+  duration: 512,
+  art: art[3],
+  playable: true,
+};
+
 export const createCatalogue = (
   songs: Row[],
   wait: (ms: number) => Promise<unknown>,
@@ -366,12 +377,12 @@ export const createCatalogue = (
         episodes: pick('episodes', [
           {
             kind: 'episode' as const,
-            id: songs[7].id,
+            id: episode.id,
             title: 'On touring by ferry',
             label: 'Episode',
             about: '5 Apr · The Slow Talk',
             art: art[3],
-            song: songs[7],
+            song: episode,
           },
         ]),
       },

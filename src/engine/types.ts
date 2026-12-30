@@ -4,7 +4,14 @@ import type { Settings } from './settings';
 
 /** Everything the engine, the interface and the player agree on. */
 
+export const podcastSpeeds = [1, 1.25, 1.5, 1.75, 2, 0.75];
+
+export type EpisodePlace = { song: Song; position: number };
+
 export type Song = {
+  kind?: 'episode' | 'video';
+  /** Original ID when the episode was opened as a file. */
+  episodeId?: string;
   /** What the player plays. The same song can be in a list more than once. */
   id: string;
   title: string;
@@ -225,6 +232,7 @@ type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
 export type PlayerState = {
   status: PlayerStatus;
+  speed?: number;
   uid: number | null;
   song: Song | null;
   /** Seconds into the song at the moment `at`. */
@@ -376,6 +384,7 @@ export type LocalView = {
 };
 
 export type Snapshot = {
+  episodes: EpisodePlace[];
   blocked: Block[];
   local?: LocalView;
   downloads?: Downloads;
@@ -403,6 +412,7 @@ export type Snapshot = {
 export type Kept = { heard: number; played: number; searches: number };
 
 export type EngineEvent =
+  | { type: 'episodes'; episodes: EpisodePlace[] }
   | { type: 'blocked'; blocked: Block[] }
   | { type: 'session'; session: Session }
   | { type: 'settings'; settings: Settings }
@@ -428,12 +438,14 @@ export type Player = {
   resume: () => void;
   pause: () => void;
   seek: (seconds: number) => void;
+  speed: (rate: number) => void;
   volume: (percent: number) => void;
   loop: (on: boolean) => void;
 };
 
 /** What the player reports. */
 export type Report = {
+  speed?: number;
   stalled?: boolean;
   id: string;
   playing: boolean;

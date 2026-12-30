@@ -125,6 +125,7 @@ export const createPlayer = (link: Link): Player => {
       turn++;
       void tell('pause');
     },
+    speed: (rate) => void tell('speed', rate),
     seek: (seconds) => void tell('seek', seconds),
     volume: (percent) => void tell('volume', percent),
     loop: (on) => void tell('loop', on),

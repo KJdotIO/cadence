@@ -39,7 +39,7 @@ test.afterEach(async () => {
   fs.rmSync(profile, { recursive: true, force: true });
 });
 
-const launch = async () => {
+const launch = async (page = YOUTUBE) => {
   app = await electron.launch({
     args: [
       '-r',
@@ -57,7 +57,7 @@ const launch = async () => {
         'https',
         () => new Response(page, { headers: { 'content-type': 'text/html' } }),
       );
-  }, YOUTUBE);
+  }, page);
 };
 
 /** The window that people see. YouTube's hidden page is a window too. */
@@ -459,7 +459,7 @@ test('switches between two accounts with only one hidden page running at a time'
   await expect(window.locator('.bar')).toContainText('Slow Tide');
 });
 
-test('plays a file from a folder, edits it and keeps a Mac playlist', async () => {
+const silentFile = () => {
   // Ten seconds of silence.
   const data = Buffer.alloc(160_000);
   const head = Buffer.alloc(44);
@@ -475,11 +475,15 @@ test('plays a file from a folder, edits it and keeps a Mac playlist', async () =
   head.writeUInt16LE(16, 34);
   head.write('data', 36);
   head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+};
+
+test('plays a file from a folder, edits it and keeps a Mac playlist', async () => {
   const music = path.join(profile, 'music');
   fs.mkdirSync(music);
   fs.writeFileSync(
     path.join(music, 'Maren Vale - Slow Tide.wav'),
-    Buffer.concat([head, data]),
+    silentFile(),
   );
   const store = openStore(path.join(profile, 'cadence.db'));
   store.write('account', createHash('sha256').update('files').digest('hex'));
@@ -673,4 +677,50 @@ cp "${sound}" "\${out%/*}/\${1##*v=}.source.m4a"
   await expect(use).not.toBeChecked();
   await use.click();
   await expect(warning).toBeVisible();
+});
+
+test('the local player changes speed for a downloaded episode and resets it for music', async () => {
+  const folder = path.join(profile, 'recordings');
+  fs.mkdirSync(folder);
+  const file = path.join(folder, 'Maren Vale - Talking.wav');
+  fs.writeFileSync(file, silentFile());
+  fs.writeFileSync(path.join(folder, 'Maren Vale - Music.wav'), silentFile());
+  const store = openStore(path.join(profile, 'cadence.db'));
+  store.write('account', createHash('sha256').update('files').digest('hex'));
+  store.write('local-folders', [folder]);
+  store.write('downloads', { aaaaaaaaaaa: file });
+  store.write('download-songs', {
+    aaaaaaaaaaa: {
+      id: 'aaaaaaaaaaa',
+      kind: 'episode',
+      title: 'Talking',
+      artists: ['Maren Vale'],
+      duration: 10,
+    },
+  });
+  store.close();
+  await launch(signedInPage('files', 'Maren Vale'));
+  const window = await opened();
+  await window
+    .locator('.sidebar .place', { hasText: 'On this Mac' })
+    .click({ timeout: 15000 });
+  await window.locator('.row', { hasText: 'Talking' }).click();
+  const bar = window.locator('.bar');
+  await bar.getByRole('button', { name: 'Playback speed' }).click();
+  const rate = () =>
+    app.evaluate(({ BrowserWindow }) => {
+      const local = BrowserWindow.getAllWindows().find((one) =>
+        one.webContents.getURL().startsWith('cadence-media:'),
+      );
+      return local?.webContents.executeJavaScript(
+        'document.querySelector("audio").playbackRate',
+      ) as Promise<number>;
+    });
+  await expect.poll(rate).toBe(1.25);
+  await window.locator('.row', { hasText: 'Music' }).click();
+  await expect.poll(rate).toBe(1);
+  await bar.getByLabel('Pause').click();
+  await expect(bar.getByRole('button', { name: 'Playback speed' })).toHaveCount(
+    0,
+  );
 });

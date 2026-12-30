@@ -166,6 +166,8 @@ const row = (item: Json, reading: Reading = {}): Row | null => {
 
   return {
     id,
+    ...(findAll(item, 'musicVideoType')[0] ===
+      'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' && { kind: 'episode' as const }),
     key: string(get(item, 'playlistItemData.playlistSetVideoId')) ?? id,
     title,
     artists: artists.filter((name) => name !== ''),
@@ -273,6 +275,7 @@ const card = (from: Json, labelled = false): Card | null => {
       findAll(overlay, 'musicVideoType')[0],
   );
   const song: Row = {
+    ...(kind === 'episode' || kind === 'video' ? { kind } : {}),
     id: video,
     key: video,
     title,
@@ -879,6 +882,8 @@ export const parseRadio = (songId: string | null, reply: Json): Song[] =>
       return [
         {
           id,
+          ...(findAll(item, 'musicVideoType')[0] ===
+            'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' && { kind: 'episode' as const }),
           title,
           artists:
             line.artists.length > 0 ? line.artists : line.words.slice(0, 1),

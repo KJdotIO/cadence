@@ -9,6 +9,11 @@ const setUp = () => {
   const player = {
     isConnected: true,
     length: 187,
+    speed: 1,
+    getPlaybackRate: (): number => player.speed,
+    setPlaybackRate: (rate: number) => {
+      player.speed = rate;
+    },
     about: { videoId: 'a', lengthSeconds: '187' },
     getVideoData: () => ({ video_id: 'a' }),
     getPlayerState: () => 1,
@@ -34,6 +39,14 @@ const setUp = () => {
   runInNewContext(`(${install.toString()})()`, { ...outside, performance });
   return { player, api: page.cadence as PageApi };
 };
+
+test('the YouTube page reports the speed the player actually accepted', () => {
+  const { api, player } = setUp();
+  api.speed(1.5);
+  expect(player.speed).toBe(1.5);
+  player.speed = 1.25;
+  expect(api.read().speed).toBe(1.25);
+});
 
 test('a song is as long as it is, not as long as the stream', () => {
   const { player, api } = setUp();

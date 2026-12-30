@@ -1087,3 +1087,35 @@ test('the Videos filter plays the selected performance by its ID', async ({
   await expect(video).toHaveAttribute('data-on', '');
   await expect(page.locator('.bar')).toContainText('Slow Tide (Live)');
 });
+
+test('an episode resumes on Home with skip controls, speed and a menu', async ({
+  page,
+  address,
+}) => {
+  await page.goto(`${address}?state=podcast`);
+  const shelf = page.getByRole('region', { name: 'Continue listening' });
+  await expect(shelf).toContainText('6:27 left');
+  await shelf.locator('.pick-open').click();
+  const bar = page.locator('.bar');
+  await bar.getByRole('button', { name: 'Forward 30 seconds' }).click();
+  await expect(bar).toContainText('2:35');
+  await bar.getByRole('button', { name: 'Back 15 seconds' }).click();
+  await expect(bar).toContainText('2:20');
+  await bar.getByRole('button', { name: 'Playback speed' }).click();
+  await expect(bar).toContainText('1.25×');
+  await shelf
+    .getByRole('button', { name: 'More for On touring by ferry' })
+    .click();
+  await menu(page).getByText('Start again').click();
+  await expect(bar).toContainText('0:00');
+  await expect(shelf).toHaveCount(0);
+  await bar.getByRole('button', { name: 'Forward 30 seconds' }).click();
+  await bar.getByLabel('Pause').click();
+  await shelf.locator('.row-more').click();
+  await menu(page).getByText('Mark as played').click();
+  await expect(shelf).toHaveCount(0);
+  await play(page);
+  await expect(bar.getByRole('button', { name: 'Playback speed' })).toHaveCount(
+    0,
+  );
+});

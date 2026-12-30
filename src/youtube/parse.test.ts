@@ -606,7 +606,9 @@ test('sorts search results by kind, without people’s profiles', () => {
       // It is the top result already.
       artists: [],
       albums: [{ id: 'MPREb_1', about: 'Oda Finch · 2021' }],
-      episodes: [{ id: 'v5', song: { artists: ['The Talk'] } }],
+      episodes: [
+        { id: 'v5', song: { kind: 'episode', artists: ['The Talk'] } },
+      ],
     },
   });
   expect(() => parseSearch('all', {})).toThrow('No results');

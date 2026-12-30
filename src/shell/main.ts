@@ -320,6 +320,7 @@ function run() {
 
   const engine: Engine = new Engine({
     player: players.player,
+    origin: (id) => downloads?.origin(id) ?? null,
     offline: () => players.active() === 'youtube' && !net.isOnline(),
     catalogue: youtube.catalogue,
     timedLyrics,
@@ -500,6 +501,9 @@ function run() {
     playList: (id, key, shuffle) => engine.playList(id, key, shuffle),
     playSong: (song) => engine.playSong(song),
     hear: (song) => engine.hear(song),
+    setPodcastSpeed: (rate) => engine.setPodcastSpeed(rate),
+    startAgain: (song) => engine.startAgain(song),
+    markPlayed: (id) => engine.markPlayed(id),
     blockArtist: (id, name, on) => engine.blockArtist(id, name, on),
     startRadio: (song) => engine.startRadio(song),
     playCard: (card, shuffle) => engine.playCard(card, shuffle),

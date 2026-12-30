@@ -88,6 +88,9 @@ export type Commands = {
   playList: (id: string, key: string | null, shuffle: boolean) => void;
   playSong: (song: Song) => void;
   hear: (song: Song) => void;
+  setPodcastSpeed: (rate: number) => void;
+  startAgain: (song: Song) => void;
+  markPlayed: (id: string) => void;
   blockArtist: (id: string | null, name: string, on: boolean) => void;
   startRadio: (song: Song) => void;
   playCard: (card: Card, shuffle: boolean) => void;
@@ -311,6 +314,9 @@ const checks: Record<keyof Commands, Check[]> = {
   playList: [text, orNull(text), flag],
   playSong: [song],
   hear: [song],
+  setPodcastSpeed: [finite],
+  startAgain: [song],
+  markPlayed: [text],
   blockArtist: [orNull(text), text, flag],
   startRadio: [song],
   playCard: [card, flag],
