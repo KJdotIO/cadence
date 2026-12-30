@@ -537,7 +537,7 @@ const card = (engine: Engine, id: string) =>
 
 test('an empty playlist opens before YouTube has its page', async () => {
   const { engine } = await opened({ newPlaylist: async () => 'n' });
-  const id = await engine.pages.newPlaylist(words('Fresh', 'Hm'), null, null);
+  const id = await engine.pages.newPlaylist(words('Fresh', 'Hm'), null, []);
   expect(id).toBe('n');
   expect(engine.pages.openPlaylist('n').playlist).toMatchObject({
     title: 'Fresh',
@@ -551,7 +551,7 @@ test('says when a playlist was not made', async () => {
   const { engine } = await opened({
     newPlaylist: () => Promise.reject(new Error('no')),
   });
-  expect(await engine.pages.newPlaylist(words('Fresh'), null, null)).toBe(null);
+  expect(await engine.pages.newPlaylist(words('Fresh'), null, [])).toBe(null);
   expect(engine.snapshot().library.playlists).toHaveLength(1);
 });
 
@@ -643,7 +643,7 @@ test('a playlist that YouTube does not know yet gets songs like its last', async
 
 test('a new playlist is in the library before YouTube lists it', async () => {
   const { engine, events } = await opened({ newPlaylist: async () => 'n' });
-  await engine.pages.newPlaylist(words('Fresh'), null, song('x'));
+  await engine.pages.newPlaylist(words('Fresh'), null, [song('x')]);
   const ids = () => engine.snapshot().library.playlists.map(({ id }) => id);
   expect(ids()).toEqual(['n', 'p']);
   await engine.pages.loadLibrary();
@@ -669,7 +669,7 @@ test('the sidebar has what was chosen, in its order, also the next time', async 
   engine.pages.pin(albumCard('2'), false, false);
   expect(ids()).toBe(`library explore p ${album('1')}`);
   // Something new is easy to find.
-  await engine.pages.newPlaylist(words('Fresh'), null, null);
+  await engine.pages.newPlaylist(words('Fresh'), null, []);
   expect(ids()).toBe(`library explore n p ${album('1')}`);
   engine.pages.pin(card(engine, 'p')!, false, false);
   engine.undo();

@@ -16,8 +16,11 @@ type Asked = { from?: Element | null };
 
 /** A new playlist, with these songs in it, or changes to one. It is the same
  *  form as for a playlist on YouTube Music. */
-const setNaming = (asked: { list?: MacPlaylist; songs?: Song[] }) =>
-  setForming({ focus: document.activeElement, mac: asked });
+const setNaming = (asked: {
+  list?: MacPlaylist;
+  songs?: Song[];
+  queue?: boolean;
+}) => setForming({ focus: document.activeElement, mac: asked });
 const [deleting, setDeleting] = createSignal<MacPlaylist | null>(null);
 const [folders, setFolders] = createSignal<Asked | null>(null);
 export { setDeleting, setFolders, setNaming };

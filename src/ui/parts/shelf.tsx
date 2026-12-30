@@ -224,7 +224,7 @@ function Pick(props: {
         onClick={(event) => songMenu(event, song())}
         type="button"
       >
-        <Icon name="more" size={18} />
+        <Icon name="moreTall" size={18} />
       </button>
     </div>
   );

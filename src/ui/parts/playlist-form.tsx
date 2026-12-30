@@ -9,6 +9,7 @@ import {
   Show,
 } from 'solid-js';
 
+import { isLocal } from '@/engine/local';
 import { libraryPlace } from '@/engine/places';
 
 import { setAdding } from './add-songs';
@@ -16,7 +17,16 @@ import { Art } from './art';
 import { Cover } from './cover';
 import { Icon } from './icons';
 
-import { leave, openPlaylist, place, send, show, views } from '../client';
+import {
+  leave,
+  offline,
+  openPlaylist,
+  place,
+  send,
+  session,
+  show,
+  views,
+} from '../client';
 import { coverFor, covers } from '../covers';
 
 import type {
@@ -36,7 +46,8 @@ type Forming = Asked & {
   song?: Song;
   dark?: boolean;
   /** A playlist kept on this Mac: a new one with these songs, or this one. */
-  mac?: { list?: MacPlaylist; songs?: Song[] };
+  /** With `queue`, YouTube Music can hold it instead. */
+  mac?: { list?: MacPlaylist; songs?: Song[]; queue?: boolean };
 };
 const [forming, setForming] = createSignal<Forming | null>(null);
 
@@ -147,6 +158,17 @@ export function PlaylistForm(): JSX.Element {
   const [visibility, setVisibility] = createSignal<Visibility>('private');
   /** Without one it keeps what it has, or YouTube makes one from its songs. */
   const [cover, setCover] = createSignal<string | null>(null);
+  const [where, setWhere] = createSignal<'youtube' | 'mac'>('youtube');
+  /** The songs of the queue that YouTube Music can hold: not files. */
+  const theirs = () => (mac()?.songs ?? []).filter((one) => !isLocal(one.id));
+  const canChoose = () =>
+    Boolean(mac()?.queue) &&
+    session() === 'ready' &&
+    !offline() &&
+    theirs().length > 0;
+  const onMac = () =>
+    mac() !== undefined && !(canChoose() && where() === 'youtube');
+  const left = () => (mac()?.songs?.length ?? 0) - theirs().length;
   const [busy, setBusy] = createSignal(false);
   const [wrong, setWrong] = createSignal('');
   /** Something is being dragged over the cover. */
@@ -161,6 +183,7 @@ export function PlaylistForm(): JSX.Element {
       setTitle('');
       setDescription('');
       setVisibility('private');
+      setWhere('youtube');
       // An empty playlist has nothing to make a cover from.
       setCover(
         now.id || now.song || now.mac ? null : coverFor(String(Date.now())),
@@ -209,7 +232,7 @@ export function PlaylistForm(): JSX.Element {
     const picture = chosen
       ? (await painted(chosen)).slice(JPEG.length)
       : chosen;
-    if (now.mac) {
+    if (now.mac && onMac()) {
       const made = now.mac.list
         ? await send(
             'editMacPlaylist',
@@ -237,7 +260,11 @@ export function PlaylistForm(): JSX.Element {
           'newPlaylist',
           words,
           picture,
-          now.song ? { ...now.song } : null,
+          now.mac
+            ? theirs().map((one) => ({ ...one }))
+            : now.song
+              ? [{ ...now.song }]
+              : [],
         );
     // Closed in the meantime.
     if (forming() !== now) return;
@@ -251,7 +278,7 @@ export function PlaylistForm(): JSX.Element {
       return;
     }
     // Somebody who adds a song carries on where they are.
-    if (!now.id && !now.song) {
+    if (!now.id && !now.song && !now.mac) {
       show(done as string);
       setAdding(done as string);
     }
@@ -287,9 +314,11 @@ export function PlaylistForm(): JSX.Element {
               <Dialog.Title class="ask-title">
                 {editing()
                   ? 'Edit playlist'
-                  : mac()
-                    ? 'New Mac playlist'
-                    : 'New playlist'}
+                  : mac()?.queue
+                    ? 'Save queue'
+                    : mac()
+                      ? 'New Mac playlist'
+                      : 'New playlist'}
               </Dialog.Title>
               <div class="form-body">
                 <label
@@ -423,7 +452,37 @@ export function PlaylistForm(): JSX.Element {
                   )}
                 </For>
               </div>
-              <Show when={!mac()}>
+              <Show when={canChoose()}>
+                <div
+                  aria-label="Where to save it"
+                  class="segments"
+                  role="radiogroup"
+                  style={{ '--at': where() === 'youtube' ? 0 : 1, '--of': 2 }}
+                >
+                  <For each={['youtube', 'mac'] as const}>
+                    {(one) => (
+                      <label>
+                        <input
+                          checked={where() === one}
+                          class="unseen"
+                          name="where"
+                          onChange={() => setWhere(one)}
+                          type="radio"
+                        />
+                        {one === 'youtube' ? 'YouTube Music' : 'This Mac'}
+                      </label>
+                    )}
+                  </For>
+                </div>
+                <p class="form-note">
+                  {onMac()
+                    ? 'Every account on this Mac can see it.'
+                    : left() > 0
+                      ? 'Saved to this account. Files on this Mac are left out.'
+                      : 'Saved to this account.'}
+                </p>
+              </Show>
+              <Show when={!onMac()}>
                 <div
                   aria-label="Who can see it"
                   class="segments"

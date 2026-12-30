@@ -169,7 +169,7 @@ export function SongRow(props: {
           tabindex="-1"
           type="button"
         >
-          <Icon name="more" size={18} />
+          <Icon name="moreTall" size={18} />
         </button>
       </span>
     </div>

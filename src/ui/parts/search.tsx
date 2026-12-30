@@ -24,6 +24,7 @@ import { RowBones, SongList } from './song-row';
 import {
   details,
   openDetail,
+  player,
   say,
   searchCalls,
   send,
@@ -120,6 +121,11 @@ export function SearchPage(props: { id: string }): JSX.Element {
       return;
     }
     const card = cardOf(option);
+    // The song that is on pauses and plays on, and does not start again.
+    if (card.song && card.song.id === player().song?.id) {
+      void send('toggle');
+      return;
+    }
     void send('noteChoice', card);
     showCard(card, line?.querySelector('.art') ?? null);
   };

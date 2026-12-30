@@ -483,8 +483,8 @@ function run() {
     pin: (card, on, quiet) => engine.pages.pin(card, on, quiet),
     pinPage: (id, on, quiet) => engine.pages.pinPage(id, on, quiet),
     arrange: (ids) => engine.pages.arrange(ids),
-    newPlaylist: (words, cover, song) =>
-      engine.pages.newPlaylist(words, cover, song),
+    newPlaylist: (words, cover, songs) =>
+      engine.pages.newPlaylist(words, cover, songs),
     editPlaylist: (id, words, cover) =>
       engine.pages.editPlaylist(id, words, cover),
     deletePlaylist: (id) => engine.pages.deletePlaylist(id),

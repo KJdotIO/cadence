@@ -72,7 +72,7 @@ export type Commands = {
   newPlaylist: (
     words: PlaylistWords,
     cover: string | null,
-    song: Song | null,
+    songs: Song[],
   ) => void;
   editPlaylist: (
     id: string,
@@ -220,6 +220,7 @@ const song: Check = (value) => {
 /** The id of something on YouTube, which goes into an address. */
 const video: Check = (value) =>
   song(value) && /^[A-Za-z0-9_-]{11}$/.test((value as Song).id);
+const videos: Check = (value) => Array.isArray(value) && value.every(video);
 const songs: Check = (value) => Array.isArray(value) && value.every(song);
 const names: Check = (value) => Array.isArray(value) && value.every(text);
 const words: Check = (value) => {
@@ -300,7 +301,7 @@ const checks: Record<keyof Commands, Check[]> = {
   pin: [card, flag, flag],
   pinPage: [text, flag, flag],
   arrange: [(value) => Array.isArray(value) && value.every(text)],
-  newPlaylist: [words, orNull(picture), orNull(song)],
+  newPlaylist: [words, orNull(picture), videos],
   editPlaylist: [text, words, orNull(picture)],
   deletePlaylist: [text],
   offers: [text],

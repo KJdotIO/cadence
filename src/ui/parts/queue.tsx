@@ -117,7 +117,7 @@ export function Queue(props: { onGo?: () => void }): JSX.Element {
             <button
               class="button"
               data-plain
-              onClick={() => setNaming({ songs: queued() })}
+              onClick={() => setNaming({ songs: queued(), queue: true })}
               type="button"
             >
               Save

@@ -194,7 +194,8 @@
   transition: opacity 120ms ease;
 }
 
-.option[aria-selected='true'] .option-play {
+.option[aria-selected='true'] .option-play,
+.option-play[data-current] {
   opacity: 1;
 }
 

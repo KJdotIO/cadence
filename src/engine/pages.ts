@@ -669,29 +669,33 @@ export class Pages {
     return this.library.playlists.find((card) => card.id === id && card.own);
   }
 
-  /** With a song in it, or empty. Gives its id, or `null` when YouTube did not
+  /** With these songs in it, or empty. Gives its id, or `null` when YouTube did not
    *  make it. */
   async newPlaylist(
     words: PlaylistWords,
     cover: string | null,
-    song: Song | null,
+    songs: Song[],
   ): Promise<string | null> {
     const { store, now, catalogue } = this.ports;
     const { title, description, visibility } = words;
     let id: string;
     try {
       id = await this.inOrder(() =>
-        catalogue.newPlaylist(words, song ? [song.id] : []),
+        catalogue.newPlaylist(
+          words,
+          songs.map((song) => song.id),
+        ),
       );
     } catch {
       return null;
     }
     if (this.closed) return null;
+    const [song] = songs;
     const card: Card = {
       kind: 'playlist',
       id,
       title,
-      about: song ? '1 song' : '0 songs',
+      about: songs.length === 1 ? '1 song' : `${songs.length} songs`,
       own: true,
       ...(song?.art && { art: song.art }),
     };
@@ -710,7 +714,13 @@ export class Pages {
       } satisfies Playlist);
     }
     this.markSaved('playlists', card, true, 0);
-    if (song) this.around.notice(`${song.title} added to ${title}`);
+    if (song) {
+      this.around.notice(
+        songs.length === 1
+          ? `${song.title} added to ${title}`
+          : `Saved ${songs.length} songs to ${title}`,
+      );
+    }
     if (cover) void this.setCover(id, cover);
     return id;
   }

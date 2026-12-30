@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 
 import { lineAt, passages } from '@/engine/lyrics';
 
+import { lineMenu } from './menus';
 import { createDrag } from './slider';
 
 import { lyrics, player, position, seek, settings } from '../client';
@@ -87,6 +88,10 @@ export function SeekBar(props: { class?: string }): JSX.Element {
         aria-valuenow={Math.round(now())}
         aria-valuetext={`${spokenTime(now())} of ${spokenTime(duration())}`}
         class="seek-bar"
+        onContextMenu={(event) => {
+          const { song } = player();
+          if (song && usable()) lineMenu(event, song.id, pointed());
+        }}
         onKeyDown={(event) => {
           const by = {
             ArrowRight: 5,

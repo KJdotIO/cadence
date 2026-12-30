@@ -17,7 +17,7 @@ import { Art } from './art';
 import { Icon } from './icons';
 import { cardMenu } from './menus';
 
-import { send, session } from '../client';
+import { player, send, session } from '../client';
 import { names } from '../words';
 
 import type {
@@ -249,6 +249,12 @@ function OptionLine(props: {
   };
   const starts = () =>
     line().title.toLowerCase().startsWith(props.typed.toLowerCase());
+  const current = () => {
+    const { option } = props;
+    const song = option.kind === 'card' ? option.card.song : undefined;
+    const id = option.kind === 'song' ? option.song.id : song?.id;
+    return id !== undefined && player().song?.id === id;
+  };
   // Another option is another line.
   const option = untrack(() => props.option);
   return (
@@ -271,8 +277,19 @@ function OptionLine(props: {
                 (option.kind === 'card' && option.card.song)
               }
             >
-              <span aria-hidden="true" class="option-play">
-                <Icon name="play" size={16} />
+              <span
+                aria-hidden="true"
+                class="option-play"
+                data-current={current() ? '' : undefined}
+              >
+                <Icon
+                  name={
+                    current() && player().status === 'playing'
+                      ? 'pause'
+                      : 'play'
+                  }
+                  size={16}
+                />
               </span>
             </Show>
           </span>
