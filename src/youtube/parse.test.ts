@@ -647,6 +647,35 @@ test('reads suggestions', () => {
   });
 });
 
+// With a search history, the signed-in reply puts them on a shelf instead.
+test('reads suggestions that come on a shelf, with the history', () => {
+  const offer = (name: string, query: string) => ({
+    [name]: { navigationEndpoint: { searchEndpoint: { query } } },
+  });
+  const reply = {
+    contents: [
+      {
+        sectionListRenderer: {
+          contents: [
+            {
+              musicShelfRenderer: {
+                contents: [
+                  offer('historySuggestionRenderer', 'slow tide'),
+                  offer('searchSuggestionRenderer', 'slow tide live'),
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  };
+  expect(parseSuggestions(reply).texts).toEqual([
+    'slow tide',
+    'slow tide live',
+  ]);
+});
+
 test('reads a radio, without the song that it started from', () => {
   /** The menu offers the opposite of what a song has. */
   const heart = (...statuses: string[]) =>
