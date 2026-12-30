@@ -15,7 +15,8 @@ You can clear an account's listening history and recent searches in Settings. Re
 
 ## What Cadence contacts
 
-- YouTube Music plays the music and provides your library, search, pages and pictures. Cadence runs it in a hidden window.
+- YouTube Music provides your library, search, pages and pictures, with your sign-in. What you play is added to your YouTube history.
+- YouTube provides the sound. Cadence asks for it without your sign-in, as a new visitor. For a song that YouTube refuses that way, such as one with an age limit, yt-dlp fetches it, on the same terms as a download.
 - Google opens in its own window when you sign in. Cadence doesn't read your password.
 - Better Lyrics (`api.betterlyrics.org`) receives the title, first artist, album and length of a song when Cadence looks for its lyrics.
 - LRCLIB (`lrclib.net`) receives the title and first artist if Better Lyrics doesn't have the song.
