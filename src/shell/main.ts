@@ -308,7 +308,8 @@ function run() {
     const chosen = readSettings(
       accounts.store().read('settings')?.value,
     ).playDownloads;
-    if (net.isOnline() && !chosen) return null;
+    const offline = !net.isOnline() || engine.snapshot().session === 'offline';
+    if (!offline && !chosen) return null;
     const path = downloads?.path(id);
     return path && library.path(idOf(path)) ? idOf(path) : null;
   });
@@ -358,16 +359,29 @@ function run() {
     key: ytdlpKey,
     fetch: (url, init) => net.fetch(url, init),
   });
+  const MOST_COVER = 10_000_000;
+  const isCover = (address: string): boolean => {
+    const url = URL.parse(address);
+    return (
+      url?.protocol === 'https:' &&
+      /(^|\.)(ytimg\.com|googleusercontent\.com|ggpht\.com|gstatic\.com)$/.test(
+        url.hostname,
+      )
+    );
+  };
   /** The cover of a song, square and in the format that tags take. */
   const coverOf = async (song: Song) => {
     const address = song.art?.replaceAll('{size}', '1200');
-    if (!address?.startsWith('https://')) return null;
+    if (!address || !isCover(address)) return null;
     const answer = await net.fetch(address, {
+      credentials: 'omit',
       signal: AbortSignal.timeout(20_000),
     });
-    const picture = nativeImage.createFromBuffer(
-      Buffer.from(await answer.arrayBuffer()),
-    );
+    const size = Number(answer.headers.get('content-length'));
+    if (!isCover(answer.url) || size > MOST_COVER) return null;
+    const bytes = await answer.arrayBuffer();
+    if (bytes.byteLength > MOST_COVER) return null;
+    const picture = nativeImage.createFromBuffer(Buffer.from(bytes));
     if (picture.isEmpty()) return null;
     const { width, height } = picture.getSize();
     const side = Math.min(width, height);
@@ -496,23 +510,21 @@ function run() {
       const link = readLink(text);
       if (!link) return { problem: 'Cadence can’t open that link.' };
       if (link.kind === 'place') return { place: link.id };
+      const latest = engine.hold();
       try {
         if (link.kind === 'song') {
           const song = await linkedSong(
             (url, init) => net.fetch(url, init),
             link.id,
           );
-          void engine.playSong(song).then(() => {
-            if (link.at > 0 && engine.snapshot().player.song?.id === song.id) {
-              engine.seek(link.at);
-            }
-          });
+          if (latest()) void engine.playSong(song, link.at);
           return { played: true };
         }
         const words = await linkedWords(
           (url, init) => net.fetch(url, init),
           link,
         );
+        if (!latest()) return { played: true };
         if (words) return { words };
       } catch (error) {
         console.error('A link didn’t open:', error);
@@ -620,7 +632,11 @@ function run() {
     cancelDownloads: (ids) => downloads.cancel(ids),
     retryDownloads: () => void downloads.retry(),
     forgetFailedDownloads: () => downloads.forgetFailed(),
-    downloadedSongs: () => downloads.list(),
+    downloadedSongs: () =>
+      downloads.list().map((row) => ({
+        ...row,
+        liked: engine.pages.withHeart(row).liked,
+      })),
     playDownloads: (songId, shuffle) => {
       const source = { id: 'downloads', title: 'Downloads' };
       return engine.playSongs(downloads.list(), songId, source, shuffle);
@@ -635,15 +651,14 @@ function run() {
         done[one]++;
       }
       const { discarded, kept, failed } = done;
-      const text = failed
-        ? `${failed === 1 ? 'A file' : `${failed} files`} couldn’t be moved to the Bin.`
-        : kept
-          ? `${kept === 1 ? 'A file has' : `${kept} files have`} changed, so ${kept === 1 ? 'it stays' : 'they stay'} in your folder.`
-          : discarded === 1
-            ? 'Download moved to the Bin'
-            : discarded > 1
-              ? `${discarded} downloads moved to the Bin`
-              : 'Download removed';
+      const files = (count: number) =>
+        count === 1 ? '1 file' : `${count} files`;
+      const parts = [
+        discarded > 0 && `Moved ${files(discarded)} to the Bin.`,
+        kept > 0 && `Kept ${files(kept)} that changed.`,
+        failed > 0 && `Couldn’t move ${files(failed)}.`,
+      ].filter(Boolean);
+      const text = parts.join(' ') || 'Download removed';
       emit({ type: 'notice', text, undo: false });
       await library.scan();
     },

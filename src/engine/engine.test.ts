@@ -894,5 +894,34 @@ test('forgets the places in long songs with the rest of the history', async () =
   engine.report({ id: 'a', playing: true, position: 600, duration: 3600 });
   engine.pause();
   engine.forgetHeard();
+  // Quitting must not bring it back.
+  engine.remember();
   expect(store.read('long-places')?.value).toEqual({});
+});
+
+test('leaves the next mix where it was left when it stops before it', async () => {
+  const { engine, store } = await playing();
+  store.write('long-places', { b: 900 });
+  const next = engine.snapshot().queue.entries[1];
+  next.song.duration = 3600;
+  engine.setSleep(-1);
+  engine.ended();
+  expect(store.read('long-places')?.value).toEqual({ b: 900 });
+  expect(engine.snapshot().player).toMatchObject({ position: 900 });
+});
+
+test('knows when a looked-up choice has been overtaken', async () => {
+  const { engine } = await playing();
+  const latest = engine.hold();
+  expect(latest()).toBe(true);
+  await engine.next();
+  expect(latest()).toBe(false);
+});
+
+test('starts a song at the time its link gives', async () => {
+  const { engine, calls } = await playing();
+  calls.length = 0;
+  await engine.playSong(song('x'), 90);
+  expect(engine.snapshot().player.position).toBe(90);
+  expect(calls[0]).toContain('90');
 });

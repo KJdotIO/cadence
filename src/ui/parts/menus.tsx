@@ -407,8 +407,9 @@ const addingToMac = (song: Song): Item => ({
       icon: 'mac' as const,
       name: title,
       run: () => {
-        void send('addToMacPlaylist', id, [{ ...song }]);
-        say(`Added to ${title}`);
+        void send('addToMacPlaylist', id, [{ ...song }]).then((added) =>
+          say(added === 0 ? `Already in ${title}` : `Added to ${title}`),
+        );
       },
     })),
   ],

@@ -32,8 +32,9 @@ export type Take = (song: Song) => void;
 export const toMac =
   (id: string, title: string): Take =>
   (song) => {
-    void send('addToMacPlaylist', id, [song]);
-    say(`Added to ${title}`);
+    void send('addToMacPlaylist', id, [song]).then((added) =>
+      say(added === 0 ? `Already in ${title}` : `Added to ${title}`),
+    );
   };
 
 /** Nothing on YouTube can take a file, or anything while offline. */

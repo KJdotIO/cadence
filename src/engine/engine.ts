@@ -18,6 +18,7 @@ import type {
   QueueState,
   Repeat,
   Report,
+  Row,
   Session,
   Sleep,
   Snapshot,
@@ -92,6 +93,8 @@ export class Engine {
   search!: Search;
   pages!: Pages;
   private lyrics: Lyrics | null = null;
+  /** The entry whose place in a long song is not to be noted. */
+  private unplaced: number | null = null;
 
   /** Counts play commands, so a late answer to an old one is ignored. */
   private turn = 0;
@@ -270,6 +273,8 @@ export class Engine {
     this.ports.store.write('heard', []);
     this.ports.store.write('played', []);
     this.ports.store.write('long-places', {});
+    // Where the paused song stands must not be noted again.
+    if (this.player.status !== 'playing') this.unplaced = this.player.uid;
   }
 
   /** Albums, playlists and songs that somebody chose to play, the last one
@@ -313,7 +318,8 @@ export class Engine {
     this.cold = true;
     this.lined = undefined;
     this.setQueue(Q.jump(this.queue, entry.uid), false);
-    this.begin(entry, 'paused', 0, entry.song.duration);
+    const at = this.leftAt(entry.song.id);
+    this.begin(entry, 'paused', at, entry.song.duration);
     this.remember();
   }
 
@@ -423,6 +429,14 @@ export class Engine {
   }
 
   /** Plays these songs, from the one chosen. For lists that are not YouTube's. */
+  /** Says later whether that was the last choice, on the same account. For
+   *  what has to be looked up before it can play. */
+  hold(): () => boolean {
+    const { pages } = this;
+    const mine = ++this.chosen;
+    return () => pages === this.pages && mine === this.chosen;
+  }
+
   /** Plays the songs of a playlist or an album that `keep` accepts. */
   async playSome(id: string, keep: (songId: string) => boolean): Promise<void> {
     const { turn, pages } = this;
@@ -448,8 +462,8 @@ export class Engine {
     this.chosen++;
     this.filling = null;
     const rows = songs.map((song) => ({
-      ...song,
-      key: song.id,
+      ...this.pages.withHeart(song),
+      key: (song as Partial<Row>).key ?? song.id,
       playable: true,
     }));
     const start = rows.findIndex((row) => row.id === startId);
@@ -469,7 +483,7 @@ export class Engine {
   }
 
   /** Plays one song, and then songs like it. */
-  async playSong(chosen: Song): Promise<void> {
+  async playSong(chosen: Song, from = 0): Promise<void> {
     // A file has no radio. It plays on its own.
     if (isLocal(chosen.id)) {
       const source = { id: chosen.id, title: chosen.title };
@@ -489,7 +503,7 @@ export class Engine {
     this.notePlayedSong(song);
     this.failures = 0;
     const { pages } = this;
-    const started = this.start();
+    const started = this.start(from);
     // The song matters more than what follows it.
     const songs = await this.ports.catalogue.radio(song.id).catch(() => []);
     if (pages === this.pages && this.filling === filling) {
@@ -918,7 +932,7 @@ export class Engine {
   /** Notes how far into a long song somebody is, or forgets it at either end. */
   private keepPlace(at = this.position()): void {
     const { song, duration } = this.player;
-    if (!song || duration < LONG) return;
+    if (!song || duration < LONG || this.player.uid === this.unplaced) return;
     const { [song.id]: before, ...others } = this.longPlaces();
     const keep = at > EDGE && at < duration - EDGE;
     if (!keep && before === undefined) return;
@@ -1109,6 +1123,7 @@ export class Engine {
   }
 
   private setPlayer(change: Partial<PlayerState>): void {
+    if (change.status === 'playing') this.unplaced = null;
     this.player = { ...this.player, ...change, at: this.now() };
     this.ports.emit({ type: 'player', player: this.player });
   }

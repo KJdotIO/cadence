@@ -87,10 +87,13 @@ export function SearchPage(props: { id: string }): JSX.Element {
   createEffect(on(typed, () => setActive(null)));
 
   const link = () => readLink(typed()) !== null;
+  /** Which search or link was the last one. */
+  let asked = 0;
   const open = async (text: string) => {
     field.blur();
+    const mine = ++asked;
     const opened = (await send('openLink', text.trim())) as Opened | undefined;
-    if (!opened) return;
+    if (!opened || mine !== asked) return;
     if ('problem' in opened) return void say(opened.problem);
     setTyped(query());
     if ('place' in opened) show(opened.place);
@@ -105,6 +108,7 @@ export function SearchPage(props: { id: string }): JSX.Element {
   const lookUp = (words: string) => {
     const wanted = words.trim();
     if (!wanted) return;
+    asked++;
     field.blur();
     setTyped(wanted);
     void send('noteSearch', wanted);

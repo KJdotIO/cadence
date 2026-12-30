@@ -32,7 +32,12 @@ export const size = (bytes: number): string =>
     : `${Math.round(bytes / 1e6)} MB`;
 
 /** Beside Play on an album or a playlist: keep it all, or let it go. */
-export function KeepAll(props: { id: string; rows: Row[] }): JSX.Element {
+export function KeepAll(props: {
+  id: string;
+  rows: Row[];
+  /** More songs are still to come. */
+  partial?: boolean;
+}): JSX.Element {
   const songs = () =>
     props.rows.filter((row) => row.playable && !isLocal(row.id));
   const saved = () => songs().filter((row) => downloads().saved[row.id]);
@@ -58,10 +63,10 @@ export function KeepAll(props: { id: string; rows: Row[] }): JSX.Element {
                 type="button"
               >
                 <Icon name="download" size={18} />
-                {saved().length > 0 ? 'Download rest' : 'Download'}
+                {saved().length > 0 ? 'Download the rest' : 'Download'}
               </button>
             }
-            when={saved().length === songs().length}
+            when={!props.partial && saved().length === songs().length}
           >
             <Sure
               again={`Remove ${count(saved().length)}?`}

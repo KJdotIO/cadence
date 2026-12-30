@@ -43,6 +43,9 @@ const place = async (file: string, folder: string, name: string) => {
   }
 };
 
+/** A like belongs to an account, and downloads belong to the Mac. */
+const unhearted = ({ liked: _, ...song }: Song): Song => song;
+
 export const createDownloads = (ports: {
   store: Store;
   /** Where files go now. */
@@ -86,7 +89,7 @@ export const createDownloads = (ports: {
   const songs = new Map(
     Object.entries(
       ports.store.read<Record<string, Song>>('download-songs')?.value ?? {},
-    ),
+    ).map(([id, song]) => [id, unhearted(song)] as const),
   );
   /** The sizes of the files, looked up once and not at every percent. */
   let shelf: Pick<Downloads, 'saved' | 'bytes'> | null = null;
@@ -157,7 +160,7 @@ export const createDownloads = (ports: {
       const folder = ports.folder();
       await mkdir(folder, { recursive: true });
       files.set(song.id, await place(file, folder, fileName(song)));
-      songs.set(song.id, song);
+      songs.set(song.id, unhearted(song));
       save();
       await ports.arrived(folder);
     } finally {

@@ -343,13 +343,17 @@ export const createLibrary = (
       title: string,
       description: string,
       cover: string | null,
-    ) =>
-      change(id, (list) => {
-        if (cover === null) return { ...list, title, description };
-        dropCover(list.art);
-        const art = cover ? keepCover(cover) : undefined;
-        return { ...list, title, description, art };
-      }),
+    ) => {
+      const old = playlists.find((list) => list.id === id)?.art;
+      // The new cover is written first: a full disk must not lose the old one.
+      const art = cover ? keepCover(cover) : undefined;
+      change(id, (list) =>
+        cover === null
+          ? { ...list, title, description }
+          : { ...list, title, description, art },
+      );
+      if (cover !== null) dropCover(old);
+    },
     /** The file of a cover, by the last part of its address. */
     cover: (name: string): string | null =>
       /^[\w-]+\.jpg$/.test(name) ? join(covers, name) : null,
@@ -358,12 +362,19 @@ export const createLibrary = (
       playlists = playlists.filter((list) => list.id !== id);
       savePlaylists();
     },
-    addToPlaylist: (id: string, songs: Song[]) =>
+    /** Returns how many of the songs it did not have yet. */
+    addToPlaylist: (id: string, songs: Song[]): number => {
+      let added = 0;
       change(id, (list) => {
         const had = new Set(list.songs.map((song) => song.id));
-        const fresh = songs.filter((song) => !had.has(song.id));
+        const fresh = songs
+          .filter((song) => !had.has(song.id))
+          .map(({ liked: _, ...song }) => song);
+        added = fresh.length;
         return { ...list, songs: [...list.songs, ...fresh] };
-      }),
+      });
+      return added;
+    },
     removeFromPlaylist: (id: string, songId: string) =>
       change(id, (list) => ({
         ...list,

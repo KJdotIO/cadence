@@ -275,7 +275,7 @@ export function PlaylistPage(props: {
                       </p>
                     )}
                   </Show>
-                  <div class="cover-actions" data-net>
+                  <div class="cover-actions" data-net-actions>
                     <PlayButton
                       disabled={rows().length === 0}
                       here={playsFrom(props.id)}
@@ -291,7 +291,11 @@ export function PlaylistPage(props: {
                       <Icon name="shuffle" size={18} />
                       Shuffle
                     </button>
-                    <KeepAll id={props.id} rows={list().rows} />
+                    <KeepAll
+                      id={props.id}
+                      partial={list().partial}
+                      rows={list().rows}
+                    />
                     <Show when={own()}>
                       <button
                         aria-expanded={adding() === props.id}

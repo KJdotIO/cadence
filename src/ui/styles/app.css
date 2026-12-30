@@ -613,7 +613,13 @@
   transition: opacity 300ms ease;
 }
 
-.app[data-offline] :is([data-net], .row-liked) {
+/* Removing downloads and the menu still work offline. */
+.app[data-offline]
+  :is(
+    [data-net],
+    [data-net-actions] > :not([aria-haspopup='menu'], .keep-done, [data-net]),
+    .row-liked
+  ) {
   opacity: 0.38;
   pointer-events: none;
 }
