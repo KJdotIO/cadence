@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request stops the run for the older one.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: macos-latest
@@ -21,8 +26,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The app tests take minutes here and seconds on a Mac of your own, so run
+      # `pnpm test:app` before you push. A full release runs them again.
       - run: pnpm check
-      - run: pnpm test:app
 
   # Refuses a pull request that adds a package with a known security problem.
   dependency-review:

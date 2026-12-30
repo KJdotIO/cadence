@@ -32,11 +32,11 @@ pnpm test:app
 
 `pnpm memory` checks that the interface stays within its memory limits.
 
-CI runs `pnpm check` and `pnpm test:app` on `macos-latest` for every pull request and push to `main`.
+CI runs `pnpm check` on `macos-latest` for every pull request and push to `main`. It doesn't run `pnpm test:app`, which is slow there, so run it yourself before you open a pull request. A full release runs both.
 
 ## Releases
 
-A version change in `package.json` that merges into `main` publishes a release. See [AGENTS.md](AGENTS.md#releases) for how to number it.
+A version change in `package.json` publishes a release when it reaches `main`. A beta version also publishes from the `beta` branch. See [AGENTS.md](AGENTS.md#releases) for how to number it.
 
 ## How the code is arranged
 
