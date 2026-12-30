@@ -1044,7 +1044,12 @@ test('a song menu blocks an artist on Home and Settings restores them', async ({
   await expect(picks).toBeVisible();
   await expect(picks.getByText('Slow Tide')).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page
+    .getByRole('button', { name: 'Blocked artists 1', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Unblock Maren Vale' }).click();
+  await expect(page.getByText('No blocked artists')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.locator('.sidebar').getByText('Home', { exact: true }).click();
   await expect(picks.getByText('Slow Tide').first()).toBeVisible();
 });
@@ -1130,4 +1135,19 @@ test('untimed lyrics have no timing controls', async ({ page }) => {
   await expect(page.getByRole('group', { name: 'Lyrics timing' })).toHaveCount(
     0,
   );
+});
+
+test('filters a long list of blocked artists in place', async ({
+  page,
+  address,
+}) => {
+  await page.goto(`${address}?state=blocked`);
+  await page.keyboard.press('Meta+,');
+  await page.getByRole('button', { name: 'Blocked artists 13' }).click();
+  const filter = page.getByLabel('Filter blocked artists');
+  await filter.fill('finch');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: /Unblock/ })).toHaveCount(1);
+  await dialog.getByLabel('Unblock Oda Finch').click();
+  await expect(dialog.getByText('No matches')).toBeVisible();
 });

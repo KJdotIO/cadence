@@ -296,7 +296,21 @@ export const createDemo = (state: string | null): Bridge => {
 
   if (state === 'blocked')
     storeFor('default').write('blocked', [
-      { id: artistId('Oda Finch'), name: 'Oda Finch' },
+      ...[
+        'Oda Finch',
+        'Maren Vale',
+        'Sea Glass',
+        'North Parade',
+        'Pearl Fields',
+        'October House',
+        'Juno Hill',
+        'The Cairns',
+        'Blue Hours',
+        'Ben Noble',
+        'Lydia West',
+        'Night Swim',
+        'South Pier',
+      ].map((name) => ({ id: artistId(name), name })),
     ]);
 
   if (state === 'timing') storeFor('default').write('timing:song-0', -300);

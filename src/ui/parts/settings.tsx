@@ -1,3 +1,4 @@
+import * as Dialog from '@kobalte/core/dialog';
 import {
   createEffect,
   createSignal,
@@ -14,6 +15,8 @@ import { AccountAvatar, setRemovingAccount } from './accounts';
 import { artAddress } from './art';
 import { Discord } from './discord';
 import { Downloading } from './downloading';
+import { Filter, simple } from './filter';
+import { Icon } from './icons';
 import { Mark } from './mark';
 import { Page } from './page';
 import { Group, Sure, Toggle, Words } from './settings-parts';
@@ -45,28 +48,6 @@ export function SettingsPage(): JSX.Element {
       <div class="settings">
         <Look />
         <Listening />
-        <Show when={blocked().length}>
-          <Group title="Blocked artists">
-            <For each={blocked()}>
-              {(artist) => (
-                <div class="settings-row">
-                  <Words title={artist.name} />
-                  <button
-                    aria-label={`Unblock ${artist.name}`}
-                    class="button settings-button"
-                    data-plain
-                    onClick={() =>
-                      void send('blockArtist', artist.id, artist.name, false)
-                    }
-                    type="button"
-                  >
-                    Unblock
-                  </button>
-                </div>
-              )}
-            </For>
-          </Group>
-        </Show>
         <Lyrics />
         <Downloading />
         <Discord />
@@ -198,6 +179,7 @@ function Miniature(props: { scheme: 'light' | 'dark' }): JSX.Element {
 function Listening(): JSX.Element {
   return (
     <Group title="Playback">
+      <BlockedArtists />
       <Toggle
         about="Recently played songs come later."
         name="freshShuffle"
@@ -603,5 +585,79 @@ function UpdateRow(props: { update: Update }): JSX.Element {
         {label()}
       </button>
     </div>
+  );
+}
+
+function BlockedArtists(): JSX.Element {
+  let close!: HTMLButtonElement;
+  const [query, setQuery] = createSignal('');
+  const matches = () =>
+    blocked().filter((artist) =>
+      simple(artist.name).includes(simple(query().trim())),
+    );
+  return (
+    <Dialog.Root onOpenChange={() => setQuery('')}>
+      <Dialog.Trigger class="settings-row blocked-trigger">
+        <Words title="Blocked artists" />
+        <span>{blocked().length}</span>
+        <Icon name="forward" size={16} />
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay class="veil" />
+        <div class="dialog-place">
+          <Dialog.Content class="dialog blocked-panel" data-dark>
+            <Dialog.Title class="ask-title">Blocked artists</Dialog.Title>
+            <Show when={blocked().length > 8 || query()}>
+              <Filter
+                label="Filter blocked artists"
+                onValue={setQuery}
+                value={query()}
+              />
+            </Show>
+            <div class="scroll blocked-list">
+              <For
+                each={matches()}
+                fallback={
+                  <p>
+                    {blocked().length ? 'No matches' : 'No blocked artists'}
+                  </p>
+                }
+              >
+                {(artist) => (
+                  <div class="settings-row">
+                    <Words title={artist.name} />
+                    <button
+                      aria-label={`Unblock ${artist.name}`}
+                      class="button settings-button"
+                      data-plain
+                      onClick={(event) => {
+                        const row = event.currentTarget.parentElement;
+                        const next =
+                          row?.nextElementSibling ??
+                          row?.previousElementSibling;
+                        (next?.querySelector('button') ?? close).focus({
+                          preventScroll: true,
+                        });
+                        void send('blockArtist', artist.id, artist.name, false);
+                      }}
+                      type="button"
+                    >
+                      Unblock
+                    </button>
+                  </div>
+                )}
+              </For>
+            </div>
+            <Dialog.CloseButton
+              aria-label="Close"
+              class="icon-button dialog-close"
+              ref={close}
+            >
+              <Icon name="close" size={18} />
+            </Dialog.CloseButton>
+          </Dialog.Content>
+        </div>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
