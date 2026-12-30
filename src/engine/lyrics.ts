@@ -303,7 +303,10 @@ const SPOKEN = 0.9;
  */
 export const parseCaptions = (xml: string): LyricLine[] => {
   const written: LyricLine[] = [];
-  const said: { time: number; text: string }[] = [];
+  const said: { time: number; text: string; turn: boolean }[] = [];
+  // How captions mark that somebody else starts to speak.
+  let turned = false;
+  const speaks = (markup: string) => /(>|&gt;){2}/.test(markup);
   for (const chunk of xml.split('</p>')) {
     const start = chunk.lastIndexOf('<p ');
     const open = chunk.indexOf('>', start);
@@ -315,7 +318,15 @@ export const parseCaptions = (xml: string): LyricLine[] => {
     if (!body.includes('<s')) {
       const text = spokenText(body);
       const end = (time + millis(head, 'd')) / 1000;
-      if (text) written.push({ time: time / 1000, text, end });
+      turned ||= speaks(body);
+      if (!text) continue;
+      written.push({
+        time: time / 1000,
+        text,
+        end,
+        ...(turned && { turn: true }),
+      });
+      turned = false;
       continue;
     }
     for (const part of body.split('</s>')) {
@@ -324,7 +335,10 @@ export const parseCaptions = (xml: string): LyricLine[] => {
       if (from < 0 || to < 0) continue;
       const text = spokenText(part.slice(to + 1));
       const offset = millis(part.slice(from, to), 't');
-      if (text) said.push({ time: (time + offset) / 1000, text });
+      turned ||= speaks(part.slice(to + 1));
+      if (!text) continue;
+      said.push({ time: (time + offset) / 1000, text, turn: turned });
+      turned = false;
     }
   }
   if (said.length === 0) return written;
@@ -332,15 +346,20 @@ export const parseCaptions = (xml: string): LyricLine[] => {
   const lines: LyricLine[] = [];
   let words: NonNullable<LyricLine['words']> = [];
   let length = 0;
-  for (const [i, { time, text }] of said.entries()) {
+  let turn = false;
+  for (const [i, { time, text, turn: starts }] of said.entries()) {
+    if (words.length === 0) turn = starts;
     const next = said[i + 1];
     const end = Math.min(next?.time ?? time + SPOKEN, time + SPOKEN);
     words.push({ time, end, text: `${text} ` });
     length += text.length + 1;
     const sentence = length >= 30 && /[.?!]$/.test(text);
-    if (next && !sentence && length < 90 && next.time - time <= 3) continue;
+    const held =
+      next && !next.turn && !sentence && length < 90 && next.time - time <= 3;
+    if (held) continue;
     words.at(-1)!.text = text;
     lines.push({
+      ...(turn && { turn: true }),
       time: words[0].time,
       end,
       words,
@@ -350,4 +369,52 @@ export const parseCaptions = (xml: string): LyricLine[] => {
     length = 0;
   }
   return lines;
+};
+
+export type Paragraph = {
+  time: number;
+  /** The chapter that starts here. */
+  title?: string;
+  /** Where its first line stands among all the lines. */
+  first: number;
+  lines: LyricLine[];
+};
+
+/** Past this many letters the next sentence starts a new paragraph, and past
+ *  the second it starts one even in the middle of a sentence. */
+const FULL = 350;
+const LONGEST = 700;
+
+/** Talk set out to be read: a new paragraph for each chapter, each change of
+ *  speaker, a long pause, or enough said. */
+export const paragraphs = (
+  lines: LyricLine[],
+  chapters: { time: number; title: string }[] = [],
+): Paragraph[] => {
+  const made: Paragraph[] = [];
+  let length = 0;
+  let chapter = 0;
+  for (const [i, line] of lines.entries()) {
+    let title: string | undefined;
+    // A chapter starts with the first line that is mostly inside it.
+    const until = lines[i + 1]?.time ?? Infinity;
+    const middle = Math.min(line.time + 2, (line.time + until) / 2);
+    while (chapters[chapter] && chapters[chapter].time <= middle)
+      title = chapters[chapter++].title;
+    const before = lines[i - 1];
+    const fresh =
+      !before ||
+      title !== undefined ||
+      line.turn ||
+      line.time - (before.end ?? before.time) > 3 ||
+      (length >= FULL && /[.?!]$/.test(before.text)) ||
+      length >= LONGEST;
+    if (fresh) {
+      made.push({ time: line.time, title, first: i, lines: [] });
+      length = 0;
+    }
+    made.at(-1)!.lines.push(line);
+    length += line.text.length + 1;
+  }
+  return made;
 };

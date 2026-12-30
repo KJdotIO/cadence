@@ -1262,7 +1262,17 @@ test('an episode has chapters and a transcript', async ({ page, address }) => {
   await page.getByRole('menuitem', { name: /What the crew sang/ }).click();
   await expect(page.locator('.room')).toContainText('4:00');
   await page.locator('.room').getByLabel('Transcript').click();
-  await expect(page.locator('.lyrics-from')).toContainText('YouTube captions');
+  const transcript = page.locator('.transcript');
+  await expect(transcript).toContainText('YouTube captions');
+  const search = page.getByLabel('Search transcript');
+  await search.fill('harbour');
+  await expect(transcript.locator('mark').first()).toHaveText(/harbour/i);
+  await search.fill('zzzz');
+  await expect(transcript).toContainText('No matches');
+  await search.press('Escape');
+  await expect(transcript.locator('.transcript-time').first()).toBeVisible();
+  await transcript.getByRole('button', { name: 'Copy all' }).click();
+  await expect(page.getByText('Transcript copied')).toBeVisible();
 });
 
 test('moves the lyrics of one song without changing the setting', async ({

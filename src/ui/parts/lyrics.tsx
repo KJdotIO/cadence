@@ -15,20 +15,19 @@ import {
 
 import { BREAK, passages } from '@/engine/lyrics';
 
-import { Icon } from './icons';
 import { lineMenu } from './menus';
+import { Nudge } from './nudge';
+import { Transcript } from './transcript';
 
 import {
   keepTime,
   lyrics,
   lyricsShift,
-  nudge,
   player,
   exact,
   position,
   seek,
   send,
-  setNudge,
   settings,
 } from '../client';
 import { calm } from '../motion';
@@ -378,7 +377,7 @@ function Timed(props: {
             }
           </For>
           <Show when={props.source}>
-            {(source) => <p class="lyrics-from">{credit(source())}</p>}
+            {(source) => <p class="lyrics-from">Lyrics from {source()}</p>}
           </Show>
         </div>
       </div>
@@ -400,63 +399,7 @@ function Timed(props: {
   );
 }
 
-const credit = (source: string) =>
-  source === 'YouTube captions'
-    ? 'Transcript from YouTube captions, which can be wrong'
-    : `Lyrics from ${source}`;
-
-const STEP = 500;
-
-/** Moves the lines of this song alone, for when its timing is wrong. */
-function Nudge(): JSX.Element {
-  const [open, setOpen] = createSignal(false);
-  const value = () =>
-    nudge() === 0
-      ? 'As it is'
-      : `${Math.abs(nudge()) / 1000} s ${nudge() < 0 ? 'earlier' : 'later'}`;
-  return (
-    <div class="lyrics-nudge" data-open={open() ? '' : undefined}>
-      <Show
-        fallback={
-          <button
-            aria-label="Adjust timing"
-            class="icon-button"
-            onClick={() => setOpen(true)}
-            title="Out of time?"
-            type="button"
-          >
-            <Icon name="timing" size={16} />
-          </button>
-        }
-        when={open()}
-      >
-        <button
-          class="button"
-          onClick={() => setNudge(nudge() - STEP)}
-          type="button"
-        >
-          Earlier
-        </button>
-        <output aria-live="polite">{value()}</output>
-        <button
-          class="button"
-          onClick={() => setNudge(nudge() + STEP)}
-          type="button"
-        >
-          Later
-        </button>
-        <button
-          aria-label="Done"
-          class="icon-button"
-          onClick={() => setOpen(false)}
-          type="button"
-        >
-          <Icon name="check" size={16} />
-        </button>
-      </Show>
-    </div>
-  );
-}
+const CAPTIONS = 'YouTube captions';
 
 export function Lyrics(): JSX.Element {
   const words = () => {
@@ -465,6 +408,19 @@ export function Lyrics(): JSX.Element {
   };
   return (
     <Switch>
+      <Match
+        when={
+          words()?.status === 'synced' &&
+          words()?.source === CAPTIONS &&
+          words()
+        }
+      >
+        {(found) => (
+          <Show keyed when={found().songId}>
+            <Transcript lines={found().lines} songId={found().songId} />
+          </Show>
+        )}
+      </Match>
       <Match when={words()?.status === 'synced' && words()}>
         {(found) => (
           // A new song starts with a new view, at its own first line.

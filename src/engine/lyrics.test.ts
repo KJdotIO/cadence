@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import {
   lineAt,
+  paragraphs,
   parseCaptions,
   parseLrc,
   parseTtml,
@@ -211,4 +212,27 @@ test('keeps the lines of captions that a person wrote', () => {
   expect(parseCaptions('<p t="2000" d="1500">Hello &amp; welcome</p>')).toEqual(
     [{ time: 2, end: 3.5, text: 'Hello & welcome' }],
   );
+});
+
+test('sets talk out in paragraphs by chapter and speaker', () => {
+  const lines = parseCaptions(
+    '<p t="1000" d="900"><s>Hello</s><s t="200"> there.</s></p>' +
+      '<p t="2000" d="900"><s>&gt;&gt; Hi.</s></p>' +
+      '<p t="3000" d="900"><s>Right,</s></p>' +
+      '<p t="10000" d="900"><s>next.</s></p>',
+  );
+  expect(lines.map((line) => [line.text, line.turn])).toEqual([
+    ['Hello there.', undefined],
+    ['Hi. Right,', true],
+    ['next.', undefined],
+  ]);
+  const made = paragraphs(lines, [
+    { time: 0, title: 'Start' },
+    { time: 9.5, title: 'Later' },
+  ]);
+  expect(made.map((one) => [one.first, one.title])).toEqual([
+    [0, 'Start'],
+    [1, undefined],
+    [2, 'Later'],
+  ]);
 });

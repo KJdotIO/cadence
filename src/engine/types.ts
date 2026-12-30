@@ -263,6 +263,8 @@ export type LyricLine = {
   end?: number;
   /** When each word is sung, if the source knows. Together they are `text`. */
   words?: { time: number; end: number; text: string }[];
+  /** Somebody else starts to speak here. */
+  turn?: true;
 };
 
 /** A named part of an episode or a video, from where it starts. */

@@ -1053,3 +1053,85 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* A transcript is read, so it is set as text and can be selected. */
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.transcript-tools {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 16px;
+}
+.transcript-tools .filter {
+  width: min(280px, 60%);
+}
+.transcript-tools .button {
+  height: 30px;
+  font-size: 12px;
+}
+.transcript-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 16px 30%;
+  mask-image: linear-gradient(transparent, #000 24px, #000 90%, transparent);
+  cursor: text;
+  user-select: text;
+}
+.transcript-view section {
+  max-width: 62ch;
+  margin-bottom: 20px;
+  content-visibility: auto;
+  contain-intrinsic-height: auto 180px;
+}
+.transcript-view h3 {
+  margin: 12px 0 16px;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.transcript-time {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  cursor: pointer;
+  user-select: none;
+}
+.transcript-view p {
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.transcript-view span {
+  border-radius: 4px;
+  box-decoration-break: clone;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+.transcript-view span[aria-current] {
+  color: var(--ink);
+  background: var(--pressed);
+}
+.transcript-view mark {
+  color: #1c1c1e;
+  background: #ffd60a;
+  border-radius: 3px;
+}
+.transcript-view .transcript-note {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .transcript-time:hover {
+    color: var(--ink);
+  }
+}
