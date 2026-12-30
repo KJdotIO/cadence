@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { copyFile, mkdir, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 
@@ -172,6 +172,7 @@ function run() {
   /** The warning was agreed to for one account, not for the next. */
   const forgetConsent = () => {
     stopFetching();
+    streams.clear();
     if (engine.snapshot().settings.downloadCookies) {
       engine.set('downloadCookies', false);
     }
@@ -281,6 +282,8 @@ function run() {
     {
       report: (report) => {
         engine.report({ ...report, id: players.asked(report.id) });
+        // A file has taken over from a song of YouTube's.
+        if (isLocal(report.id)) history.end();
         // While a song changes, the report can still be about the file before.
         if (
           !isLocal(report.id) &&
@@ -296,6 +299,8 @@ function run() {
         engine.ended();
       },
       media: mediaKey,
+      // Nothing more is reported once paused, so the listen is told now.
+      paused: () => history.pause(),
       lost: () => engine.playerLost(),
     },
     (id) =>
@@ -379,12 +384,21 @@ function run() {
    *  fetched as a download is. */
   const wholeFile = async (id: string) => {
     if (!/^[\w-]{11}$/.test(id)) throw new Error('That is not a song');
-    const into = join(playbackWork, id);
-    mkdirSync(into, { recursive: true });
-    const file = await ytdlp.song(id, into, {
-      cookies: accountCookies(accounts.activePartition()),
-      signal: AbortSignal.any([fetching.signal, AbortSignal.timeout(120_000)]),
-    });
+    mkdirSync(playbackWork, { recursive: true });
+    // A folder of its own, so that clearing up one try leaves the next alone.
+    const into = mkdtempSync(join(playbackWork, `${id}-`));
+    const file = await ytdlp
+      .song(id, into, {
+        cookies: accountCookies(accounts.activePartition()),
+        signal: AbortSignal.any([
+          fetching.signal,
+          AbortSignal.timeout(120_000),
+        ]),
+      })
+      .catch((error: unknown) => {
+        rmSync(into, { recursive: true, force: true });
+        throw error;
+      });
     const { size } = statSync(file);
     const type = 'audio/mp4';
     return { url: '', file, type, size, loudness: 0, expires: Infinity };

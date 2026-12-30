@@ -136,3 +136,58 @@ test('stops a stream whose new address is for something else', async () => {
   await expect(reply.arrayBuffer()).rejects.toThrow('changed partway');
   expect((await streams.address('a')).file).toBe('/tmp/whole.m4a');
 });
+
+test('asks once for two who want a song at once, and again after clearing', async () => {
+  let asked = 0;
+  const gone: string[] = [];
+  const streams = createStreams({
+    fetch: async (url) => {
+      if (url.endsWith('sw.js_data')) {
+        const row = [];
+        row[13] = 'visitor';
+        return new Response(`)]}'\n${JSON.stringify([[0, 0, [[row]]]])}`);
+      }
+      asked++;
+      return new Response('{}');
+    },
+    fallback: async (id) => ({
+      url: '',
+      file: `/tmp/${asked}/${id}`,
+      type: 'audio/mp4',
+      size: 1,
+      loudness: 0,
+      expires: Infinity,
+    }),
+    forget: ({ file }) => gone.push(file!),
+  });
+  const [one, two] = await Promise.all([
+    streams.address('aaaaaaaaaaa'),
+    streams.address('aaaaaaaaaaa'),
+  ]);
+  expect(one).toBe(two);
+  expect(asked).toBe(1);
+  streams.clear();
+  await streams.address('aaaaaaaaaaa');
+  expect(gone).toEqual(['/tmp/1/aaaaaaaaaaa']);
+  expect(asked).toBe(2);
+});
+
+test('stops fetching when the player drops the stream', async () => {
+  let signal: AbortSignal | undefined;
+  const streams = createStreams({
+    fetch: async (url, init) => {
+      if (url.endsWith('sw.js_data')) {
+        const row = [];
+        row[13] = 'visitor';
+        return new Response(`)]}'\n${JSON.stringify([[0, 0, [[row]]]])}`);
+      }
+      if (url.includes('/player')) return Response.json(playable(10));
+      signal = init!.signal!;
+      return new Promise<Response>(() => undefined);
+    },
+  });
+  const reply = await streams.serve('a', null);
+  await expect.poll(() => signal?.aborted).toBe(false);
+  await reply.body!.cancel();
+  expect(signal?.aborted).toBe(true);
+});

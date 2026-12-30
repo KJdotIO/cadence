@@ -175,7 +175,7 @@ Cadence never loads new code while it runs. Whoever controlled that download wou
 - No code from YouTube runs outside the sign-in window.
 - Only listed YouTube requests are allowed.
 - Cookies stay in Electron's session. They are never written to our database, logs or diagnostics. If you let yt-dlp use your account, they are written to a temporary file for that one download and then deleted.
-- `diary.log` notes when Cadence starts, quits or crashes. It stays on your computer.
+- `diary.log` notes when Cadence starts, quits or crashes, and how long songs took to find or why they failed. It names no song and stays on your computer.
 
 ## Updating
 

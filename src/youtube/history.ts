@@ -110,6 +110,9 @@ export const createHistory = (
       listen.at = position;
       if (listen.at - listen.from >= EVERY) tell(listen, 'playing');
     },
+    pause: () => {
+      if (listen) tell(listen, 'paused');
+    },
     end: () => {
       if (listen) tell(listen, 'paused');
       listen = null;

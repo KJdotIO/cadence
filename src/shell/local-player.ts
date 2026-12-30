@@ -221,6 +221,7 @@ export const serveMedia = (library: Library, streams: Streams) =>
 type Events = {
   report: (report: Report) => void;
   ended: () => void;
+  paused: () => void;
   media: (action: string, time?: number) => void;
   /** The hidden page went away. */
   lost: () => void;
@@ -237,6 +238,8 @@ export const createLocalPlayer = (
       ? `${SCHEME}://local/file/${id.slice(LOCAL.length)}`
       : `${SCHEME}://local/stream/${encodeURIComponent(id)}`;
   let turn = 0;
+  /** Counts what was lined up, so that a slow one cannot replace a newer. */
+  let lining = 0;
   let window: BrowserWindow | null = null;
   let ready: Promise<void> = Promise.resolve();
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -296,6 +299,7 @@ export const createLocalPlayer = (
   const player: Player = {
     play: async (id, at = 0) => {
       const mine = ++turn;
+      lining++;
       // Nothing more is said about the song before.
       clearInterval(timer);
       const check = () => {
@@ -330,8 +334,10 @@ export const createLocalPlayer = (
     },
     skip: (id) => player.play(id),
     prepare: async (id) => {
+      const mine = ++lining;
       // A file starts at once. A song from YouTube is better asked for early.
       if (id && !isLocal(id)) await streams.address(id);
+      if (mine !== lining) throw new Superseded();
       await run(`player.prepare(${JSON.stringify(id ? source(id) : null)})`);
     },
     resume: () => {
@@ -342,6 +348,7 @@ export const createLocalPlayer = (
       turn++;
       clearInterval(timer);
       tell('player.pause()');
+      events.paused();
     },
     speed: (rate) => tell(`player.speed(${Number(rate)})`),
     seek: (seconds) => tell(`player.seek(${Number(seconds)})`),

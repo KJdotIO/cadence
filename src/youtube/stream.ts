@@ -80,7 +80,9 @@ export const createStreams = (options: {
   const visit = async () => {
     const reply = await fetch('https://www.youtube.com/sw.js_data', {
       credentials: 'omit',
+      signal: AbortSignal.timeout(10_000),
     });
+    if (!reply.ok) throw new Error(`YouTube answered ${reply.status}`);
     const data = JSON.parse((await reply.text()).slice(5)) as [
       [unknown, unknown, [[unknown[]]]],
     ];
@@ -128,8 +130,13 @@ export const createStreams = (options: {
   };
 
   const address = async (id: string): Promise<Address> => {
-    const held = await known.get(id)?.catch(() => null);
-    if (held && held.expires - Date.now() > 60_000) return held;
+    const before = known.get(id);
+    if (before) {
+      const held = await before;
+      // Somebody else asked again, or everything was forgotten, meanwhile.
+      if (known.get(id) !== before) return address(id);
+      if (held.expires - Date.now() > 60_000) return held;
+    }
     const asked = ask(id);
     known.delete(id);
     known.set(id, asked);
@@ -139,8 +146,16 @@ export const createStreams = (options: {
       void known.get(oldest)!.then(forget, () => undefined);
       known.delete(oldest);
     }
-    asked.catch(() => known.delete(id));
+    asked.catch(() => known.get(id) === asked && known.delete(id));
     return asked;
+  };
+
+  /** For another account: what was fetched as this one must not be played. */
+  const clear = () => {
+    for (const one of known.values()) {
+      void one.then(forget, () => undefined);
+    }
+    known.clear();
   };
 
   const piece = async (
@@ -149,6 +164,8 @@ export const createStreams = (options: {
     to: number,
     /** What the answer has already said it is sending. */
     told: Pick<Address, 'type' | 'size'>,
+    /** Stops when the player no longer wants the sound. */
+    gone: AbortSignal,
     tries = 1,
   ): Promise<Uint8Array> => {
     const { url, file, type, size } = await address(id);
@@ -156,10 +173,11 @@ export const createStreams = (options: {
     if (file || type !== told.type || size !== told.size) {
       throw new Error('The sound changed partway');
     }
+    gone.throwIfAborted();
     const reply = await fetch(url, {
       credentials: 'omit',
       headers: { range: `bytes=${from}-${to}`, 'user-agent': AGENT },
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.any([gone, AbortSignal.timeout(30_000)]),
     });
     if (reply.ok) return new Uint8Array(await reply.arrayBuffer());
     // An address can stop working before its time. And YouTube is trying out a
@@ -168,7 +186,7 @@ export const createStreams = (options: {
     known.delete(id);
     if (reply.status === 403) visitor = undefined;
     note?.(`YouTube answered ${reply.status} at byte ${from}`);
-    if (tries < TRIES) return piece(id, from, to, told, tries + 1);
+    if (tries < TRIES) return piece(id, from, to, told, gone, tries + 1);
     throw new Error(`YouTube answered ${reply.status}`);
   };
 
@@ -180,14 +198,16 @@ export const createStreams = (options: {
     const end = asked?.[2] ? Math.min(size - 1, Number(asked[2])) : size - 1;
     if (start > end) return new Response(null, { status: 416 });
     let at = start;
+    const gone = new AbortController();
     const body = new ReadableStream<Uint8Array>({
       pull: async (out) => {
         const to = Math.min(end, at + PIECE - 1);
-        const got = await piece(id, at, to, { size, type });
+        const got = await piece(id, at, to, { size, type }, gone.signal);
         out.enqueue(got);
         at += got.length;
         if (at > end || got.length === 0) out.close();
       },
+      cancel: () => gone.abort(),
     });
     return new Response(body, {
       status: asked ? 206 : 200,
@@ -201,7 +221,7 @@ export const createStreams = (options: {
     });
   };
 
-  return { address, serve };
+  return { address, serve, clear };
 };
 
 export type Streams = ReturnType<typeof createStreams>;

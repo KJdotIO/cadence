@@ -210,10 +210,12 @@ export const createYouTube = (events: Events, options: Options) => {
       throw new Error('Nothing is changed while rehearsing');
     }
     await gate.ready();
+    // The account can change before the answer comes.
+    const partition = currentPartition;
     try {
       return read(await transport.request(path, body));
     } catch (error) {
-      if (error instanceof SignInNeeded) events.signedOut(currentPartition);
+      if (error instanceof SignInNeeded) events.signedOut(partition);
       throw error;
     }
   };

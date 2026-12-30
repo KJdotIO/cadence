@@ -20,6 +20,8 @@ You must never wait for something that Cadence could already have known. This pa
 
 Measure memory the way Activity Monitor does, with `footprint`, added up over all of Cadence's processes. Most of it belongs to Chromium's drawing. These keep it down:
 
+As a guide, on an M3 Pro while a song plays: about 540 MB with the window on screen, 420 MB with "Reduce effects", 310 MB hidden and 150 MB with the window closed.
+
 **No YouTube page.** Cadence asks YouTube for data and sound itself. One hidden page with an audio element makes all the sound, and it draws nothing.
 
 **Close what stays hidden.** A window you hid is closed after two minutes. Music carries on.
