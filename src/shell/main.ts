@@ -584,7 +584,19 @@ function run() {
     stopDownloads: () => downloads.stop(),
     reconnect: () => youtube.wake(),
     removeDownload: async (songId) => {
-      await downloads.remove(songId, (path) => shell.trashItem(path));
+      const done = await downloads
+        .remove(songId, (path) => shell.trashItem(path))
+        .catch(() => 'failed' as const);
+      emit({
+        type: 'notice',
+        text: {
+          discarded: 'Download moved to the Bin',
+          kept: 'That file has changed, so it stays in your folder.',
+          gone: 'Download removed',
+          failed: 'That file couldn’t be moved to the Bin.',
+        }[done],
+        undo: false,
+      });
       await library.scan();
     },
     chooseDownloadFolder: async () => {

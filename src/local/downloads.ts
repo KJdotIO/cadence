@@ -213,16 +213,22 @@ export const createDownloads = (ports: {
       now?.stop.abort();
       ports.changed();
     },
-    /** Takes a song's file away, in the manner that `discard` has. */
-    remove: async (id: string, discard: (path: string) => Promise<unknown>) => {
+    /** Takes a song's file away, in the manner that `discard` has, and says
+     *  what became of it. */
+    remove: async (
+      id: string,
+      discard: (path: string) => Promise<unknown>,
+    ): Promise<'discarded' | 'kept' | 'gone'> => {
       const path = files.get(id);
-      if (!path) return;
+      if (!path) return 'gone';
       // Something else may stand at that path by now. It stays.
-      if (readNote(path) === noteOf(id)) await discard(path);
+      const ours = readNote(path) === noteOf(id);
+      if (ours) await discard(path);
       files.delete(id);
       songs.delete(id);
       save();
       ports.changed();
+      return ours ? 'discarded' : existsSync(path) ? 'kept' : 'gone';
     },
     /** The song on YouTube Music that a file of the library came from. */
     origin: (localId: string): Song | null => {

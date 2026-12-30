@@ -181,9 +181,8 @@ function Keep(props: { song: Row }): JSX.Element {
         class="row-keep"
         onClick={(event) => {
           event.stopPropagation();
-          if (!saved()) return void send('download', [{ ...props.song }]);
-          void send('removeDownload', props.song.id);
-          say('Download moved to the Bin');
+          if (saved()) void send('removeDownload', props.song.id);
+          else void send('download', [{ ...props.song }]);
         }}
         tabindex="-1"
         title={saved() ? 'Remove download' : 'Download'}

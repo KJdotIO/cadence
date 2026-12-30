@@ -106,7 +106,10 @@ test('keeps a song as a tagged file, once', async () => {
   expect(downloads.view().saved.aaaaaaaaaaa).toBe(idOf(first));
   expect(downloads.view().pending).toEqual([]);
 
-  await downloads.remove('aaaaaaaaaaa', async (file) => fs.rmSync(file));
+  const gone = await downloads.remove('aaaaaaaaaaa', async (file) =>
+    fs.rmSync(file),
+  );
+  expect(gone).toBe('discarded');
   expect(downloads.view().saved.aaaaaaaaaaa).toBeUndefined();
   expect(fs.existsSync(first)).toBe(false);
 });
@@ -141,7 +144,9 @@ test('leaves alone a file that took the place of a download', async () => {
   fs.rmSync(file);
   m4a(file);
   let discarded = 0;
-  await downloads.remove('aaaaaaaaaaa', async () => void discarded++);
+  expect(
+    await downloads.remove('aaaaaaaaaaa', async () => void discarded++),
+  ).toBe('kept');
   expect(discarded).toBe(0);
   expect(fs.existsSync(file)).toBe(true);
 });
