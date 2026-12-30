@@ -59,6 +59,8 @@ const MOST_PLAYED = 12;
 const SETTLED = 300;
 /** Going back after this many seconds restarts the song instead. */
 const RESTART_AFTER = 3;
+/** How long Fresh Shuffle waits for a whole playlist before it starts. */
+const WAIT_FOR_ALL = 2500;
 /** Give up when this many songs in a row will not play. */
 const MOST_FAILURES = 3;
 
@@ -110,6 +112,8 @@ export class Engine {
   private filling: { id: string; from: number } | null = null;
   private lyricsAsked = 0;
   private failures = 0;
+  /** Where the last freeze was retried. */
+  private stuck: { uid: number | null; at: number } | null = null;
   /** The song the player will move to by itself. */
   private lined: string | null | undefined;
   private lineUpTimer?: ReturnType<typeof setTimeout>;
@@ -457,17 +461,26 @@ export class Engine {
       shuffle &&
       key === null &&
       this.settings.freshShuffle;
-    const rows = whole
-      ? await pages.allSongs(id)
-      : playlist && pages.playable(playlist);
+    // A very long list takes a while, and the music doesn't wait for all of it.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (whole) {
+      await Promise.race([
+        pages.allSongs(id),
+        new Promise((done) => (timer = setTimeout(done, WAIT_FOR_ALL))),
+      ]);
+      clearTimeout(timer);
+    }
     // Something else was chosen in the meantime.
     if (pages !== this.pages || mine !== this.chosen || turn !== this.turn) {
       return;
     }
-    if (!playlist || !rows) {
+    if (!playlist) {
       this.notice('That didn’t load. Try again.');
       return;
     }
+    // Whatever has arrived by now. The rest joins the queue as it comes.
+    const list = pages.playlist(id) ?? playlist;
+    const rows = pages.playable(list);
     if (rows.length === 0) return;
     const found = rows.findIndex((row) => row.key === key);
     // An artist's page names the same songs by their ids.
@@ -491,8 +504,7 @@ export class Engine {
         this.heard(),
       ),
     );
-    this.filling =
-      !whole && playlist.partial ? { id, from: playlist.rows.length } : null;
+    this.filling = list.partial ? { id, from: list.rows.length } : null;
     this.failures = 0;
     await this.start();
   }
@@ -939,7 +951,7 @@ export class Engine {
     }
 
     if (report.stalled && player.status === 'playing') {
-      void this.start(report.position, false, true);
+      this.recover(player.song, report.position);
       return;
     }
     const speed =
@@ -1215,9 +1227,7 @@ export class Engine {
       if (turn !== this.turn || error instanceof Superseded) return;
       this.failures++;
       const next = this.following();
-      const offline =
-        !isLocal(entry.song.id) &&
-        (this.session === 'offline' || this.ports.offline?.());
+      const offline = this.isOffline(entry.song);
       if (!offline && !retry && next && this.failures < MOST_FAILURES) {
         this.notice(`${entry.song.title} couldn’t be played`);
         await this.go(next);
@@ -1227,16 +1237,43 @@ export class Engine {
       if (!retry && this.failures > 1) {
         this.notice(`${this.failures} songs couldn’t be played`);
       }
-      // YouTube may have started something else. It stops, and what it still
-      // says no longer matters.
-      this.ports.player.pause();
-      this.cold = true;
-      this.setPlayer({
-        status: 'error',
-        error: offline ? 'You’re offline' : 'Can’t play this',
-      });
-      this.remember();
+      this.stopWithError(offline);
     }
+  }
+
+  private isOffline(song: Song): boolean {
+    return (
+      !isLocal(song.id) &&
+      (this.session === 'offline' || Boolean(this.ports.offline?.()))
+    );
+  }
+
+  private stopWithError(offline: boolean): void {
+    // YouTube may have started something else. It stops, and what it still
+    // says no longer matters.
+    this.ports.player.pause();
+    this.cold = true;
+    this.setPlayer({
+      status: 'error',
+      error: offline ? 'You’re offline' : 'Can’t play this',
+    });
+    this.remember();
+  }
+
+  /** A first freeze is retried. A second one in the same place is not, or the
+   *  song would start over for ever. */
+  private recover(song: Song, position: number): void {
+    const { uid } = this.player;
+    const again =
+      this.stuck?.uid === uid && Math.abs(position - this.stuck.at) < 5;
+    this.stuck = again ? null : { uid, at: position };
+    if (!again) {
+      void this.start(position, false, true);
+      return;
+    }
+    this.turn++;
+    this.setPlayer({ position });
+    this.stopWithError(this.isOffline(song));
   }
 
   /** What Next plays. Repeating one song does not hold it back. */

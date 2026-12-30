@@ -1,3 +1,5 @@
+import { mock } from 'node:test';
+
 import { expect, test } from '@playwright/test';
 
 import {
@@ -1166,19 +1168,52 @@ test('a later pick wins while a full shuffle loads, and an explicit row starts i
   expect(engine.snapshot().queue.entries).toHaveLength(3);
 });
 
-test('a failed last page keeps the old queue instead of shuffling the first page', async () => {
-  const { engine, events } = setUp({
+test('a failed last page still shuffles the songs that arrived', async () => {
+  const { engine, calls } = setUp({
     catalogue: longList(async () => {
       throw new Error('offline');
     }),
   });
   engine.setSession('ready');
-  await engine.playSong(song('before'));
-  const before = queued(engine);
+  engine.set('freshShuffle', true);
   await engine.playList('p', null, true);
-  expect(queued(engine)).toBe(before);
-  expect(events.at(-1)).toMatchObject({
-    type: 'notice',
-    text: 'That didn’t load. Try again.',
+  expect(calls).toHaveLength(1);
+});
+
+test('a song that freezes twice in one place stops instead of looping', async () => {
+  const { engine, calls } = await playing();
+  const stopped = {
+    id: 'a',
+    position: 36,
+    duration: 100,
+    playing: true,
+    stalled: true,
+  };
+  engine.report(stopped);
+  await settle();
+  engine.report({ ...stopped, stalled: false });
+  engine.report(stopped);
+  await settle();
+  expect(engine.snapshot().player).toMatchObject({
+    status: 'error',
+    error: 'Can’t play this',
+    position: 36,
   });
+  expect(calls.filter((call) => call === 'play a 36')).toHaveLength(1);
+  expect(queued(engine)).toBe('abd');
+});
+
+test('Fresh Shuffle starts with what it has when a long list is slow', async () => {
+  const rest = Promise.withResolvers<void>();
+  const { engine, calls } = setUp({ catalogue: longList(() => rest.promise) });
+  engine.setSession('ready');
+  engine.set('freshShuffle', true);
+  const started = engine.playList('p', null, true);
+  await settle();
+  expect(calls).toEqual([]);
+  mock.timers.tick(2500);
+  await started;
+  expect(calls).toHaveLength(1);
+  rest.resolve();
+  await settle();
 });
