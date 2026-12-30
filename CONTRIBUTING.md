@@ -32,7 +32,7 @@ pnpm test:app
 
 `pnpm memory` checks that the interface stays within its memory limits.
 
-CI runs `pnpm check` on `macos-latest` for every pull request and push to `main`. It doesn't run `pnpm test:app`, which is slow there, so run it yourself before you open a pull request. A full release runs both.
+CI runs `pnpm check` on `macos-latest` for every pull request and push to `main`. It doesn't run `pnpm test:app`, which is slow there, so run it yourself before you open a pull request. A full release runs both. Every release also runs `pnpm test:images` to check signed macOS disk images.
 
 ## Releases
 

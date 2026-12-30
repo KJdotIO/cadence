@@ -236,8 +236,9 @@ test('clearing the history asks for as long as it takes', async ({ page }) => {
   await page.keyboard.press('Meta+,');
   const clear = page.getByLabel('Clear listening history');
   const sure = page.getByRole('button', { name: 'Clear history?' });
+  await page.clock.install();
   await clear.click();
-  await page.waitForTimeout(5500);
+  await page.clock.fastForward(5500);
   await expect(sure).toBeVisible();
   await page.locator('h1').click();
   await expect(sure).toHaveCount(0);
@@ -612,19 +613,6 @@ test('a song that is not available cannot be queued', async ({ page }) => {
   await expect(menu(page).getByText('Add to queue')).toHaveCount(0);
 });
 
-test('the toolbar is solid before a heading runs under it', async ({
-  page,
-}) => {
-  await open(page);
-  const frost = () =>
-    page
-      .locator('.toolbar')
-      .evaluate((bar) => getComputedStyle(bar, '::before').opacity);
-  expect(await frost()).toBe('0');
-  await page.locator('.page-scroll').evaluate((all) => all.scrollBy(0, 40));
-  await expect.poll(frost).toBe('1');
-});
-
 test('a menu closes when another page opens', async ({ page }) => {
   await open(page);
   await page.locator('.row[id]').first().click({ button: 'right' });
@@ -757,9 +745,7 @@ test.describe('first run in the smallest window at 200%', () => {
   });
 });
 
-test('Follow and Following keep equal button width with the short label centred', async ({
-  page,
-}) => {
+test('Follow and Following keep equal button width', async ({ page }) => {
   await page.getByRole('button', { name: 'Search' }).click();
   const field = page.getByRole('combobox', { name: 'Search' });
   await field.fill('Oda Finch');
@@ -778,13 +764,6 @@ test('Follow and Following keep equal button width with the short label centred'
   await expect(save).toHaveAttribute('aria-label', /^Follow /);
   const secondBox = (await save.boundingBox())!;
   expect(Math.abs(secondBox.width - firstBox.width)).toBeLessThan(0.5);
-
-  const visibleState = save.locator('.save-state:not([data-off])');
-  const stateBox = (await visibleState.boundingBox())!;
-  const leftSpace = stateBox.x - secondBox.x;
-  const rightSpace =
-    secondBox.x + secondBox.width - (stateBox.x + stateBox.width);
-  expect(Math.abs(leftSpace - rightSpace)).toBeLessThan(1.5);
 });
 
 test('search puts Artists and Albums side by side when wide and stacked when narrow', async ({

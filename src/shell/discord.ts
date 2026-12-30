@@ -57,7 +57,7 @@ const same = (a: Activity | null, b: Activity | null): boolean => {
 
 /** Tells the Discord app on this computer what plays. Nothing goes to a server
  *  of ours, and without Discord nothing happens. */
-export const createDiscord = (folder = tmpdir(), app = APP) => {
+export const createDiscord = (folder = tmpdir(), app = APP, pause = PAUSE) => {
   let wanted: Activity | null = null;
   let shown: Activity | null = null;
   let socket: Socket | null = null;
@@ -70,7 +70,7 @@ export const createDiscord = (folder = tmpdir(), app = APP) => {
   const send = () => {
     clearTimeout(sending);
     if (!ready || same(wanted, shown)) return;
-    const wait = sent + PAUSE - Date.now();
+    const wait = sent + pause - Date.now();
     if (wait > 0) {
       sending = setTimeout(send, wait);
       return;

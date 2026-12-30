@@ -30,7 +30,13 @@ import {
   type TimedLyrics,
 } from './types';
 
+const schedule = (run: () => void, ms: number) => {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
+};
+
 type Ports = {
+  schedule?: typeof schedule;
   player: Player;
   catalogue: Catalogue;
   timedLyrics: TimedLyrics;
@@ -116,7 +122,7 @@ export class Engine {
   private stuck: { uid: number | null; at: number } | null = null;
   /** The song the player will move to by itself. */
   private lined: string | null | undefined;
-  private lineUpTimer?: ReturnType<typeof setTimeout>;
+  private lineUpTimer?: () => void;
   /** A restored song that the player has not loaded yet. */
   private cold = false;
   private lastSaved = 0;
@@ -127,7 +133,7 @@ export class Engine {
   private podcastSpeed = 1;
   private marked: number | null = null;
   private sleep: Sleep = null;
-  private sleepTimer?: ReturnType<typeof setTimeout>;
+  private sleepTimer?: () => void;
   /** Takes back the last change, however long ago its message left. */
   private undoing: (() => void) | null = null;
   /** The entry that has been counted as heard. */
@@ -210,7 +216,7 @@ export class Engine {
     } else {
       this.ports.player.pause();
     }
-    clearTimeout(this.lineUpTimer);
+    this.lineUpTimer?.();
     this.turn++;
     this.chosen++;
     this.lyricsAsked++;
@@ -348,11 +354,11 @@ export class Engine {
    *  at all with `0`. */
   setSleep(minutes: number): void {
     if (minutes === 0 && this.sleep === null) return;
-    clearTimeout(this.sleepTimer);
+    this.sleepTimer?.();
     const sleep: Sleep =
       minutes < 0 ? 'song' : minutes > 0 ? this.now() + minutes * 60_000 : null;
     if (typeof sleep === 'number') {
-      this.sleepTimer = setTimeout(() => {
+      this.sleepTimer = (this.ports.schedule ?? schedule)(() => {
         this.setSleep(0);
         this.pause();
       }, minutes * 60_000);
@@ -462,13 +468,16 @@ export class Engine {
       key === null &&
       this.settings.freshShuffle;
     // A very long list takes a while, and the music doesn't wait for all of it.
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: (() => void) | undefined;
     if (whole) {
       await Promise.race([
         pages.allSongs(id),
-        new Promise((done) => (timer = setTimeout(done, WAIT_FOR_ALL))),
+        new Promise<void>(
+          (done) =>
+            (timer = (this.ports.schedule ?? schedule)(done, WAIT_FOR_ALL)),
+        ),
       ]);
-      clearTimeout(timer);
+      timer?.();
     }
     // Something else was chosen in the meantime.
     if (pages !== this.pages || mine !== this.chosen || turn !== this.turn) {
@@ -1208,7 +1217,7 @@ export class Engine {
     const turn = ++this.turn;
     this.cold = false;
     this.lined = undefined;
-    clearTimeout(this.lineUpTimer);
+    this.lineUpTimer?.();
     this.early = 0;
     this.begin(entry, 'loading', at, entry.song.duration);
     try {
@@ -1313,8 +1322,8 @@ export class Engine {
 
   /** Gives the player the song that follows, once things have settled. */
   private lineUp(wait: number): void {
-    clearTimeout(this.lineUpTimer);
-    this.lineUpTimer = setTimeout(() => {
+    this.lineUpTimer?.();
+    this.lineUpTimer = (this.ports.schedule ?? schedule)(() => {
       const { status } = this.player;
       if (this.cold || status === 'loading' || status === 'idle') return;
       // Repeating one song is the player's own loop.

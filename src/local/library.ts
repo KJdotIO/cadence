@@ -103,6 +103,7 @@ export const createLibrary = (
   onChange: (view: LocalView) => void,
   /** Where the covers of Mac playlists are kept. */
   covers = '',
+  watchDelay = 800,
 ) => {
   const read = <T>(key: string, otherwise: T): T =>
     store.read<T>(key)?.value ?? otherwise;
@@ -226,7 +227,7 @@ export const createLibrary = (
           if (name?.split(sep).some((part) => part.startsWith('.'))) return;
           // A copy arrives in many steps. One look after the last is enough.
           clearTimeout(soon);
-          soon = setTimeout(() => void scan(), 800);
+          soon = setTimeout(() => void scan(), watchDelay);
         });
         watcher.on('error', () => {
           watcher.close();

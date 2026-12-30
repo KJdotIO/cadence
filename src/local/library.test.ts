@@ -235,21 +235,25 @@ test('changes a front cover and keeps the other pictures', () => {
 });
 
 test('notices a file that arrives and one that goes', async () => {
-  const library = createLibrary(memory(), () => undefined);
+  const library = createLibrary(memory(), () => undefined, '', 10);
   await library.addFolder(folder);
   library.watch();
   const file = path.join(folder, 'Late.wav');
-  fs.writeFileSync(file, wav());
-  await expect
-    .poll(() => library.view().songs.map((song) => song.title), {
-      timeout: 8000,
-    })
-    .toEqual(['Late']);
-  fs.rmSync(file);
-  await expect
-    .poll(() => library.view().songs.length, { timeout: 8000 })
-    .toBe(0);
-  library.close();
+  try {
+    // macOS can miss a change while the watcher starts. Repeat the write
+    // until the watcher reports it.
+    await expect
+      .poll(() => {
+        const titles = library.view().songs.map((song) => song.title);
+        if (!titles.length) fs.writeFileSync(file, wav());
+        return titles;
+      })
+      .toEqual(['Late']);
+    fs.rmSync(file);
+    await expect.poll(() => library.view().songs.length).toBe(0);
+  } finally {
+    library.close();
+  }
 });
 
 test('plays the downloaded file of a song when YouTube is away', async () => {

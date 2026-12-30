@@ -84,7 +84,7 @@ const versionOf = (app: string) =>
     .readFileSync(path.join(app, 'Contents', 'Info.plist'), 'utf8')
     .match(/ShortVersionString<\/key><string>([^<]+)/)?.[1];
 
-test('a signed release is staged, swapped in and tidied away', async () => {
+test('@image a signed release is staged, swapped in and tidied away', async () => {
   const bundle = makeApp(apps, '1.0.0');
   const staged = await update(bundle, release('2.0.0'));
   expect(versionOf(bundle)).toBe('1.0.0');
@@ -95,12 +95,14 @@ test('a signed release is staged, swapped in and tidied away', async () => {
   expect(fs.readdirSync(apps)).toEqual(['Cadence Test.app']);
 });
 
-test('refuses a bad signature, another app and another version', async () => {
+test('refuses a bad signature', async () => {
   const bundle = makeApp(apps, '1.0.0');
-  const forged = release('2.0.0');
-  forged.signature = Buffer.alloc(64);
+  const forged = { image: Buffer.from('invalid'), signature: Buffer.alloc(64) };
 
   await expect(update(bundle, forged)).rejects.toThrow('isn’t signed');
+});
+test('@image refuses another app and another version', async () => {
+  const bundle = makeApp(apps, '1.0.0');
   await expect(update(bundle, release('2.0.0', 'other.app'))).rejects.toThrow(
     'different app',
   );
@@ -110,9 +112,9 @@ test('refuses a bad signature, another app and another version', async () => {
   expect(fs.readdirSync(apps)).toEqual(['Cadence Test.app']);
 });
 
-test('a swap that fails puts the running app back', async () => {
+test('a swap that fails puts the running app back', () => {
   const bundle = makeApp(apps, '1.0.0');
-  const staged = await update(bundle, release('2.0.0'));
+  const staged = makeApp(folder, '2.0.0');
   let moves = 0;
 
   expect(() =>

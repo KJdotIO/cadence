@@ -20,14 +20,31 @@ import type {
  *  it pass. */
 
 export const useClock = (): void => {
-  // Playwright's own limit would run on this clock too.
-  test.describe.configure({ timeout: 0 });
   test.beforeEach(() =>
-    mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000_000 }),
+    mock.timers.enable({ apis: ['Date'], now: 1_000_000_000 }),
   );
-  test.afterEach(() => mock.timers.reset());
+  test.afterEach(() => {
+    pending.clear();
+    mock.timers.reset();
+  });
 };
-export const pass = (seconds: number) => mock.timers.tick(seconds * 1000);
+// Leave Playwright's deadline on the real clock.
+const pending = new Set<{ at: number; run: () => void }>();
+export const schedule = (run: () => void, ms: number) => {
+  const job = { at: Date.now() + ms, run };
+  pending.add(job);
+  return () => {
+    pending.delete(job);
+  };
+};
+export const pass = (seconds: number) => {
+  mock.timers.tick(seconds * 1000);
+  for (const job of pending) {
+    if (job.at > Date.now()) continue;
+    pending.delete(job);
+    job.run();
+  }
+};
 /** Lets everything happen that waits for nothing but its turn. */
 export const settle = () => new Promise((done) => setImmediate(done));
 
@@ -100,6 +117,7 @@ export const setUp = (options: Options = {}) => {
   };
   const store = options.store ?? memory();
   const engine = new Engine({
+    schedule,
     player: {
       play: start('play'),
       skip: start('skip'),

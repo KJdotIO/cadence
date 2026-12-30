@@ -54,6 +54,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm check
+          pnpm test:images
           # A full release reaches everyone, so it also waits for the app tests.
           if [[ "$VERSION" != *-* ]]; then pnpm test:app; fi
           pnpm dist

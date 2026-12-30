@@ -1,5 +1,3 @@
-import { mock } from 'node:test';
-
 import { expect, test } from '@playwright/test';
 
 import {
@@ -1211,7 +1209,7 @@ test('Fresh Shuffle starts with what it has when a long list is slow', async () 
   const started = engine.playList('p', null, true);
   await settle();
   expect(calls).toEqual([]);
-  mock.timers.tick(2500);
+  pass(2.5);
   await started;
   expect(calls).toHaveLength(1);
   rest.resolve();
