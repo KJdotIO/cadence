@@ -499,6 +499,7 @@
   :is(
     [data-icon='search'] path:nth-child(1),
     [data-icon='home'] path:nth-child(2),
+    [data-icon='podcasts'] path:is(:nth-child(1), :nth-child(2)),
     [data-icon='explore'] path:nth-child(1),
     [data-icon='library'] path:nth-child(3),
     [data-icon='settings'] path:is(:nth-child(3), :nth-child(6))
@@ -513,6 +514,45 @@
 [data-icon='explore'] path:nth-child(2) {
   transform-origin: 12px 12px;
   transition-duration: 520ms;
+}
+
+[data-icon='podcasts'] path:nth-child(n + 3) {
+  transform-origin: 12px 10px;
+}
+
+/* A ring leaves the middle and settles. */
+@keyframes place-on-air {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+
+  60% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+/* The roof lifts off and lands. */
+@keyframes place-roof {
+  40% {
+    transform: translateY(-2.5px);
+  }
+
+  72% {
+    transform: translateY(0.4px);
+  }
+}
+
+/* The door grows in from the floor. */
+@keyframes place-door {
+  from {
+    transform: scaleY(0.2);
+  }
+}
+
+[data-icon='home'] path:nth-child(3) {
+  transform-origin: 12px 19.5px;
 }
 
 @keyframes place-chosen {
@@ -544,6 +584,42 @@
 
   .place[aria-current='page'] [data-icon='search'] svg {
     animation-name: place-searched;
+  }
+
+  .place:hover [data-icon='podcasts'] path:nth-child(3) {
+    transform: scale(1.07);
+  }
+
+  .place:hover [data-icon='podcasts'] path:nth-child(4) {
+    transform: scale(1.09);
+  }
+
+  .place:hover [data-icon='home'] path:nth-child(1) {
+    transform: translateY(-1px);
+  }
+
+  .place[aria-current='page']
+    :is([data-icon='home'], [data-icon='podcasts'])
+    svg {
+    animation: none;
+  }
+
+  .place[aria-current='page'] [data-icon='home'] path:nth-child(1) {
+    animation: place-roof 460ms var(--ease-out);
+  }
+
+  .place[aria-current='page'] [data-icon='home'] path:nth-child(3) {
+    animation: place-door 420ms 120ms var(--ease-out) backwards;
+  }
+
+  .place[aria-current='page'] [data-icon='podcasts'] {
+    path:nth-child(3) {
+      animation: place-on-air 480ms var(--ease-out) backwards;
+    }
+
+    path:nth-child(4) {
+      animation: place-on-air 480ms 110ms var(--ease-out) backwards;
+    }
   }
 
   /* The needle goes all the way round. */
