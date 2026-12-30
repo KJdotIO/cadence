@@ -1,5 +1,6 @@
 /** Reads and writes what an audio file says about itself. */
-import { basename, dirname, extname, relative, sep } from 'node:path';
+import { copyFileSync, constants, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, extname, join, relative, sep } from 'node:path';
 
 import {
   ByteVector,
@@ -69,7 +70,7 @@ export const readFacts = (path: string, root?: string): FileFacts => {
       artists: tag.performers.length > 0 ? tag.performers : named.artists,
       album: tag.album?.trim() || named.album,
       duration: Math.round((properties?.durationMilliseconds ?? 0) / 1000),
-      hasArt: tag.pictures.length > 0,
+      hasArt: frontOf(tag.pictures) !== undefined,
     }));
   } catch {
     return { ...named, duration: 0, hasArt: false };
@@ -98,12 +99,18 @@ export const readLyrics = (path: string): string | null => {
   }
 };
 
+/** The picture that stands for the song. A file can carry others, and
+ *  attachments that only look like pictures. */
+const frontOf = (pictures: TagFile['tag']['pictures']) =>
+  pictures.find((one) => one.type === PictureType.FrontCover) ??
+  pictures.find((one) => one.type !== PictureType.NotAPicture);
+
 export const readArt = (
   path: string,
 ): { data: Uint8Array; type: string } | null => {
   try {
     return open(path, ({ tag }) => {
-      const picture = tag.pictures[0];
+      const picture = frontOf(tag.pictures);
       if (!picture) return null;
       return {
         data: picture.data.toByteArray(),
@@ -121,33 +128,61 @@ const list = (words: string) =>
     .map((one) => one.trim())
     .filter(Boolean);
 
-/** Changes the file itself. `cover` is a JPEG in base64, `''` to remove the
- *  cover, or `null` to leave it. */
+/** The note in a file that Cadence downloaded, or `null`. */
+export const readNote = (path: string): string | null => {
+  try {
+    return open(path, ({ tag }) => tag.comment ?? null);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Changes the file itself. `cover` is a JPEG in base64, `''` to remove the
+ * cover, or `null` to leave it. A copy is changed and then takes the file's
+ * place, so that a full disk or a crash can't leave half a file.
+ */
 export const writeDetails = (
   path: string,
   details: Details,
   cover: string | null,
-): void =>
-  open(path, (file) => {
-    const { tag } = file;
-    tag.title = details.title;
-    tag.performers = details.artists;
-    tag.album = details.album;
-    tag.albumArtists = list(details.albumArtist);
-    tag.genres = list(details.genre);
-    tag.year = details.year;
-    tag.track = details.track;
-    if (cover !== null) {
-      tag.pictures = cover
-        ? [
-            Picture.fromFullData(
-              ByteVector.fromByteArray(Buffer.from(cover, 'base64')),
-              PictureType.FrontCover,
-              'image/jpeg',
-              'Cover',
-            ),
-          ]
-        : [];
-    }
-    file.save();
-  });
+  note?: string,
+): void => {
+  // Hidden, so that a scan passes it by, and with the same kind of ending.
+  const copy = join(dirname(path), `.cadence-edit${extname(path)}`);
+  try {
+    // Shares the disk's blocks where the disk can, and copies where it can't.
+    copyFileSync(path, copy, constants.COPYFILE_FICLONE);
+    open(copy, (file) => {
+      const { tag } = file;
+      tag.title = details.title;
+      tag.performers = details.artists;
+      tag.album = details.album;
+      tag.albumArtists = list(details.albumArtist);
+      tag.genres = list(details.genre);
+      tag.year = details.year;
+      tag.track = details.track;
+      if (note !== undefined) tag.comment = note;
+      if (cover !== null) {
+        const all = tag.pictures;
+        const front = frontOf(all);
+        const others = all.filter((one) => one !== front);
+        const chosen = cover
+          ? [
+              Picture.fromFullData(
+                ByteVector.fromByteArray(Buffer.from(cover, 'base64')),
+                PictureType.FrontCover,
+                'image/jpeg',
+                'Cover',
+              ),
+            ]
+          : [];
+        tag.pictures = [...chosen, ...others];
+      }
+      file.save();
+    });
+    renameSync(copy, path);
+  } finally {
+    rmSync(copy, { force: true });
+  }
+};

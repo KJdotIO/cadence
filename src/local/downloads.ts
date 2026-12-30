@@ -8,7 +8,7 @@ import { constants, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { idOf } from './library';
-import { writeDetails } from './tags';
+import { readNote, writeDetails } from './tags';
 
 import type { Downloads, Song, Store } from '@/engine/types';
 
@@ -16,6 +16,9 @@ import type { Downloads, Song, Store } from '@/engine/types';
 const PAUSE = 3000;
 /** So many failures in a row say that the rest would fail too. */
 const GIVE_UP = 3;
+
+/** Written into each file, to know it again before it is taken away. */
+const noteOf = (id: string) => `Downloaded with Cadence (${id})`;
 
 /** "Artist - Title", with nothing that a file's name can't hold. */
 export const fileName = (song: Pick<Song, 'title' | 'artists'>): string =>
@@ -73,12 +76,23 @@ export const createDownloads = (ports: {
 
   const save = () => ports.store.write('downloads', Object.fromEntries(files));
 
+  /** A disk can leave at any moment, so each file is looked at on its own. */
+  const sizeOf = (path: string): number | null => {
+    try {
+      return statSync(path).size;
+    } catch {
+      return null;
+    }
+  };
+
   const view = (): Downloads => {
-    const kept = [...files].filter(([, path]) => existsSync(path));
+    const kept = [...files]
+      .map(([id, path]) => ({ id, path, size: sizeOf(path) }))
+      .filter((one) => one.size !== null);
     return {
       folder: ports.folder(),
-      saved: Object.fromEntries(kept.map(([id, path]) => [id, idOf(path)])),
-      bytes: kept.reduce((sum, [, path]) => sum + statSync(path).size, 0),
+      saved: Object.fromEntries(kept.map((one) => [one.id, idOf(one.path)])),
+      bytes: kept.reduce((sum, one) => sum + one.size!, 0),
       pending: [
         ...(now
           ? [
@@ -117,6 +131,7 @@ export const createDownloads = (ports: {
           track: 0,
         },
         await ports.cover(song).catch(() => null),
+        noteOf(song.id),
       );
       signal.throwIfAborted();
       const folder = ports.folder();
@@ -132,28 +147,32 @@ export const createDownloads = (ports: {
   const work = async () => {
     if (running) return;
     running = true;
-    let failures = 0;
-    while (waiting.length > 0) {
-      const song = waiting.shift()!;
-      const stop = new AbortController();
-      now = { song, progress: 0, stop };
-      ports.changed();
-      try {
-        await one(song, stop.signal);
-        failures = 0;
-      } catch (error) {
-        if (!stop.signal.aborted) {
-          failures++;
-          const rest = failures >= GIVE_UP ? waiting.length : 0;
-          if (rest) waiting = [];
-          ports.failed(song, error as Error, rest);
+    try {
+      let failures = 0;
+      while (waiting.length > 0) {
+        const song = waiting.shift()!;
+        const stop = new AbortController();
+        now = { song, progress: 0, stop };
+        ports.changed();
+        try {
+          await one(song, stop.signal);
+          failures = 0;
+        } catch (error) {
+          if (!stop.signal.aborted) {
+            failures++;
+            const rest = failures >= GIVE_UP ? waiting.length : 0;
+            if (rest) waiting = [];
+            ports.failed(song, error as Error, rest);
+          }
         }
+        now = null;
+        ports.changed();
+        if (waiting.length > 0) await ports.wait(PAUSE);
       }
+    } finally {
       now = null;
-      ports.changed();
-      if (waiting.length > 0) await ports.wait(PAUSE);
+      running = false;
     }
-    running = false;
   };
 
   return {
@@ -179,7 +198,8 @@ export const createDownloads = (ports: {
     remove: async (id: string, discard: (path: string) => Promise<unknown>) => {
       const path = files.get(id);
       if (!path) return;
-      if (existsSync(path)) await discard(path);
+      // Something else may stand at that path by now. It stays.
+      if (readNote(path) === noteOf(id)) await discard(path);
       files.delete(id);
       save();
       ports.changed();

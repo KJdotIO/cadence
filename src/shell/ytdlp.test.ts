@@ -5,7 +5,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 import { signedBy } from './openpgp';
-import { cookiesFile, createYtdlp } from './ytdlp';
+import { cookiesFile, createYtdlp, isOlder } from './ytdlp';
 
 test('hands over the cookies of YouTube and no others', () => {
   const file = cookiesFile([
@@ -68,4 +68,10 @@ test('refuses a program that does not match its checksum', async () => {
   await expect(ytdlp.ready()).rejects.toThrow('checksum');
   expect(fs.readdirSync(folder)).toEqual([]);
   fs.rmSync(folder, { recursive: true });
+});
+
+test('knows an older version of yt-dlp', () => {
+  expect(isOlder('2026.02.01', '2026.12.12')).toBe(true);
+  expect(isOlder('2026.12.12', '2026.12.12')).toBe(false);
+  expect(isOlder('2026.12.12.1', '2026.12.12')).toBe(false);
 });

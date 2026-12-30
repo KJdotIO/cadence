@@ -193,7 +193,8 @@ export class Pages {
     if (!(await this.arrive(id))) return null;
     await this.loading.get(id);
     const playlist = this.playlists.get(id);
-    return playlist ? this.playable(playlist) : null;
+    // Part of a list is not the list: the rest failed to load.
+    return playlist && !playlist.partial ? this.playable(playlist) : null;
   }
 
   /** Gives back what is saved, and asks for a newer copy when it is old. */

@@ -129,3 +129,16 @@ test('names a file so that any disk takes it', () => {
   );
   expect(fileName({ title: '...', artists: [] })).toBe('Song');
 });
+
+test('leaves alone a file that took the place of a download', async () => {
+  test.skip(process.platform !== 'darwin', 'uses a macOS tool');
+  const { downloads, out } = queue();
+  await downloads.add([song('aaaaaaaaaaa')]);
+  const file = path.join(out, 'Maren Vale - Slow Tide.m4a');
+  fs.rmSync(file);
+  m4a(file);
+  let discarded = 0;
+  await downloads.remove('aaaaaaaaaaa', async () => void discarded++);
+  expect(discarded).toBe(0);
+  expect(fs.existsSync(file)).toBe(true);
+});

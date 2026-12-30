@@ -14,6 +14,8 @@ export const SHARED_KEYS = [
   'local-folders',
   'local-songs',
   'mac-playlists',
+  'downloads',
+  'download-folder',
   'window',
   'zoom',
   'dismissed-update',

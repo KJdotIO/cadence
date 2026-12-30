@@ -69,6 +69,10 @@ export const cookiesFile = (
     '',
   ].join('\n');
 
+/** Whether one version of yt-dlp, a date, came out before another. */
+export const isOlder = (version: string, than: string): boolean =>
+  version.localeCompare(than, 'en', { numeric: true }) < 0;
+
 export const createYtdlp = (options: {
   /** Where the program and its cache live. */
   folder: string;
@@ -120,6 +124,11 @@ export const createYtdlp = (options: {
     await writeFile(join(staged, ZIP), zip);
     await run('/usr/bin/ditto', ['-x', '-k', join(staged, ZIP), staged]);
     await rm(join(staged, ZIP));
+    // Old checksums are signed too. The program must be the version asked for.
+    const { stdout } = await run(join(staged, 'yt-dlp_macos'), ['--version']);
+    if (stdout.trim() !== version) {
+      throw new Error('That is not the version of yt-dlp that was asked for.');
+    }
     await rm(join(folder, version), { recursive: true, force: true });
     await rename(staged, join(folder, version));
   };
@@ -137,6 +146,10 @@ export const createYtdlp = (options: {
       // A tag becomes part of a path and an address.
       if (!version || !/^\d{4}\.\d\d\.\d\d(\.\d+)?$/.test(version)) {
         throw new Error('GitHub did not name a version of yt-dlp.');
+      }
+      // Never back to an older one.
+      if (have && isOlder(version, have.version)) {
+        throw new Error('GitHub named an older yt-dlp than the one here.');
       }
       if (have?.version !== version) await fetchVersion(version);
       await writeFile(note, JSON.stringify({ version, checked: now() }));

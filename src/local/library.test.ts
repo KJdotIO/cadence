@@ -4,11 +4,16 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
-import { File as TagFile } from 'node-taglib-sharp';
+import {
+  ByteVector,
+  File as TagFile,
+  Picture,
+  PictureType,
+} from 'node-taglib-sharp';
 
 import { createLibrary, idOf } from './library';
 import { combine } from './router';
-import { readFacts } from './tags';
+import { readDetails, readFacts, writeDetails } from './tags';
 
 import type { Player, Store } from '@/engine/types';
 
@@ -191,4 +196,36 @@ test('reads a track number and folders when a file says nothing', () => {
   ]);
   expect(read('99 Luftballons.wav')[0]).toBe('99 Luftballons');
   expect(read('Slow Tide [Lyrics] (Remix).wav')[0]).toBe('Slow Tide (Remix)');
+});
+
+test('changes a front cover and keeps the other pictures', () => {
+  const file = path.join(folder, 'two.wav');
+  fs.writeFileSync(file, wav());
+  const picture = (type: PictureType) =>
+    Picture.fromFullData(
+      ByteVector.fromByteArray(Buffer.from([255, 216, 255, type])),
+      type,
+      'image/jpeg',
+      'x',
+    );
+  const tagged = TagFile.createFromPath(file);
+  tagged.tag.pictures = [
+    picture(PictureType.BackCover),
+    picture(PictureType.FrontCover),
+  ];
+  tagged.save();
+  tagged.dispose();
+  const details = readDetails(file);
+  const kinds = () => {
+    const read = TagFile.createFromPath(file);
+    const found = read.tag.pictures.map((one) => one.type).toSorted();
+    read.dispose();
+    return found;
+  };
+
+  writeDetails(file, details, Buffer.from([255, 216, 255]).toString('base64'));
+  expect(kinds()).toEqual([PictureType.FrontCover, PictureType.BackCover]);
+  writeDetails(file, details, '');
+  expect(kinds()).toEqual([PictureType.BackCover]);
+  expect(fs.readdirSync(folder)).toEqual(['two.wav']);
 });

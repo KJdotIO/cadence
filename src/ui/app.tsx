@@ -33,6 +33,7 @@ import {
   panel,
   type Panel,
   place,
+  local,
   player,
   position,
   queue,
@@ -304,6 +305,7 @@ export function App(): JSX.Element {
     const { playlists, albums, artists } = library();
     return (
       player().song !== null ||
+      local().folders.length + local().playlists.length > 0 ||
       playlists.length + albums.length + artists.length > 0
     );
   };

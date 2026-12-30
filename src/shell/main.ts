@@ -300,6 +300,12 @@ function run() {
   };
   follow(engine.snapshot().settings);
 
+  // The engine tells its player these once YouTube is there. Files must not
+  // wait for that: they play without a connection too.
+  const { player: saved, queue } = engine.snapshot();
+  local.player.volume(saved.muted ? 0 : saved.volume);
+  local.player.loop(queue.repeat === 'one');
+
   // Emptied at both ends, so that a crash leaves nothing behind for long.
   const downloadWork = join(app.getPath('userData'), 'download-work');
   rmSync(downloadWork, { recursive: true, force: true });
@@ -341,10 +347,17 @@ function run() {
     folder: downloadFolder,
     temp: downloadWork,
     fetch: async (id, into, options) => {
-      const cookies = engine.snapshot().settings.downloadCookies
+      // The account that agreed, checked again when the cookies are read:
+      // yt-dlp may still have to be fetched, and much can change meanwhile.
+      const partition = accounts.activePartition();
+      const agreed = () =>
+        engine.snapshot().settings.downloadCookies &&
+        accounts.activePartition() === partition;
+      const cookies = agreed()
         ? async () => {
-            const jar = session.fromPartition(accounts.activePartition());
-            return cookiesFile(await jar.cookies.get({}));
+            const jar = session.fromPartition(partition).cookies;
+            const all = await jar.get({});
+            return cookiesFile(agreed() ? all : []);
           }
         : undefined;
       return ytdlp.song(id, into, { ...options, cookies });
