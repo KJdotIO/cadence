@@ -291,3 +291,22 @@ test('gives a Mac playlist a cover and a description, and clears up', async () =
   expect(fs.readdirSync(covers)).toEqual([]);
   expect(library.cover('../cadence.db')).toBeNull();
 });
+
+test('keeps a file that was added by itself, until it goes', async () => {
+  const file = path.join(folder, 'Single.wav');
+  fs.writeFileSync(file, wav());
+  fs.writeFileSync(path.join(folder, 'Other.wav'), wav());
+  const library = createLibrary(memory(), () => undefined);
+  await library.addFiles([file, path.join(folder, 'notes.txt')]);
+  const titles = () => library.view().songs.map((song) => song.title);
+  expect(titles()).toEqual(['Single']);
+  await library.scan();
+  expect(titles()).toEqual(['Single']);
+  await library.removeFile(library.view().songs[0].id);
+  expect(titles()).toEqual([]);
+  expect(fs.existsSync(file)).toBe(true);
+  await library.addFiles([file]);
+  fs.rmSync(file);
+  await library.scan();
+  expect(titles()).toEqual([]);
+});

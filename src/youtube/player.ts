@@ -19,6 +19,8 @@ type Link = {
   reload: () => void;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** Something worth a line in the diary. */
+  note?: (words: string) => void;
 };
 
 const STEP = 50;
@@ -48,6 +50,7 @@ export const createPlayer = (link: Link): Player => {
     first: () => Promise<unknown>,
   ): Promise<void> => {
     const mine = ++turn;
+    const asked = clock();
     const check = () => {
       if (mine !== turn) throw new Superseded();
     };
@@ -81,7 +84,10 @@ export const createPlayer = (link: Link): Player => {
       // The same song twice in a row: the first one is still at its end.
       const fresh = now && now.position < at + waited / 1000 + AHEAD;
       if (now?.id === id && now.playing && fresh) {
-        if (position !== null && now.position > position) return;
+        if (position !== null && now.position > position) {
+          link.note?.(`song started after ${clock() - asked}ms`);
+          return;
+        }
         ({ position } = now);
       }
       if (now?.id === id && now.refused) {

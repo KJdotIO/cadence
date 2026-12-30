@@ -1,4 +1,4 @@
-/** Folders dragged onto the window are added to On this Mac. */
+/** Music and folders dragged onto the window are added to On this Mac. */
 import { createSignal, type JSX, onCleanup, onMount, Show } from 'solid-js';
 
 import { Icon } from './icons';
@@ -43,7 +43,7 @@ export function FolderDrop(): JSX.Element {
       <div class="drop-here" role="status">
         <span>
           <Icon name="folder" size={28} />
-          Drop a folder to add its music
+          Drop music or a folder to add it
         </span>
       </div>
     </Show>

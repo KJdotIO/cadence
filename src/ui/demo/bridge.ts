@@ -527,6 +527,8 @@ export const createDemo = (state: string | null): Bridge => {
         project: () => undefined,
         openUpdate: () => undefined,
         addFolder: () => undefined,
+        addFiles: () => undefined,
+        removeFile: () => undefined,
         removeFolder: () => undefined,
         rescanFolders: () => undefined,
         playLocal: () => undefined,

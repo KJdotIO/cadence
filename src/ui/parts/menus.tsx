@@ -358,6 +358,15 @@ const localItems = (song: Song, list: string | null): Item[] => [
     name: 'Show in Finder',
     run: () => void send('revealSong', song.id),
   },
+  ...(local().loose?.includes(song.id)
+    ? [
+        {
+          icon: 'minus' as const,
+          name: 'Remove from On this Mac',
+          run: () => void send('removeFile', song.id),
+        },
+      ]
+    : []),
 ];
 
 /** Keeping a song from YouTube Music, or letting its file go again. */
@@ -411,6 +420,7 @@ export const pageMenu = (event: MouseEvent, id: string | null): void => {
   ask(event, [
     { icon: 'plus', name: 'New Mac playlist', run: () => setNaming({}) },
     'line',
+    { icon: 'plus', name: 'Add songs…', run: () => void send('addFiles') },
     { icon: 'folder', name: 'Folders', run: () => setFolders({}) },
     {
       icon: 'repeat',

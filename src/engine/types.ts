@@ -352,6 +352,8 @@ export type Downloads = {
 };
 
 export type LocalView = {
+  /** The songs that were added one by one, not as part of a folder. */
+  loose?: string[];
   folders: string[];
   songs: Song[];
   scanning: boolean;

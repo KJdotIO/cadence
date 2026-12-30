@@ -13,6 +13,7 @@ export const SHARED_KEYS = [
   'volume',
   'local-folders',
   'local-songs',
+  'local-files',
   'mac-playlists',
   'downloads',
   'download-folder',

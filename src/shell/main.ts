@@ -29,7 +29,7 @@ import { readPlace } from '@/engine/places';
 import { readSettings, type Settings } from '@/engine/settings';
 import { sorted } from '@/engine/sort';
 import { createDownloads, type DownloadQueue } from '@/local/downloads';
-import { createLibrary, idOf } from '@/local/library';
+import { createLibrary, idOf, isAudio } from '@/local/library';
 import { combine } from '@/local/router';
 import { createYouTube } from '@/youtube';
 
@@ -513,6 +513,24 @@ function run() {
       const [folder] = picked.filePaths;
       if (folder) await library.addFolder(folder);
     },
+    addFiles: async () => {
+      const parent = window.get();
+      if (!parent) return;
+      const picked = await dialog.showOpenDialog(parent, {
+        properties: ['openFile', 'multiSelections'],
+        filters: [
+          {
+            name: 'Music',
+            extensions: 'aac aif aiff flac m4a mp3 ogg opus wav'.split(' '),
+          },
+        ],
+        buttonLabel: 'Add',
+      });
+      if (picked.filePaths.length > 0) {
+        await library.addFiles(picked.filePaths);
+      }
+    },
+    removeFile: (songId) => library.removeFile(songId),
     removeFolder: (folder) => library.removeFolder(folder),
     rescanFolders: () => library.scan(),
     playLocal: (listId, songId, shuffle) => {
@@ -638,23 +656,30 @@ function run() {
   ipcMain.on('drop-folders', async (event, paths: unknown) => {
     const from = BrowserWindow.fromWebContents(event.sender);
     if (from === null || from !== window.get() || !Array.isArray(paths)) return;
-    let added = 0;
-    for (const given of paths.slice(0, 20)) {
+    let folders = 0;
+    const single: string[] = [];
+    for (const given of paths.slice(0, 200)) {
       // Not the whole disk.
       if (typeof given !== 'string' || !isAbsolute(given)) continue;
       const path = resolve(given);
       if (parse(path).root === path) continue;
       const found = await stat(path).catch(() => null);
-      if (!found?.isDirectory()) continue;
-      await library.addFolder(path);
-      added++;
+      if (found?.isDirectory()) {
+        await library.addFolder(path);
+        folders++;
+      } else if (found?.isFile() && isAudio(path)) single.push(path);
     }
-    const what = added === 1 ? 'the folder' : `${added} folders`;
+    if (single.length > 0) await library.addFiles(single);
+    const count = (many: number, what: string) =>
+      many ? `${many} ${what}${many === 1 ? '' : 's'}` : '';
+    const added = [count(folders, 'folder'), count(single.length, 'song')]
+      .filter(Boolean)
+      .join(' and ');
     emit({
       type: 'notice',
       text: added
-        ? `Added ${what} to On this Mac.`
-        : 'Drop a folder, not a file.',
+        ? `Added ${added} to On this Mac.`
+        : 'Drop music files or a folder.',
       undo: false,
     });
   });
@@ -718,6 +743,20 @@ function run() {
   app.on('will-quit', () => {
     discord.close();
     rootStore.close();
+  });
+
+  // Covers that don't arrive leave no other trace. The server and the reason
+  // are noted, and not which picture it was.
+  const pictures = { urls: ['https://*/*'], types: ['image' as const] };
+  const refused = (url: string, why: string | number) =>
+    note(`art refused: ${new URL(url).hostname} ${why}`);
+  session.defaultSession.webRequest.onCompleted(pictures, (details) => {
+    if (details.statusCode >= 400) refused(details.url, details.statusCode);
+  });
+  session.defaultSession.webRequest.onErrorOccurred(pictures, (details) => {
+    if (details.error !== 'net::ERR_ABORTED') {
+      refused(details.url, details.error);
+    }
   });
 
   // Our own page first, so that it never waits for YouTube's.

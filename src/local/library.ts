@@ -3,13 +3,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   type FSWatcher,
+  existsSync,
   mkdirSync,
   rmSync,
   watch,
   writeFileSync,
 } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
-import { extname, join, sep } from 'node:path';
+import { dirname, extname, join, sep } from 'node:path';
 
 import { LOCAL } from '@/engine/local';
 
@@ -49,6 +50,10 @@ type Entry = {
   changed: number;
   size: number;
 };
+
+/** Whether a file is one that can be played. */
+export const isAudio = (path: string): boolean =>
+  AUDIO.has(extname(path).toLowerCase());
 
 export const idOf = (path: string): string =>
   LOCAL + createHash('sha1').update(path).digest('hex').slice(0, 20);
@@ -109,7 +114,10 @@ export const createLibrary = (
   let scanning = false;
   let again = false;
 
+  /** Files that were added one by one. */
+  let files = read<string[]>('local-files', []);
   const view = (): LocalView => ({
+    loose: files.map(idOf),
     folders,
     scanning,
     playlists,
@@ -125,6 +133,7 @@ export const createLibrary = (
   const tell = () => onChange(view());
   const save = () => {
     store.write('local-folders', folders);
+    store.write('local-files', files);
     store.write('local-songs', [...entries.values()]);
   };
   const savePlaylists = () => {
@@ -163,7 +172,15 @@ export const createLibrary = (
       }
       for (const path of found) await note(path);
     }
+    for (const path of files) {
+      // One that was deleted leaves. One on a disk that is away stays.
+      const gone = !existsSync(path) && existsSync(dirname(path));
+      if (gone) entries.delete(idOf(path));
+      else await note(path);
+    }
+    const single = new Set(files);
     for (const [id, entry] of entries) {
+      if (single.has(entry.path)) continue;
       if (!folders.some((folder) => inside(folder, entry.path))) {
         entries.delete(id);
       }
@@ -265,6 +282,17 @@ export const createLibrary = (
         folders = [...folders, folder];
         store.write('local-folders', folders);
       }
+      await scan();
+    },
+    addFiles: async (paths: string[]) => {
+      files = [...new Set([...files, ...paths.filter(isAudio)])];
+      store.write('local-files', files);
+      await scan();
+    },
+    /** Takes a file that was added by itself off the list. It stays on disk. */
+    removeFile: async (id: string) => {
+      files = files.filter((path) => idOf(path) !== id);
+      store.write('local-files', files);
       await scan();
     },
     removeFolder: async (folder: string) => {

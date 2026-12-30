@@ -605,6 +605,7 @@ export const createYouTube = (events: Events, options: Options) => {
       call,
       ready: gate.ready,
       reload: open,
+      note: events.note,
     }),
     open,
     stop,
