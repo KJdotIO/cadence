@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, statSync } from 'node:fs';
 import { copyFile, mkdir, stat } from 'node:fs/promises';
-import { basename, isAbsolute, join, parse, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 
 import betaLightIcon from '@assets/icon/beta-light.png?asset';
 import betaIcon from '@assets/icon/beta.png?asset';
@@ -31,7 +31,7 @@ import { readSettings, type Settings } from '@/engine/settings';
 import { sorted } from '@/engine/sort';
 import { createDownloads, type DownloadQueue } from '@/local/downloads';
 import { createLibrary, idOf, isAudio } from '@/local/library';
-import { combine } from '@/local/router';
+import { withCopies } from '@/local/router';
 import { createYouTube } from '@/youtube';
 import { createHistory } from '@/youtube/history';
 import { createStreams } from '@/youtube/stream';
@@ -110,6 +110,9 @@ function run() {
     fetch: (url, init) => net.fetch(url, init),
     fallback: (id) => wholeFile(id),
     note,
+    forget: ({ file }) => {
+      if (file) rmSync(dirname(file), { recursive: true, force: true });
+    },
   });
   serveMedia(library, streams);
 
@@ -293,43 +296,33 @@ function run() {
     onUpdate: (update) => window.send({ type: 'update', update }),
   });
 
-  const local = createLocalPlayer(
-    {
-      report: (report) => {
-        if (players.active() === 'local') {
-          engine.report({ ...report, id: players.asked(report.id) });
-        }
-      },
-      ended: () => {
-        if (players.active() === 'local') engine.ended();
-      },
-      media: mediaKey,
-    },
-    (id) => library.view().songs.find((song) => song.id === id),
-  );
   const history = createHistory(youtube.transport, note);
-  const stream = createLocalPlayer(
+  const audio = createLocalPlayer(
     {
       report: (report) => {
-        if (players.active() !== 'youtube') return;
-        engine.report(report);
-        if (!rehearse && engine.snapshot().session === 'ready') {
+        engine.report({ ...report, id: players.asked(report.id) });
+        if (
+          players.active() === 'youtube' &&
+          !rehearse &&
+          engine.snapshot().session === 'ready'
+        ) {
           history.report(report);
         }
       },
       ended: () => {
-        if (players.active() !== 'youtube') return;
-        history.end();
+        if (players.active() === 'youtube') history.end();
         engine.ended();
       },
       media: mediaKey,
+      lost: () => engine.playerLost(),
     },
     (id) =>
+      library.view().songs.find((song) => song.id === id) ??
       engine.snapshot().queue.entries.find((entry) => entry.song.id === id)
         ?.song,
     streams,
   );
-  const players = combine(stream.player, local.player, (id) => {
+  const players = withCopies(audio.player, (id) => {
     // Offline there is nothing else to play them from.
     const chosen = readSettings(
       accounts.store().read('settings')?.value,
@@ -364,10 +357,8 @@ function run() {
   // The engine tells its player these once YouTube is there. Files must not
   // wait for that: they play without a connection too.
   const { player: saved, queue } = engine.snapshot();
-  local.player.volume(saved.muted ? 0 : saved.volume);
-  local.player.loop(queue.repeat === 'one');
-  stream.player.volume(saved.muted ? 0 : saved.volume);
-  stream.player.loop(queue.repeat === 'one');
+  audio.player.volume(saved.muted ? 0 : saved.volume);
+  audio.player.loop(queue.repeat === 'one');
 
   // Emptied at both ends, so that a crash leaves nothing behind for long.
   const downloadWork = join(app.getPath('userData'), 'download-work');
@@ -873,8 +864,7 @@ function run() {
     const opened = window.get();
     if (opened) rootStore.write('window', opened.getNormalBounds());
     youtube.close();
-    stream.close();
-    local.close();
+    audio.close();
     updater.close();
     menuBar.turn(false);
   });

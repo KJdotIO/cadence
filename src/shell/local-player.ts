@@ -1,5 +1,5 @@
-/** Plays files. A hidden page with an `audio` element makes the sound, so that
- *  it goes on with the window closed, as YouTube's does. */
+/** Plays files and streams. A hidden page with an `audio` element makes the
+ *  sound, so that it goes on with the window closed. */
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname } from 'node:path';
@@ -8,7 +8,7 @@ import { Readable } from 'node:stream';
 import { BrowserWindow, protocol } from 'electron';
 
 import { Superseded } from '@/engine/engine';
-import { LOCAL } from '@/engine/local';
+import { isLocal, LOCAL } from '@/engine/local';
 import { readArt } from '@/local/tags';
 
 import type { Player, Report, Song } from '@/engine/types';
@@ -41,12 +41,28 @@ let id = null;
 let level = 1;
 let gain = 1;
 let looping = false;
+/** What is lined up. It is only fetched once this song has a listener. */
+let next = '';
+/** When the position last moved, to tell a frozen song from a paused one. */
+let at = 0;
+let since = 0;
 const say = (what) => console.log('cadence:' + what);
 for (const one of [audio, ahead]) {
   one.preload = 'auto';
   document.body.append(one);
   one.addEventListener('ended', () => one === audio && say('ended'));
+  one.addEventListener('timeupdate', () => one === audio && attach());
 }
+// Somebody skipping from song to song would otherwise fetch every one of them.
+const attach = () => {
+  if (next && ahead.src !== next && (audio.currentTime > 10 || audio.duration - audio.currentTime < 30)) ahead.src = next;
+};
+// Without load(), the element goes on fetching what it no longer has.
+const drop = (one) => {
+  if (!one.getAttribute('src')) return;
+  one.removeAttribute('src');
+  one.load();
+};
 const loud = () => { audio.volume = level * gain; };
 const media = navigator.mediaSession;
 for (const action of ['play', 'pause', 'nexttrack', 'previoustrack']) {
@@ -54,37 +70,59 @@ for (const action of ['play', 'pause', 'nexttrack', 'previoustrack']) {
 }
 media.setActionHandler('seekto', (e) => say('media:seekto:' + e.seekTime));
 window.player = {
-  load: async (next, src, at, about, quieter) => {
-    id = next;
+  load: async (song, src, from, about, quieter) => {
+    id = song;
     gain = quieter;
+    next = '';
+    at = from;
+    since = performance.now();
     audio.pause();
-    if (ahead.src === src) [audio, ahead] = [ahead, audio];
+    if (ahead.src === src && !ahead.error) [audio, ahead] = [ahead, audio];
     else audio.src = src;
-    ahead.removeAttribute('src');
+    drop(ahead);
     audio.loop = looping;
     loud();
     media.metadata = new MediaMetadata(about);
     audio.playbackRate = 1;
-    audio.currentTime = at;
+    audio.currentTime = from;
     await audio.play();
   },
   prepare: (src) => {
-    if (!src) ahead.removeAttribute('src');
-    else if (ahead.src !== src) ahead.src = src;
+    next = src || '';
+    if (ahead.src !== next) drop(ahead);
+    attach();
   },
-  resume: () => void audio.play().catch(() => {}),
+  resume: () => {
+    // A failed element stays failed. Loading it again is the only way on.
+    if (audio.error) {
+      const from = at;
+      audio.load();
+      audio.currentTime = from;
+    }
+    since = performance.now();
+    void audio.play().catch(() => {});
+  },
   pause: () => audio.pause(),
   speed: (rate) => { audio.playbackRate = rate; },
   seek: (seconds) => { audio.currentTime = seconds; },
   volume: (percent) => { level = percent / 100; loud(); },
   loop: (on) => { looping = on; audio.loop = on; },
-  read: () => id && !audio.ended ? {
-    id,
-    playing: !audio.paused,
-    position: audio.currentTime,
-    speed: audio.playbackRate,
-    duration: Number.isFinite(audio.duration) ? audio.duration : 0,
-  } : null,
+  read: () => {
+    if (!id || audio.ended) return null;
+    const now = performance.now();
+    if (!audio.error && (audio.paused || audio.currentTime !== at)) {
+      at = audio.currentTime;
+      since = now;
+    }
+    return {
+      id,
+      playing: !audio.paused && !audio.error,
+      position: audio.error ? at : audio.currentTime,
+      speed: audio.playbackRate,
+      duration: Number.isFinite(audio.duration) ? audio.duration : 0,
+      stalled: !!audio.error || now - since > 12000,
+    };
+  },
 };
 </script>`;
 
@@ -137,6 +175,9 @@ export const serveMedia = (library: Library, streams: Streams) =>
       return new Response(HTML, { headers: { 'content-type': 'text/html' } });
     }
     if (kind === 'stream') {
+      if (!/^[\w-]{11}$/.test(name ?? '')) {
+        return new Response(null, { status: 404 });
+      }
       const range = request.headers.get('range');
       return streams
         .address(name ?? '')
@@ -181,18 +222,20 @@ type Events = {
   report: (report: Report) => void;
   ended: () => void;
   media: (action: string, time?: number) => void;
+  /** The hidden page went away. */
+  lost: () => void;
 };
 
 export const createLocalPlayer = (
   events: Events,
   about: (id: string) => Song | undefined,
   /** For songs from YouTube: how much to turn each one down. */
-  streams?: Streams,
+  streams: Streams,
 ) => {
   const source = (id: string) =>
-    streams
-      ? `${SCHEME}://local/stream/${encodeURIComponent(id)}`
-      : `${SCHEME}://local/file/${id.slice(LOCAL.length)}`;
+    isLocal(id)
+      ? `${SCHEME}://local/file/${id.slice(LOCAL.length)}`
+      : `${SCHEME}://local/stream/${encodeURIComponent(id)}`;
   let turn = 0;
   let window: BrowserWindow | null = null;
   let ready: Promise<void> = Promise.resolve();
@@ -209,9 +252,19 @@ export const createLocalPlayer = (
 
   const open = () => {
     if (window && !window.isDestroyed()) return;
+    // It draws nothing, so it gets nothing to draw on.
     window = new BrowserWindow({
       show: false,
+      width: 1,
+      height: 1,
+      paintWhenInitiallyHidden: false,
       webPreferences: { backgroundThrottling: false },
+    });
+    window.webContents.on('render-process-gone', () => {
+      clearInterval(timer);
+      window?.destroy();
+      window = null;
+      events.lost();
     });
     window.webContents.on('console-message', ({ message }) => {
       const [mark, what, action, time] = message.split(':');
@@ -257,7 +310,7 @@ export const createLocalPlayer = (
           : [],
       };
       // YouTube turns loud songs down, and never quiet ones up.
-      const loudness = streams ? (await streams.address(id)).loudness : 0;
+      const loudness = isLocal(id) ? 0 : (await streams.address(id)).loudness;
       check();
       const quieter = Math.min(1, 10 ** (-loudness / 20));
       const args = [id, source(id), at, metadata, quieter].map((one) =>
@@ -273,9 +326,8 @@ export const createLocalPlayer = (
     },
     skip: (id) => player.play(id),
     prepare: async (id) => {
-      // A file starts at once. A song from YouTube is better fetched early.
-      if (!streams) return;
-      if (id) await streams.address(id);
+      // A file starts at once. A song from YouTube is better asked for early.
+      if (id && !isLocal(id)) await streams.address(id);
       await run(`player.prepare(${JSON.stringify(id ? source(id) : null)})`);
     },
     resume: () => {
