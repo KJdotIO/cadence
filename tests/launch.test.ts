@@ -788,3 +788,29 @@ test('keeps what moves with scrolling in the built app', async () => {
     );
   await expect.poll(name).toBe('toolbar-frost');
 });
+
+test('keeps each line of the settings icon level with a knob on hover', async () => {
+  await launch(signedInPage('files', 'Maren Vale'));
+  const window = await opened();
+  await window.emulateMedia({ reducedMotion: 'no-preference' });
+  const settings = window.locator('.sidebar [aria-label="Settings"]').last();
+  await settings.hover();
+  /** How far each line is from the row of its own knob. */
+  const astray = () =>
+    settings.evaluate((button) => {
+      const rows = (parts: string) =>
+        [...button.querySelectorAll(parts)]
+          .map((one) => {
+            const box = one.getBoundingClientRect();
+            return box.y + box.height / 2;
+          })
+          .toSorted((x, y) => x - y);
+      const knobs = rows('circle');
+      return Math.max(
+        ...rows('path').map((line, i) => Math.abs(knobs[i]! - line)),
+      );
+    });
+  // The parts take a moment to get there.
+  await window.waitForTimeout(600);
+  expect(await astray()).toBeLessThan(1);
+});
