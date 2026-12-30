@@ -18,10 +18,17 @@ import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-/** Staging folders start with this, beside the app so that a rename works. */
-const PREFIX = '.cadence-update-';
+/** A download that sends nothing for this long is given up. */
+const STALLED = 60_000;
 
-export type FetchFile = (url: string) => Promise<{
+/** Staging folders are beside the app, so that a rename works, and carry its
+ *  name, so that Cadence and Cadence Beta leave each other's alone. */
+const prefix = (bundle: string) => `.${basename(bundle)}.update-`;
+
+export type FetchFile = (
+  url: string,
+  signal: AbortSignal,
+) => Promise<{
   ok: boolean;
   headers: { get: (name: string) => string | null };
   body: AsyncIterable<Uint8Array> | null;
@@ -60,24 +67,39 @@ const remove = (path: string) => run('/bin/rm', ['-rf', path]);
 const download = async (
   url: string,
   fetch: FetchFile,
+  stalled: number,
   onProgress?: (percent: number) => void,
 ): Promise<Buffer> => {
-  const reply = await fetch(url);
-  if (!reply.ok || !reply.body) throw new Error('The download failed.');
-  const size = Number(reply.headers.get('content-length')) || 0;
-  const parts: Uint8Array[] = [];
-  let got = 0;
-  let shown = 0;
-  for await (const part of reply.body) {
-    parts.push(part);
-    got += part.length;
-    const percent = size ? Math.min(100, Math.floor((got / size) * 100)) : 0;
-    if (percent > shown) {
-      shown = percent;
-      onProgress?.(percent);
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stop.abort(), stalled);
+  };
+  try {
+    wait();
+    const reply = await fetch(url, stop.signal);
+    if (!reply.ok || !reply.body) throw new Error('The download failed.');
+    const size = Number(reply.headers.get('content-length')) || 0;
+    const parts: Uint8Array[] = [];
+    let got = 0;
+    let shown = 0;
+    for await (const part of reply.body) {
+      wait();
+      parts.push(part);
+      got += part.length;
+      const percent = size ? Math.min(100, Math.floor((got / size) * 100)) : 0;
+      if (percent > shown) {
+        shown = percent;
+        onProgress?.(percent);
+      }
     }
+    return Buffer.concat(parts);
+  } catch (error) {
+    throw stop.signal.aborted ? new Error('The download stopped.') : error;
+  } finally {
+    clearTimeout(timer);
   }
-  return Buffer.concat(parts);
 };
 
 type Prepare = {
@@ -89,6 +111,7 @@ type Prepare = {
   publicKey: string;
   fetch: FetchFile;
   onProgress?: (percent: number) => void;
+  stalled?: number;
 };
 
 /**
@@ -103,9 +126,10 @@ export const prepare = async ({
   publicKey,
   fetch,
   onProgress,
+  stalled = STALLED,
 }: Prepare): Promise<string> => {
-  const signature = await download(sig, fetch);
-  const image = await download(dmg, fetch, onProgress);
+  const signature = await download(sig, fetch, stalled);
+  const image = await download(dmg, fetch, stalled, onProgress);
   if (!verify(null, image, createPublicKey(publicKey), signature)) {
     throw new Error('The download isn’t signed by Cadence.');
   }
@@ -139,7 +163,7 @@ export const prepare = async ({
         throw new Error('The download is a different version.');
       }
       await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', found]);
-      staging = mkdtempSync(join(dirname(bundle), PREFIX));
+      staging = mkdtempSync(join(dirname(bundle), prefix(bundle)));
       const staged = join(staging, basename(bundle));
       await run('/usr/bin/ditto', [found, staged]);
       return staged;
@@ -171,11 +195,19 @@ export const swap = (
   }
 };
 
-/** Removes what an earlier update left beside the app. */
+/** Removes what an earlier update of this app left beside it. */
 export const tidy = async (bundle: string): Promise<void> => {
   if (blocked(bundle)) return;
   const folder = dirname(bundle);
-  for (const name of readdirSync(folder)) {
-    if (name.startsWith(PREFIX)) await remove(join(folder, name));
+  const mine = prefix(bundle);
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    // Six characters are what `mkdtemp` adds.
+    if (
+      entry.isDirectory() &&
+      entry.name.startsWith(mine) &&
+      entry.name.length === mine.length + 6
+    ) {
+      await remove(join(folder, entry.name));
+    }
   }
 };

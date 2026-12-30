@@ -134,3 +134,39 @@ test('says why some copies cannot update themselves', () => {
   expect(blocked('/System/Cadence.app')).toContain('can’t write');
   expect(blocked(path.join(apps, 'Cadence.app'))).toBeNull();
 });
+
+test('tidies only its own leftovers', async () => {
+  const bundle = makeApp(apps, '1.0.0');
+  const others = [
+    '.Cadence Other.app.update-abc123',
+    '.Cadence Test.app.update-notes-of-mine',
+  ];
+  for (const name of [...others, '.Cadence Test.app.update-abc123']) {
+    fs.mkdirSync(path.join(apps, name));
+  }
+
+  await tidy(bundle);
+  expect(fs.readdirSync(apps).toSorted()).toEqual(
+    [...others, 'Cadence Test.app'].toSorted(),
+  );
+});
+
+test('gives up a download that stops arriving', async () => {
+  const bundle = makeApp(apps, '1.0.0');
+  const silent: FetchFile = (_, signal) =>
+    new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('aborted')));
+    });
+
+  await expect(
+    prepare({
+      bundle,
+      version: '2.0.0',
+      dmg: DMG,
+      sig: `${DMG}.sig`,
+      publicKey: key,
+      fetch: silent,
+      stalled: 20,
+    }),
+  ).rejects.toThrow('download stopped');
+});

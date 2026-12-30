@@ -9,6 +9,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   ipcMain,
   nativeTheme,
   net,
@@ -200,7 +201,8 @@ function run() {
           version,
           publicKey: updateKey,
           onProgress,
-          fetch: (url) => net.fetch(url, { credentials: 'omit' }),
+          fetch: (url, signal) =>
+            net.fetch(url, { credentials: 'omit', signal }),
         }),
     },
     current: app.getVersion(),
@@ -332,6 +334,10 @@ function run() {
           install.swap(bundle, staged);
         } catch (error) {
           console.error('Update failed:', (error as Error).message);
+          dialog.showErrorBox(
+            'Cadence couldn’t update itself',
+            'You still have the version you had. Try again, or download the new release from GitHub.',
+          );
         }
       });
       app.relaunch();
