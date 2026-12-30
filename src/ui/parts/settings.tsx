@@ -6,9 +6,11 @@ import {
   For,
   type JSX,
   on,
+  onCleanup,
   Show,
 } from 'solid-js';
 
+import { lineAt } from '@/engine/lyrics';
 import { settingsPlace } from '@/engine/places';
 
 import { AccountAvatar, setRemovingAccount } from './accounts';
@@ -28,6 +30,8 @@ import {
   accountsFocus,
   blocked,
   choose,
+  exact,
+  lyrics,
   player,
   say,
   send,
@@ -663,50 +667,107 @@ function BlockedArtists(): JSX.Element {
   );
 }
 
+const STEP = 100;
+const MOST = 2000;
+
 function LyricsTiming(): JSX.Element {
   const delay = () => settings().lyricsDelay;
-  const label = () =>
+  const move = (by: number) =>
+    choose('lyricsDelay', Math.max(-MOST, Math.min(MOST, delay() + by)));
+  const value = () =>
     delay() === 0
-      ? 'On time'
-      : (Math.abs(delay()) / 1000).toFixed(1) +
-        ' s ' +
-        (delay() < 0 ? 'earlier' : 'later');
-  const tip = 'If lyrics show up late, move this towards Earlier.';
+      ? 'Not moved'
+      : `${(Math.abs(delay()) / 1000).toFixed(1)} s ${delay() < 0 ? 'earlier' : 'later'}`;
   return (
-    <div class="settings-row timing" title={tip}>
-      <Words title="Lyrics timing" />
-      <output>{label()}</output>
-      <div
-        aria-hidden="true"
-        class="timing-sample"
-        style={{ '--delay': delay() + 'ms' }}
-      >
-        <For each={['One', 'two', 'three', 'four']}>
-          {(word, i) => (
-            <span style={{ '--beat': i() * 750 - 3000 + 'ms' }}>
-              <i />
-              <b>{word}</b>
-            </span>
-          )}
-        </For>
+    <div class="settings-row timing">
+      <Words
+        about="Words light up after they’re sung? Move them earlier."
+        title="Lyrics timing"
+      />
+      <div class="timing-steps">
+        <button
+          class="button"
+          data-plain
+          disabled={delay() <= -MOST}
+          onClick={() => move(-STEP)}
+          type="button"
+        >
+          Earlier
+        </button>
+        <output aria-live="polite">{value()}</output>
+        <button
+          class="button"
+          data-plain
+          disabled={delay() >= MOST}
+          onClick={() => move(STEP)}
+          type="button"
+        >
+          Later
+        </button>
       </div>
-      <label class="timing-range">
-        Earlier
-        <input
-          aria-description={tip}
-          aria-label="Lyrics timing"
-          aria-valuetext={label()}
-          max="2000"
-          min="-2000"
-          onInput={(event) =>
-            choose('lyricsDelay', event.currentTarget.valueAsNumber)
-          }
-          step="100"
-          type="range"
-          value={delay()}
-        />
-        Later
-      </label>
+      <TimingPreview />
     </div>
+  );
+}
+
+/** The line being sung now, moved as the setting says, to judge it by ear. */
+function TimingPreview(): JSX.Element {
+  const words = () => {
+    const found = lyrics();
+    return found?.status === 'synced' && found.songId === player().song?.id
+      ? found.lines
+      : null;
+  };
+  const [now, setNow] = createSignal(exact());
+  const clock = setInterval(() => setNow(exact()), 80);
+  onCleanup(() => clearInterval(clock));
+
+  const sung = () => now() - settings().lyricsDelay / 1000;
+  const index = () => lineAt(words() ?? [], sung());
+  const line = (step: number) => words()?.[index() + step];
+  return (
+    <Show
+      fallback={
+        <p class="timing-preview timing-none">
+          Play a song with synced lyrics to try it here.
+        </p>
+      }
+      when={words()}
+    >
+      <div class="timing-preview">
+        <button
+          aria-label={player().status === 'playing' ? 'Pause' : 'Play'}
+          class="icon-button"
+          onClick={() => void send('toggle')}
+          type="button"
+        >
+          <Icon
+            name={player().status === 'playing' ? 'pause' : 'play'}
+            size={16}
+          />
+        </button>
+        <div aria-hidden="true">
+          <Show
+            fallback={<p data-now>♪</p>}
+            when={line(0)?.text ? line(0) : null}
+          >
+            {(current) => (
+              <p data-now>
+                <Show fallback={current().text} when={current().words}>
+                  <For each={current().words}>
+                    {(word) => (
+                      <span data-sung={word.time <= sung() ? '' : undefined}>
+                        {word.text}
+                      </span>
+                    )}
+                  </For>
+                </Show>
+              </p>
+            )}
+          </Show>
+          <p>{line(1)?.text || '♪'}</p>
+        </div>
+      </div>
+    </Show>
   );
 }

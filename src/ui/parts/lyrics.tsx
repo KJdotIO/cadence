@@ -21,6 +21,7 @@ import {
   keepTime,
   lyrics,
   player,
+  exact,
   position,
   seek,
   send,
@@ -50,17 +51,6 @@ const itemsOf = (lines: LyricLine[], duration: number): Item[] => {
 const ANCHOR = 0.38;
 /** Movement starts a little early, so that a line arrives as it is sung. */
 const LEAD = 0.2;
-
-/**
- * Where the song is this instant. `position` steps a few times a second, which
- * would start an animation late by a different amount each time.
- */
-const exact = (): number => {
-  const { status, position: from, at } = player();
-  return status === 'playing'
-    ? from + ((Date.now() - at) * (player().speed ?? 1)) / 1000
-    : from;
-};
 
 type Word = NonNullable<LyricLine['words']>[number];
 const HOLD = 1.2;

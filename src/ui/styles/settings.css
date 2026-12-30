@@ -784,65 +784,51 @@ kbd {
 .timing {
   row-gap: 12px;
 }
-.timing output {
+.timing-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.timing-steps output {
+  min-width: 11ch;
+  text-align: center;
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
-.timing-range,
-.timing-sample {
+.timing-preview {
   width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.timing-range input {
-  flex: 1;
-  min-width: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-.timing-sample {
-  justify-content: center;
-  gap: clamp(12px, 5%, 32px);
+  min-height: 72px;
+  padding: 12px 16px;
   background: var(--hover);
-  padding: 14px 0;
   border-radius: 10px;
-  font-size: 16px;
-  font-weight: 600;
+}
+.timing-preview > div {
+  min-width: 0;
+}
+.timing-preview p {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+}
+.timing-preview p[data-now] {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
   color: var(--ink);
 }
-.timing-sample span {
-  display: grid;
-  justify-items: center;
-  gap: 7px;
+.timing-preview [data-now] span {
+  color: var(--ink-3);
+  transition: color 120ms ease;
 }
-.timing-sample i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: beat 3s var(--beat) linear infinite;
+.timing-preview [data-now] span[data-sung] {
+  color: var(--ink);
 }
-
-@keyframes beat {
-  0%,
-  19% {
-    opacity: 1;
-  }
-  25%,
-  100% {
-    opacity: 0.3;
-  }
-}
-.timing-sample b {
-  font-weight: inherit;
-  animation: beat 3s calc(var(--beat) + var(--delay)) linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .timing-sample i,
-  .timing-sample b {
-    animation: none;
-  }
+.timing-preview.timing-none {
+  justify-content: center;
+  color: var(--ink-2);
 }

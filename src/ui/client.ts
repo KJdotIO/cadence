@@ -488,6 +488,17 @@ export const position = (): number => {
   return now.duration > 0 ? Math.min(later, now.duration) : later;
 };
 
+/**
+ * Where the song is this instant. `position` steps a few times a second, which
+ * would start an animation late by a different amount each time.
+ */
+export const exact = (): number => {
+  const { status, position: from, at, speed } = player();
+  return status === 'playing'
+    ? from + ((Date.now() - at) * (speed ?? 1)) / 1000
+    : from;
+};
+
 /** Goes to a moment at once, without waiting for the player to say so. */
 export const seek = (seconds: number): void => {
   const now = Date.now();

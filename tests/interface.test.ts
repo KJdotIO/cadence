@@ -1111,9 +1111,9 @@ test('global timing changes the line seek point without adding controls to lyric
   await play(page);
   await page.keyboard.press('Space');
   await page.keyboard.press('Meta+,');
-  const slider = page.getByRole('slider', { name: 'Lyrics timing' });
-  await slider.press('ArrowLeft');
-  await expect(slider).toHaveAttribute('aria-valuetext', '0.1 s earlier');
+  await expect(page.locator('.timing-preview [data-now]')).not.toBeEmpty();
+  await page.getByRole('button', { name: 'Earlier' }).click();
+  await expect(page.locator('.timing output')).toHaveText('0.1 s earlier');
   await page.locator('.bar').getByLabel('Lyrics').click();
   await expect(page.locator('.lyrics-timing')).toHaveCount(0);
   await page.locator('.lyrics-line').first().press('Enter');
