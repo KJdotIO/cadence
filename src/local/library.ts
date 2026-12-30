@@ -122,6 +122,10 @@ export const createLibrary = (
     tell();
   };
 
+  /** The chosen folder that a file is in. */
+  const rootOf = (path: string) =>
+    folders.find((folder) => inside(folder, path));
+
   const note = async (path: string) => {
     const facts = await stat(path).catch(() => null);
     if (!facts) return;
@@ -130,7 +134,7 @@ export const createLibrary = (
     if (known?.changed === facts.mtimeMs && known.size === facts.size) return;
     entries.set(id, {
       path,
-      ...readFacts(path),
+      ...readFacts(path, rootOf(path)),
       changed: facts.mtimeMs,
       size: facts.size,
     });
@@ -203,7 +207,10 @@ export const createLibrary = (
     },
     /** The file of a song, only if it is one that the library has. */
     path: (id: string): string | null => entries.get(id)?.path ?? null,
-    details: (id: string): Details => readDetails(known(id).path),
+    details: (id: string): Details => {
+      const { path } = known(id);
+      return readDetails(path, rootOf(path));
+    },
     lyrics: (id: string): string | null => {
       const entry = entries.get(id);
       return entry ? readLyrics(entry.path) : null;

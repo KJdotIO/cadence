@@ -163,3 +163,26 @@ test('only one of the two players is ever heard', async () => {
     'local resume',
   ]);
 });
+
+test('reads a track number and folders when a file says nothing', () => {
+  const album = path.join(folder, 'Maren Vale', 'Harbour Lights');
+  fs.mkdirSync(album, { recursive: true });
+  const read = (name: string) => {
+    const file = path.join(album, name);
+    fs.writeFileSync(file, wav());
+    const { title, artists, album: on } = readFacts(file, folder);
+    return [title, artists[0], on];
+  };
+  expect(read('02. Slow_Tide (Official Audio).wav')).toEqual([
+    'Slow Tide',
+    'Maren Vale',
+    'Harbour Lights',
+  ]);
+  expect(read('03 - Oda Finch - Paper Lanterns.wav')).toEqual([
+    'Paper Lanterns',
+    'Oda Finch',
+    'Harbour Lights',
+  ]);
+  expect(read('99 Luftballons.wav')[0]).toBe('99 Luftballons');
+  expect(read('Slow Tide [Lyrics] (Remix).wav')[0]).toBe('Slow Tide (Remix)');
+});

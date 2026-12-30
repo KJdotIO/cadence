@@ -21,6 +21,7 @@ import { activityOf } from '@/engine/activity';
 import { Engine } from '@/engine/engine';
 import { toLrc } from '@/engine/lyrics';
 import { readPlace } from '@/engine/places';
+import { sorted } from '@/engine/sort';
 import { createLibrary } from '@/local/library';
 import { combine } from '@/local/router';
 import { createYouTube } from '@/youtube';
@@ -380,7 +381,14 @@ function run() {
       const source = list
         ? { id: list.id, title: list.title }
         : { id: 'mac', title: 'On this Mac' };
-      return engine.playSongs(list?.songs ?? songs, songId, source, shuffle);
+      // In the order that the page shows them.
+      const order = engine.snapshot().sorts[source.id];
+      const rows = (list?.songs ?? songs).map((song) => ({
+        ...song,
+        key: song.id,
+        playable: true,
+      }));
+      return engine.playSongs(sorted(rows, order), songId, source, shuffle);
     },
     songDetails: (songId) => library.details(songId),
     editDetails: async (songId, details, cover) => {

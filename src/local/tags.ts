@@ -1,5 +1,5 @@
 /** Reads and writes what an audio file says about itself. */
-import { basename, extname } from 'node:path';
+import { basename, dirname, extname, relative, sep } from 'node:path';
 
 import {
   ByteVector,
@@ -25,38 +25,64 @@ const open = <T>(path: string, work: (file: TagFile) => T): T => {
   }
 };
 
-/** "Artist - Title.mp3" is how many files are named when they say nothing. */
-const fromName = (path: string): Pick<Details, 'title' | 'artists'> => {
-  const name = basename(path, extname(path));
+/** What uploads add to a title, and no release calls itself. */
+export const tidyTitle = (title: string): string =>
+  title
+    .replaceAll(
+      /[([][^)\]]*\b(official|video|audio|lyrics?|visuali[sz]er|hd|4k|mv)\b[^)\]]*[)\]]/gi,
+      '',
+    )
+    .replaceAll(/\s+/g, ' ')
+    .trim() || title;
+
+/** What a file's name says, and the folders around it, for a file that says
+ *  nothing itself. "01. Artist - Title.mp3", or "Artist/Album/Title.mp3". */
+const fromName = (
+  path: string,
+  root?: string,
+): Pick<Details, 'title' | 'artists' | 'album'> => {
+  const name = tidyTitle(
+    basename(path, extname(path))
+      .replaceAll('_', ' ')
+      // A track number: "01 ", "01. " or "01 - ". "99 Luftballons" keeps its own.
+      .replace(/^(0\d|\d{1,2}(?=\s*[.-]\s))\s*[.-]?\s+/, '')
+      .trim(),
+  );
   const [first, ...rest] = name.split(' - ');
+  const folders = root ? relative(root, dirname(path)).split(sep) : [];
+  const [artist, album] = folders.length >= 2 ? folders.slice(-2) : [];
   return rest.length > 0
-    ? { artists: [first.trim()], title: rest.join(' - ').trim() }
-    : { artists: [], title: name };
+    ? {
+        artists: [first.trim()],
+        title: rest.join(' - ').trim(),
+        album: album ?? '',
+      }
+    : { artists: artist ? [artist] : [], title: name, album: album ?? '' };
 };
 
 /** A file that can't be read still has a name. */
-export const readFacts = (path: string): FileFacts => {
-  const named = fromName(path);
+export const readFacts = (path: string, root?: string): FileFacts => {
+  const named = fromName(path, root);
   try {
     return open(path, ({ tag, properties }) => ({
       title: tag.title?.trim() || named.title,
       artists: tag.performers.length > 0 ? tag.performers : named.artists,
-      album: tag.album?.trim() ?? '',
+      album: tag.album?.trim() || named.album,
       duration: Math.round((properties?.durationMilliseconds ?? 0) / 1000),
       hasArt: tag.pictures.length > 0,
     }));
   } catch {
-    return { ...named, album: '', duration: 0, hasArt: false };
+    return { ...named, duration: 0, hasArt: false };
   }
 };
 
 /** Everything the editor shows. */
-export const readDetails = (path: string): Details => {
-  const named = fromName(path);
+export const readDetails = (path: string, root?: string): Details => {
+  const named = fromName(path, root);
   return open(path, ({ tag }) => ({
     title: tag.title?.trim() || named.title,
     artists: tag.performers.length > 0 ? tag.performers : named.artists,
-    album: tag.album ?? '',
+    album: tag.album || named.album,
     albumArtist: tag.albumArtists.join('; '),
     genre: tag.genres.join('; '),
     year: tag.year || 0,
