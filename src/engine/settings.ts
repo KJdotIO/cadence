@@ -32,6 +32,8 @@ export type Settings = {
   discordPaused: boolean;
   /** Checks GitHub for newer releases, once a day. */
   checkUpdates: boolean;
+  /** Downloads are fetched as the signed-in account. */
+  downloadCookies: boolean;
 };
 
 /** Every choice there is. The first one holds until somebody changes it. */
@@ -54,6 +56,8 @@ const choices: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   discordGet: [true, false],
   discordPaused: [false, true],
   checkUpdates: [true, false],
+  // Stays off until somebody agrees to the warning. A test holds it to that.
+  downloadCookies: [false, true],
 };
 
 export const isChoice = (name: string, value: unknown): boolean =>

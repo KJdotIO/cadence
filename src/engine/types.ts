@@ -333,6 +333,17 @@ export type Details = {
 export type MacPlaylist = { id: string; title: string; songs: Song[] };
 
 /** The music on this computer. */
+/** Songs from YouTube Music that are kept as files. */
+export type Downloads = {
+  folder: string;
+  /** The library's id of the file of each downloaded song. */
+  saved: Record<string, string>;
+  /** Of all the downloaded files together. */
+  bytes: number;
+  /** The one being fetched first, with its percentage. */
+  pending: { id: string; title: string; progress: number | null }[];
+};
+
 export type LocalView = {
   folders: string[];
   songs: Song[];
@@ -342,6 +353,7 @@ export type LocalView = {
 
 export type Snapshot = {
   local?: LocalView;
+  downloads?: Downloads;
   /** By playlist. A list that is not here has its own order. */
   sorts: Record<string, Sort>;
   settings: Settings;

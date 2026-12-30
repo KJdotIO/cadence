@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -569,4 +570,103 @@ test('plays a file from a folder, edits it and keeps a Mac playlist', async () =
   await window.locator('.sidebar .place', { hasText: 'Evening' }).click();
   await expect(window.getByRole('heading', { name: 'Evening' })).toBeVisible();
   await expect(row('Low Water')).toBeVisible();
+});
+
+test('downloads a song, and asks every time before the account is used', async () => {
+  const downloads = path.join(profile, 'downloads');
+  // A stand-in for yt-dlp that hands over a second of sound.
+  const program = path.join(profile, 'yt-dlp', 'test');
+  fs.mkdirSync(program, { recursive: true });
+  const sound = path.join(profile, 'sound.m4a');
+  execFileSync('/usr/bin/afconvert', [
+    '-f',
+    'm4af',
+    '-d',
+    'aac',
+    '/System/Library/Sounds/Ping.aiff',
+    sound,
+  ]);
+  fs.writeFileSync(
+    path.join(program, 'yt-dlp_macos'),
+    `#!/bin/sh
+out=
+while [ $# -gt 1 ]; do [ "$1" = -o ] && out="$2"; shift; done
+cp "${sound}" "\${out%/*}/\${1##*v=}.source.m4a"
+`,
+    { mode: 0o755 },
+  );
+  fs.writeFileSync(
+    path.join(profile, 'yt-dlp', 'current.json'),
+    JSON.stringify({ version: 'test', checked: Date.now() }),
+  );
+  const store = openStore(path.join(profile, 'cadence.db'));
+  store.write('account', createHash('sha256').update('files').digest('hex'));
+  store.write('download-folder', downloads);
+  store.close();
+
+  app = await electron.launch({
+    args: [
+      '-r',
+      path.join(import.meta.dirname, 'quiet.cjs'),
+      path.resolve(import.meta.dirname, '..'),
+      `--user-data-dir=${profile}`,
+      '--rehearse',
+      '--host-resolver-rules=MAP * ~NOTFOUND',
+    ],
+  });
+  await app.evaluate(
+    ({ session }, page) => {
+      session
+        .fromPartition('persist:youtube')
+        .protocol.handle(
+          'https',
+          () =>
+            new Response(page, { headers: { 'content-type': 'text/html' } }),
+        );
+    },
+    signedInPage('files', 'Maren Vale'),
+  );
+  const window = await opened();
+  await window.locator('.sidebar').waitFor({ timeout: 15_000 });
+  await window.evaluate(() =>
+    (globalThis as any).cadence.send('download', [
+      [
+        {
+          id: 'aaaaaaaaaaa',
+          title: 'Slow Tide',
+          artists: ['Maren Vale'],
+          duration: 1,
+        },
+      ],
+    ]),
+  );
+  await window.locator('.sidebar .place', { hasText: 'On this Mac' }).click();
+  await expect(window.locator('.row', { hasText: 'Slow Tide' })).toBeVisible();
+  expect(fs.readdirSync(downloads)).toEqual(['Maren Vale - Slow Tide.m4a']);
+
+  await window.locator('.sidebar .place', { hasText: 'Settings' }).click();
+  await expect(window.getByText('1 song, 0 MB')).toBeVisible();
+  const use = window.getByRole('switch', {
+    name: 'Use my account for downloads',
+  });
+  const warning = window.getByRole('alertdialog');
+  await expect(use).not.toBeChecked();
+  for (const answer of ['Cancel', 'Use my account']) {
+    await use.click();
+    await expect(warning).toBeVisible();
+    // The warning hides the page from a screen reader, so ask for it anyway.
+    await expect(
+      window.getByRole('switch', {
+        name: 'Use my account for downloads',
+        includeHidden: true,
+      }),
+    ).not.toBeChecked();
+    await warning.getByRole('button', { name: answer }).click();
+  }
+  await expect(use).toBeChecked();
+  // Off needs no question, and on asks again.
+  await use.click();
+  await expect(use).not.toBeChecked();
+  await use.click();
+  await expect(warning).toBeVisible();
 });

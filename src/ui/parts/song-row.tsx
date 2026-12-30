@@ -8,7 +8,7 @@ import { Icon, Swap } from './icons';
 import { menuKeys, songMenu } from './menus';
 import { Link, Names } from './names';
 
-import { isLiked, player, send } from '../client';
+import { downloads, isLiked, player, send } from '../client';
 import { time } from '../words';
 
 import type { Row } from '@/engine/types';
@@ -89,6 +89,7 @@ export function SongRow(props: {
               E
             </abbr>
           </Show>
+          <Kept id={song().id} />
         </span>
         <Show when={look() === 'list' || !song().playable}>
           <span class="row-artist clip">
@@ -284,5 +285,41 @@ export function RowBones(props: { look?: Look }): JSX.Element {
         )}
       </For>
     </div>
+  );
+}
+
+/** Says that a song is a file here, or is on its way to being one. */
+function Kept(props: { id: string }): JSX.Element {
+  const coming = () => downloads().pending.find((one) => one.id === props.id);
+  return (
+    <Switch>
+      <Match when={downloads().saved[props.id]}>
+        <span
+          aria-label="Downloaded"
+          class="kept"
+          role="img"
+          title="Downloaded"
+        >
+          <Icon name="download" size={13} />
+        </span>
+      </Match>
+      <Match when={coming()}>
+        {(one) => (
+          <span
+            aria-label={
+              one().progress === null ? 'Waiting to download' : 'Downloading'
+            }
+            class="kept-coming"
+            role="img"
+            style={{ '--done': `${one().progress ?? 0}%` }}
+            title={
+              one().progress === null
+                ? 'Waiting to download'
+                : `Downloading, ${one().progress}%`
+            }
+          />
+        )}
+      </Match>
+    </Switch>
   );
 }

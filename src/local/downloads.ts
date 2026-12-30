@@ -1,0 +1,194 @@
+/**
+ * Songs from YouTube Music that are kept as files. One is fetched at a time,
+ * tagged with what Cadence knows of it, and put in the download folder, which
+ * is one of the library's folders.
+ */
+import { existsSync, statSync } from 'node:fs';
+import { constants, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { idOf } from './library';
+import { writeDetails } from './tags';
+
+import type { Downloads, Song, Store } from '@/engine/types';
+
+/** Between two songs, so that YouTube is not asked for many at once. */
+const PAUSE = 3000;
+/** So many failures in a row say that the rest would fail too. */
+const GIVE_UP = 3;
+
+/** "Artist - Title", with nothing that a file's name can't hold. */
+export const fileName = (song: Pick<Song, 'title' | 'artists'>): string =>
+  [song.artists[0], song.title]
+    .filter(Boolean)
+    .join(' - ')
+    .replaceAll(/[\p{Cc}/\\:]+/gu, '-')
+    .replace(/^[.\s]+/, '')
+    .slice(0, 120)
+    .trim() || 'Song';
+
+/** Copies under a name that no other file has. Answers with the path. */
+const place = async (file: string, folder: string, name: string) => {
+  for (let copy = 1; ; copy++) {
+    const path = join(folder, `${name}${copy > 1 ? ` (${copy})` : ''}.m4a`);
+    try {
+      await copyFile(file, path, constants.COPYFILE_EXCL);
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+};
+
+export const createDownloads = (ports: {
+  store: Store;
+  /** Where files go now. */
+  folder: () => string;
+  /** Where a song is put together, out of sight. */
+  temp: string;
+  /** Leaves an M4A file of one song in `into`. */
+  fetch: (
+    id: string,
+    into: string,
+    options: { signal: AbortSignal; progress: (percent: number) => void },
+  ) => Promise<string>;
+  /** The cover as a JPEG in base64, or `null`. */
+  cover: (song: Song) => Promise<string | null>;
+  /** A file is in the folder now. */
+  arrived: (folder: string) => Promise<unknown>;
+  wait: (ms: number) => Promise<unknown>;
+  changed: () => void;
+  failed: (song: Song, error: Error, rest: number) => void;
+}) => {
+  /** Which file each YouTube song went to. */
+  const files = new Map(
+    Object.entries(
+      ports.store.read<Record<string, string>>('downloads')?.value ?? {},
+    ),
+  );
+  let waiting: Song[] = [];
+  let now: { song: Song; progress: number; stop: AbortController } | null =
+    null;
+  let running = false;
+
+  const save = () => ports.store.write('downloads', Object.fromEntries(files));
+
+  const view = (): Downloads => {
+    const kept = [...files].filter(([, path]) => existsSync(path));
+    return {
+      folder: ports.folder(),
+      saved: Object.fromEntries(kept.map(([id, path]) => [id, idOf(path)])),
+      bytes: kept.reduce((sum, [, path]) => sum + statSync(path).size, 0),
+      pending: [
+        ...(now
+          ? [
+              {
+                id: now.song.id,
+                title: now.song.title,
+                progress: now.progress,
+              },
+            ]
+          : []),
+        ...waiting.map(({ id, title }) => ({ id, title, progress: null })),
+      ],
+    };
+  };
+
+  const one = async (song: Song, signal: AbortSignal) => {
+    const into = await mkdtemp(join(ports.temp, 'cadence-download-'));
+    try {
+      const file = await ports.fetch(song.id, into, {
+        signal,
+        progress: (percent) => {
+          if (!now || now.progress === Math.floor(percent)) return;
+          now.progress = Math.floor(percent);
+          ports.changed();
+        },
+      });
+      writeDetails(
+        file,
+        {
+          title: song.title,
+          artists: song.artists,
+          album: song.album ?? '',
+          albumArtist: '',
+          genre: '',
+          year: 0,
+          track: 0,
+        },
+        await ports.cover(song).catch(() => null),
+      );
+      signal.throwIfAborted();
+      const folder = ports.folder();
+      await mkdir(folder, { recursive: true });
+      files.set(song.id, await place(file, folder, fileName(song)));
+      save();
+      await ports.arrived(folder);
+    } finally {
+      await rm(into, { recursive: true, force: true });
+    }
+  };
+
+  const work = async () => {
+    if (running) return;
+    running = true;
+    let failures = 0;
+    while (waiting.length > 0) {
+      const song = waiting.shift()!;
+      const stop = new AbortController();
+      now = { song, progress: 0, stop };
+      ports.changed();
+      try {
+        await one(song, stop.signal);
+        failures = 0;
+      } catch (error) {
+        if (!stop.signal.aborted) {
+          failures++;
+          const rest = failures >= GIVE_UP ? waiting.length : 0;
+          if (rest) waiting = [];
+          ports.failed(song, error as Error, rest);
+        }
+      }
+      now = null;
+      ports.changed();
+      if (waiting.length > 0) await ports.wait(PAUSE);
+    }
+    running = false;
+  };
+
+  return {
+    view,
+    /** Leaves out what is here or on its way. */
+    add: (songs: Song[]): Promise<void> => {
+      const here = view();
+      const listed = new Set(here.pending.map((one) => one.id));
+      for (const song of songs) {
+        if (here.saved[song.id] || listed.has(song.id)) continue;
+        listed.add(song.id);
+        waiting.push(song);
+      }
+      ports.changed();
+      return work();
+    },
+    stop: () => {
+      waiting = [];
+      now?.stop.abort();
+      ports.changed();
+    },
+    /** Takes a song's file away, in the manner that `discard` has. */
+    remove: async (id: string, discard: (path: string) => Promise<unknown>) => {
+      const path = files.get(id);
+      if (!path) return;
+      if (existsSync(path)) await discard(path);
+      files.delete(id);
+      save();
+      ports.changed();
+    },
+    path: (id: string): string | null => {
+      const path = files.get(id);
+      return path && existsSync(path) ? path : null;
+    },
+  };
+};
+
+export type DownloadQueue = ReturnType<typeof createDownloads>;

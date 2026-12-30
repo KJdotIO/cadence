@@ -65,6 +65,23 @@
 
 .row-artist,
 .row-album,
+.kept {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--ink-3);
+}
+
+/* A ring that closes as the file arrives. */
+.kept-coming {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  background: conic-gradient(var(--ink-2) var(--done), var(--track) 0);
+  border-radius: 50%;
+  mask: radial-gradient(circle, transparent 3.5px, #000 4px);
+}
+
 .row-time {
   font-size: 12px;
   line-height: 16px;

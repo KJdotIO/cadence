@@ -1,4 +1,5 @@
-import { join, resolve } from 'node:path';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 
 import betaLightIcon from '@assets/icon/beta-light.png?asset';
 import betaIcon from '@assets/icon/beta.png?asset';
@@ -11,9 +12,11 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  nativeImage,
   nativeTheme,
   net,
   powerMonitor,
+  session,
   shell,
 } from 'electron';
 
@@ -21,6 +24,7 @@ import { activityOf } from '@/engine/activity';
 import { Engine } from '@/engine/engine';
 import { readPlace } from '@/engine/places';
 import { sorted } from '@/engine/sort';
+import { createDownloads } from '@/local/downloads';
 import { createLibrary } from '@/local/library';
 import { combine } from '@/local/router';
 import { createYouTube } from '@/youtube';
@@ -42,11 +46,12 @@ import { createMenuBar } from './menu-bar';
 import { openStore } from './store';
 import { createUpdater } from './update';
 import { createMainWindow } from './window';
+import { cookiesFile, createYtdlp } from './ytdlp';
 
 import { version } from '../../package.json';
 
 import type { Settings } from '@/engine/settings';
-import type { EngineEvent, PlayerState, Snapshot } from '@/engine/types';
+import type { EngineEvent, PlayerState, Snapshot, Song } from '@/engine/types';
 
 /** `--rehearse` runs against a copied profile without touching the account. */
 const rehearse = process.argv.includes('--rehearse');
@@ -77,9 +82,13 @@ function run() {
   const rootStore = openStore(join(app.getPath('userData'), 'cadence.db'));
   let quitting = false;
 
-  const library = createLibrary(rootStore, (local) =>
-    window.send({ type: 'local', local }),
-  );
+  const library = createLibrary(rootStore, (local) => {
+    window.send({ type: 'local', local });
+    // A file may have come or gone.
+    sendDownloads();
+  });
+  const sendDownloads = () =>
+    window.send({ type: 'downloads', downloads: downloads.view() });
   serveMedia(library);
 
   const mediaKey = (action: string, time?: number) => {
@@ -128,6 +137,7 @@ function run() {
     panel: accounts.store().read<'lyrics' | 'queue' | null>('panel')?.value,
     version,
     local: library.view(),
+    downloads: downloads.view(),
     update: updater.current(),
     accounts: accounts.state(),
   });
@@ -268,6 +278,68 @@ function run() {
   };
   follow(engine.snapshot().settings);
 
+  const downloadFolder = () =>
+    rootStore.read<string>('download-folder')?.value ??
+    join(app.getPath('music'), 'Cadence');
+  const ytdlp = createYtdlp({
+    folder: join(app.getPath('userData'), 'yt-dlp'),
+    node: process.execPath,
+    fetch: (url, init) => net.fetch(url, init),
+  });
+  /** The cover of a song, square and in the format that tags take. */
+  const coverOf = async (song: Song) => {
+    const address = song.art?.replaceAll('{size}', '1200');
+    if (!address?.startsWith('https://')) return null;
+    const answer = await net.fetch(address, {
+      signal: AbortSignal.timeout(20_000),
+    });
+    const picture = nativeImage.createFromBuffer(
+      Buffer.from(await answer.arrayBuffer()),
+    );
+    if (picture.isEmpty()) return null;
+    const { width, height } = picture.getSize();
+    const side = Math.min(width, height);
+    return picture
+      .crop({
+        x: Math.floor((width - side) / 2),
+        y: Math.floor((height - side) / 2),
+        width: side,
+        height: side,
+      })
+      .toJPEG(92)
+      .toString('base64');
+  };
+  const downloads = createDownloads({
+    store: rootStore,
+    folder: downloadFolder,
+    temp: app.getPath('temp'),
+    fetch: async (id, into, options) => {
+      let cookies: string | undefined;
+      if (engine.snapshot().settings.downloadCookies) {
+        cookies = join(into, 'cookies.txt');
+        const jar = session.fromPartition(accounts.activePartition()).cookies;
+        await writeFile(cookies, cookiesFile(await jar.get({})), {
+          mode: 0o600,
+        });
+      }
+      return ytdlp.song(id, into, { ...options, cookies });
+    },
+    cover: coverOf,
+    arrived: (folder) => library.addFolder(folder),
+    wait: (ms) => new Promise((done) => setTimeout(done, ms)),
+    changed: sendDownloads,
+    failed: (song, error, rest) => {
+      console.error('Download failed:', error.message);
+      emit({
+        type: 'notice',
+        text: rest
+          ? `Downloads stopped after several failures. ${rest} weren’t tried.`
+          : `Couldn’t download ${song.title}.`,
+        undo: false,
+      });
+    },
+  });
+
   const show = (panel: 'lyrics' | 'queue' | 'art') =>
     window.tell({ type: 'show', panel });
   const signIn = () => youtube.signIn(window.get());
@@ -399,6 +471,55 @@ function run() {
       const path = library.path(songId);
       if (path) shell.showItemInFolder(path);
     },
+    download: (songs) => void downloads.add(songs),
+    downloadList: async (id) => {
+      const songs = await engine.pages.allSongs(id);
+      if (!songs) {
+        emit({
+          type: 'notice',
+          text: 'That didn’t load. Try again.',
+          undo: false,
+        });
+        return;
+      }
+      void downloads.add(
+        songs.filter((song) => /^[A-Za-z0-9_-]{11}$/.test(song.id)),
+      );
+    },
+    stopDownloads: () => downloads.stop(),
+    removeDownload: async (songId) => {
+      await downloads.remove(songId, (path) => shell.trashItem(path));
+      await library.scan();
+    },
+    chooseDownloadFolder: async () => {
+      const parent = window.get();
+      if (!parent) return;
+      const picked = await dialog.showOpenDialog(parent, {
+        defaultPath: downloadFolder(),
+        properties: ['openDirectory', 'createDirectory'],
+        buttonLabel: 'Use folder',
+      });
+      const [folder] = picked.filePaths;
+      if (!folder) return;
+      rootStore.write('download-folder', folder);
+      await library.addFolder(folder);
+      sendDownloads();
+    },
+    showDownloads: async () => {
+      await mkdir(downloadFolder(), { recursive: true });
+      await shell.openPath(downloadFolder());
+    },
+    exportSong: async (songId) => {
+      const path = library.path(songId);
+      const parent = window.get();
+      if (!path || !parent) return;
+      const { filePath } = await dialog.showSaveDialog(parent, {
+        defaultPath: basename(path),
+        buttonLabel: 'Export',
+      });
+      if (!filePath || filePath === path) return;
+      await copyFile(path, filePath);
+    },
     newMacPlaylist: (title, songs) => void library.createPlaylist(title, songs),
     renameMacPlaylist: (id, title) => library.renamePlaylist(id, title),
     deleteMacPlaylist: (id) => library.deletePlaylist(id),
@@ -479,6 +600,7 @@ function run() {
     quitting = true;
     clearTimeout(tidy);
     accounts.close();
+    downloads.stop();
     engine.remember();
     const opened = window.get();
     if (opened) rootStore.write('window', opened.getNormalBounds());

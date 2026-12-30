@@ -95,6 +95,30 @@ label.settings-row:active {
   text-wrap: pretty;
 }
 
+/* The warning before the account is used for downloads. */
+.dialog-warning {
+  width: min(420px, 100%);
+}
+
+.quote {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 17px;
+  background: var(--hover);
+  border-radius: 10px;
+}
+
+.quote blockquote {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.quote figcaption {
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+
 .settings-button {
   flex: none;
   height: 30px;

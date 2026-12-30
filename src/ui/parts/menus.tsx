@@ -19,6 +19,7 @@ import { setDeleting as deleteMac, setFolders, setNaming } from './mac-dialogs';
 import { setDeleting, setForming } from './playlist-form';
 
 import {
+  downloads,
   arrange,
   isLiked,
   isOwn,
@@ -268,6 +269,8 @@ export const songMenu = (
           ]
         : []),
       'line',
+      ...(song.playable === false ? [] : downloading(song)),
+      'line',
       ...goTo(song, onGo),
       'line',
       {
@@ -325,6 +328,11 @@ const localItems = (song: Song, list: string | null): Item[] => [
   addingToMac(song),
   ...(list ? [removingFromMac(list, song)] : []),
   'line',
+  {
+    icon: 'download',
+    name: 'Export a copy…',
+    run: () => void send('exportSong', song.id),
+  },
   { icon: 'edit', name: 'Edit details', run: () => void editDetails(song) },
   {
     icon: 'folder',
@@ -332,6 +340,33 @@ const localItems = (song: Song, list: string | null): Item[] => [
     run: () => void send('revealSong', song.id),
   },
 ];
+
+/** Keeping a song from YouTube Music, or letting its file go again. */
+const downloading = (song: Song): Item[] => {
+  const file = downloads().saved[song.id];
+  if (file) {
+    return [
+      {
+        icon: 'folder',
+        name: 'Show download in Finder',
+        run: () => void send('revealSong', file),
+      },
+      {
+        icon: 'bin',
+        name: 'Remove download',
+        run: () => void send('removeDownload', song.id),
+      },
+    ];
+  }
+  if (downloads().pending.some((one) => one.id === song.id)) return [];
+  return [
+    {
+      icon: 'download',
+      name: 'Download',
+      run: () => void send('download', [{ ...song }]),
+    },
+  ];
+};
 
 /** The menu of a Mac playlist, or with `null` of the files on this Mac. */
 export const pageMenu = (event: MouseEvent, id: string | null): void => {
@@ -526,6 +561,18 @@ export const cardMenu = (
           ? void send('add', [{ ...song }], last)
           : void send('addList', id, last),
       ),
+      'line',
+      ...(song
+        ? downloading(song)
+        : kind === 'playlist' || kind === 'album'
+          ? [
+              {
+                icon: 'download',
+                name: 'Download all',
+                run: () => void send('downloadList', id),
+              } as const,
+            ]
+          : []),
       'line',
       ...(song ? [adding(song), 'line' as const, ...goTo(song)] : []),
       ...owning(card),

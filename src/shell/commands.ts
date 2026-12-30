@@ -5,6 +5,7 @@ import type {
   AccountsState,
   Card,
   Details,
+  Downloads,
   LocalView,
   PlaylistWords,
   Repeat,
@@ -22,6 +23,7 @@ export type ShellEvent =
   | { type: 'refresh' }
   | { type: 'update'; update: Update | null }
   | { type: 'local'; local: LocalView }
+  | { type: 'downloads'; downloads: Downloads }
   | { type: 'accounts'; accounts: AccountsState }
   | { type: 'switched'; snapshot: Snapshot }
   | { type: 'remove-account' };
@@ -134,6 +136,17 @@ export type Commands = {
   /** `cover` is a JPEG in base64, `''` to remove it, `null` to leave it. */
   editDetails: (songId: string, details: Details, cover: string | null) => void;
   revealSong: (songId: string) => void;
+  /** Keeps songs from YouTube Music as files. */
+  download: (songs: Song[]) => void;
+  /** All the songs of a playlist or an album. */
+  downloadList: (id: string) => void;
+  stopDownloads: () => void;
+  /** Puts the file of a downloaded song in the Bin. */
+  removeDownload: (songId: string) => void;
+  chooseDownloadFolder: () => void;
+  showDownloads: () => void;
+  /** Saves a copy of a file wherever somebody says. */
+  exportSong: (songId: string) => void;
   newMacPlaylist: (title: string, songs: Song[]) => void;
   renameMacPlaylist: (id: string, title: string) => void;
   deleteMacPlaylist: (id: string) => void;
@@ -167,6 +180,9 @@ const song: Check = (value) => {
     artists.every((name) => typeof name === 'string')
   );
 };
+/** The id of something on YouTube, which goes into an address. */
+const video: Check = (value) =>
+  song(value) && /^[A-Za-z0-9_-]{11}$/.test((value as Song).id);
 const songs: Check = (value) => Array.isArray(value) && value.every(song);
 const names: Check = (value) => Array.isArray(value) && value.every(text);
 const words: Check = (value) => {
@@ -289,6 +305,13 @@ const checks: Record<keyof Commands, Check[]> = {
   songDetails: [text],
   editDetails: [text, details, newCover],
   revealSong: [text],
+  download: [(value) => Array.isArray(value) && value.every(video)],
+  downloadList: [text],
+  stopDownloads: [],
+  removeDownload: [text],
+  chooseDownloadFolder: [],
+  showDownloads: [],
+  exportSong: [text],
   newMacPlaylist: [text, songs],
   renameMacPlaylist: [text, text],
   deleteMacPlaylist: [text],

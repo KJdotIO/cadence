@@ -14,6 +14,7 @@ import { settingsPlace } from '@/engine/places';
 import { AccountAvatar, setRemovingAccount } from './accounts';
 import { artAddress } from './art';
 import { Discord } from './discord';
+import { Downloading } from './downloading';
 import { Mark } from './mark';
 import { Page } from './page';
 import { Group, Toggle, Words } from './settings-parts';
@@ -45,6 +46,7 @@ export function SettingsPage(): JSX.Element {
         <Look />
         <Listening />
         <Lyrics />
+        <Downloading />
         <Discord />
         <Accounts />
         <Data />

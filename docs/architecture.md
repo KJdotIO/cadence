@@ -31,6 +31,8 @@ YouTube's own player makes the sound because it handles the protection on its st
 
 **Files on this Mac** have their own player, a hidden window with an `<audio>` element (`src/shell/local-player.ts`). It reads the files through `cadence-media://`, which serves only songs that are in your folders. `src/local/router.ts` gives the engine one player and makes sure that only one of the two is heard. A file's id starts with `local:`, and nothing sends such an id to YouTube.
 
+**Downloads** are queued in `src/local/downloads.ts`, one at a time. `src/shell/ytdlp.ts` fetches the official yt-dlp, checks it against its published checksum and runs it with the Node inside Electron. macOS's `avconvert` tidies the file, Cadence writes the tags, and it lands in the download folder, which is one of the library's folders.
+
 **Saved data** is a SQLite database, using the `node:sqlite` that comes with Electron. It never holds cookies, tokens, passwords or raw replies from YouTube.
 
 **The shell** is the Electron part: windows, menus, the menu bar player, media keys and the database. It stays thin.
