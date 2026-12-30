@@ -734,3 +734,42 @@ test('the local player changes speed for a downloaded episode and resets it for 
     0,
   );
 });
+
+test('goes on playing when the page that makes the sound crashes', async () => {
+  const folder = path.join(profile, 'recordings');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, 'Maren Vale - Music.wav'), silentFile());
+  const store = openStore(path.join(profile, 'cadence.db'));
+  store.write('account', createHash('sha256').update('files').digest('hex'));
+  store.write('local-folders', [folder]);
+  store.close();
+  await launch(signedInPage('files', 'Maren Vale'));
+  const window = await opened();
+  await window
+    .locator('.sidebar .place', { hasText: 'On this Mac' })
+    .click({ timeout: 15000 });
+  await window.locator('.row', { hasText: 'Music' }).click();
+  /** The page that holds the audio element, and whether it plays. */
+  const audio = () =>
+    app.evaluate(async ({ BrowserWindow }) => {
+      const page = BrowserWindow.getAllWindows().find((one) =>
+        one.webContents.getURL().startsWith('cadence-media:'),
+      );
+      if (!page || page.webContents.isCrashed()) return null;
+      const playing = (await page.webContents.executeJavaScript(
+        '[...document.querySelectorAll("audio")].some((one) => !one.paused)',
+      )) as boolean;
+      return { id: page.id, playing };
+    });
+  await expect.poll(async () => (await audio())?.playing).toBe(true);
+  const before = (await audio())!.id;
+  await app.evaluate(({ BrowserWindow }, id) => {
+    BrowserWindow.fromId(id)!.webContents.forcefullyCrashRenderer();
+  }, before);
+  await expect
+    .poll(async () => {
+      const now = await audio();
+      return now !== null && now.id !== before && now.playing;
+    })
+    .toBe(true);
+});

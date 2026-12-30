@@ -321,6 +321,8 @@ export const createLocalPlayer = (
       const began = run(`player.load(${args.join(', ')})`);
       await began.catch((error: unknown) => {
         check();
+        // A page that died says nothing about the song. `lost` follows.
+        if (window?.webContents.isCrashed()) throw new Superseded();
         throw error;
       });
       check();

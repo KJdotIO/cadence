@@ -355,6 +355,21 @@ test('plays on from the same place after the player crashes', async () => {
   expect(calls.at(-1)).toBe('play a 30');
 });
 
+test('stops at a song that takes the player down twice', async () => {
+  const { engine, calls } = await playing();
+  pass(30);
+  engine.playerLost();
+  await settle();
+  calls.length = 0;
+  engine.playerLost();
+  await settle();
+  expect(calls).not.toContain('play a 30');
+  expect(engine.snapshot().player).toMatchObject({
+    status: 'error',
+    position: 30,
+  });
+});
+
 test('keeps the place in a long queue without writing it all again', async () => {
   const letters = Array.from({ length: 500 }, (_, i) => row(`song-${i}`));
   const { engine, report, store } = await playing({
