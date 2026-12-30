@@ -19,6 +19,7 @@ import { setDeleting as deleteMac, setFolders, setNaming } from './mac-dialogs';
 import { setDeleting, setForming } from './playlist-form';
 
 import {
+  offline,
   downloads,
   arrange,
   isLiked,
@@ -237,6 +238,24 @@ export const songMenu = (
               },
             ] as const)
           : []),
+      ]),
+    );
+    return;
+  }
+  if (offline()) {
+    const file = downloads().saved[song.id];
+    ask(
+      event,
+      tidy([
+        ...(file
+          ? waiting((last) => void send('add', [{ ...song }], last))
+          : []),
+        'line',
+        addingToMac(song),
+        ...(mac ? [removingFromMac(mac, song)] : []),
+        ...(file ? downloading(song) : []),
+        'line',
+        copy(`watch?v=${song.id}`),
       ]),
     );
     return;

@@ -34,6 +34,7 @@ import {
   type Panel,
   place,
   local,
+  offline,
   player,
   position,
   queue,
@@ -325,7 +326,12 @@ export function App(): JSX.Element {
           session() !== 'signed-out' || hasMusic() || accounts().list.length > 0
         }
       >
-        <div class="app" inert={room()} onClick={release}>
+        <div
+          class="app"
+          data-offline={offline() ? '' : undefined}
+          inert={room()}
+          onClick={release}
+        >
           <button class="button skip" onClick={() => toHeading()} type="button">
             Skip to content
           </button>

@@ -247,6 +247,13 @@ export {
   version,
   views,
 };
+/** Whether there is a network, and whether it has only just come back. */
+const [online, setOnline] = createSignal(navigator.onLine);
+const [back, setBack] = createSignal(false);
+export { back };
+/** Nothing that needs the internet can be used now. */
+export const offline = (): boolean => !online() || session() === 'offline';
+
 const [moved, setMoved] = createSignal('');
 /** Where a song went in the queue, for somebody who cannot see it. */
 export { moved };
@@ -519,6 +526,22 @@ const reload = async () => {
 
 export const connect = async (to: Bridge): Promise<void> => {
   bridge = to;
+  let gone: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener('offline', () => {
+    clearTimeout(gone);
+    setBack(false);
+    setOnline(false);
+  });
+  window.addEventListener('online', () => {
+    setOnline(true);
+    setBack(true);
+    gone = setTimeout(() => setBack(false), 3000);
+    // Whatever failed meanwhile is asked for again, without being told.
+    void send('reconnect');
+    for (const id of Object.keys(views())) void openPlaylist(id);
+    for (const id of Object.keys(details())) void openDetail(id);
+    void send('openLibrary');
+  });
   bridge.listen((event) => {
     switch (event.type) {
       case 'session':

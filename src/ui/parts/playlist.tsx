@@ -274,7 +274,7 @@ export function PlaylistPage(props: {
                       </p>
                     )}
                   </Show>
-                  <div class="cover-actions">
+                  <div class="cover-actions" data-net>
                     <PlayButton
                       disabled={rows().length === 0}
                       here={playsFrom(props.id)}

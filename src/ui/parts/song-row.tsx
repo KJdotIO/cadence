@@ -8,10 +8,10 @@ import { Icon, Swap } from './icons';
 import { menuKeys, songMenu } from './menus';
 import { Link, Names } from './names';
 
-import { downloads, isLiked, player, send } from '../client';
+import { offline, say, downloads, isLiked, player, send } from '../client';
 import { time } from '../words';
 
-import type { Row } from '@/engine/types';
+import type { Row, Song } from '@/engine/types';
 
 /** What a list is about, and so what its rows need not repeat. */
 type Look = 'list' | 'album' | 'artist';
@@ -51,11 +51,14 @@ export function SongRow(props: {
       class="row"
       data-look={look()}
       data-menu-of
-      data-off={song().playable ? undefined : ''}
+      data-off={song().playable && !away(song()) ? undefined : ''}
       data-playing={props.current ? '' : undefined}
       data-song={song().id}
       id={`row-${props.index}`}
-      onClick={() => props.onPress()}
+      onClick={() => {
+        if (away(song())) say('You’re offline.');
+        else props.onPress();
+      }}
       onContextMenu={(event) => {
         props.onActive();
         songMenu(event, song(), { list: props.list });
@@ -159,6 +162,10 @@ export function SongRow(props: {
   );
 }
 
+/** A song that needs the internet, while there is none. */
+const away = (song: Song): boolean =>
+  offline() && !isLocal(song.id) && !downloads().saved[song.id];
+
 /** The keys that every list of songs has. */
 export const songKeys = (
   event: KeyboardEvent,
@@ -184,8 +191,10 @@ export const songKeys = (
     ...(list.page && { PageDown: at + list.page, PageUp: at - list.page }),
   }[event.key];
   if (to !== undefined) list.go(Math.min(last, Math.max(0, to)));
-  else if (event.key === 'Enter' && list.songs[at]) list.press(list.songs[at]);
-  else return;
+  else if (event.key === 'Enter' && list.songs[at]) {
+    if (away(list.songs[at])) say('You’re offline.');
+    else list.press(list.songs[at]);
+  } else return;
   event.preventDefault();
   event.stopPropagation();
 };

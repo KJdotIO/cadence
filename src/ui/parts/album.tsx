@@ -128,7 +128,7 @@ export function AlbumPage(props: { id: string }): JSX.Element {
               </Show>
               &#8203;
             </p>
-            <div class="cover-actions">
+            <div class="cover-actions" data-net>
               <PlayButton
                 disabled={!ready()}
                 here={playsFrom(id)}

@@ -563,6 +563,63 @@
   color: var(--ink-3);
 }
 
+/* The network, above the account: red while it is gone, green as it returns. */
+.network {
+  /* Above the fade at the end of the list. */
+  position: relative;
+  z-index: 2;
+  flex: none;
+  overflow: hidden;
+  margin: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: #fff;
+  text-align: center;
+  background: var(--network, #c62f45);
+  border-radius: 8px;
+  opacity: 0;
+  max-height: 0;
+  transition:
+    opacity 400ms ease,
+    max-height 400ms var(--ease-out),
+    background-color 300ms ease;
+}
+
+.network > span {
+  display: block;
+  padding: 7px 10px;
+}
+
+.network[data-off],
+.network[data-back] {
+  opacity: 1;
+  max-height: 40px;
+  margin-bottom: 8px;
+}
+
+.network[data-back] {
+  --network: #1f8a4c;
+}
+
+/* What needs a connection, while there is none. */
+[data-net] {
+  transition: opacity 300ms ease;
+}
+
+.app[data-offline] :is([data-net], .row-liked) {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.row {
+  transition: opacity 300ms ease;
+}
+
+.app[data-offline] .row[data-off] {
+  opacity: 0.45;
+}
+
 /* Short messages */
 
 .toast,
@@ -703,6 +760,13 @@ body:has(.bar .seek-tip) :is(.toast, .again) {
 
   .sidebar-note {
     display: none;
+  }
+
+  /* No room for words: a bar of the colour says it. */
+  .network > span {
+    visibility: hidden;
+    height: 4px;
+    padding: 0;
   }
 
   /* What plays is marked on its cover. */

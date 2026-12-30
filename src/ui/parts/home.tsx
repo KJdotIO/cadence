@@ -77,6 +77,7 @@ function Recent(props: { card: Card; lead: boolean }): JSX.Element {
       <button
         aria-label={`${sounding() ? 'Pause' : 'Play'} ${card().title}`}
         class="tile-play"
+        data-net
         onClick={() => playCard(card())}
         // The song itself is a button that does the same.
         tabindex={card().song ? -1 : undefined}

@@ -21,6 +21,8 @@ import { setForming } from './playlist-form';
 import { createReorder, type Reorder } from './reorder';
 
 import {
+  back,
+  offline,
   accounts,
   arrange,
   arranged,
@@ -69,6 +71,8 @@ function Place(props: {
   open: boolean;
   onOpen: (event: MouseEvent) => void;
   onMenu?: (event: MouseEvent) => void;
+  /** It is of no use without a connection. */
+  net?: boolean;
 }): JSX.Element {
   return (
     <button
@@ -76,6 +80,7 @@ function Place(props: {
       class="place"
       data-hint={props.hint}
       data-menu-of
+      data-net={props.net ? '' : undefined}
       data-tip
       onClick={(event) => props.onOpen(event)}
       onContextMenu={(event) => props.onMenu?.(event)}
@@ -86,6 +91,22 @@ function Place(props: {
       </span>
       <span class="clip">{props.name}</span>
     </button>
+  );
+}
+
+/** Says that the network is gone, and then that it is back. */
+function Network(): JSX.Element {
+  return (
+    <p
+      aria-live="polite"
+      class="network"
+      data-back={!offline() && back() ? '' : undefined}
+      data-off={offline() ? '' : undefined}
+    >
+      <Show when={offline() || back()}>
+        <span>{offline() ? 'You’re offline' : 'Back online'}</span>
+      </Show>
+    </p>
   );
 }
 
@@ -404,6 +425,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
           hint="⌘K"
           icon="search"
           name="Search"
+          net
           onOpen={openSearch}
           open={props.open?.startsWith('search/') ?? false}
         />
@@ -423,6 +445,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
               <Place
                 icon={ICONS[page.id]}
                 name={page.title}
+                net={page.id !== 'library'}
                 onMenu={(event) => placeMenu(event, page.id)}
                 onOpen={opens(pageOrder, () => show(page.id))}
                 open={isOpen(page.id, props.open)}
@@ -581,11 +604,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
           </For>
         </Show>
       </div>
-      <Show when={session() === 'offline' && cards().length > 0}>
-        <p class="sidebar-note" role="status">
-          You’re offline
-        </p>
-      </Show>
+      <Network />
       <div class="sidebar-end">
         <Show
           fallback={

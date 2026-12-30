@@ -112,6 +112,7 @@ export function LikeButton(props: { size?: number }): JSX.Element {
           aria-label="Like"
           aria-pressed={liked()}
           class="icon-button like"
+          data-net
           onClick={() => void send('like', song().id, !liked())}
           title={liked() ? 'Remove like' : 'Like'}
           type="button"

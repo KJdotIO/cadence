@@ -86,7 +86,7 @@ export function ArtistPage(props: { id: string }): JSX.Element {
           <div class="hero-text">
             <h1>{name()}</h1>
             <p>{artist()?.audience ?? hint?.card.about}&#8203;</p>
-            <div class="cover-actions">
+            <div class="cover-actions" data-net>
               <PlayButton
                 disabled={!ready()}
                 here={here()}

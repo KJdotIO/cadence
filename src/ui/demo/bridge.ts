@@ -544,6 +544,7 @@ export const createDemo = (state: string | null): Bridge => {
         download: () => undefined,
         downloadList: () => undefined,
         stopDownloads: () => undefined,
+        reconnect: () => undefined,
         removeDownload: () => undefined,
         chooseDownloadFolder: () => undefined,
         showDownloads: () => undefined,

@@ -141,6 +141,8 @@ export type Commands = {
   /** All the songs of a playlist or an album. */
   downloadList: (id: string) => void;
   stopDownloads: () => void;
+  /** The network is back. */
+  reconnect: () => void;
   /** Puts the file of a downloaded song in the Bin. */
   removeDownload: (songId: string) => void;
   chooseDownloadFolder: () => void;
@@ -308,6 +310,7 @@ const checks: Record<keyof Commands, Check[]> = {
   download: [(value) => Array.isArray(value) && value.every(video)],
   downloadList: [text],
   stopDownloads: [],
+  reconnect: [],
   removeDownload: [text],
   chooseDownloadFolder: [],
   showDownloads: [],

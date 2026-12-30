@@ -553,6 +553,7 @@ function run() {
       );
     },
     stopDownloads: () => downloads.stop(),
+    reconnect: () => youtube.wake(),
     removeDownload: async (songId) => {
       await downloads.remove(songId, (path) => shell.trashItem(path));
       await library.scan();
@@ -627,9 +628,10 @@ function run() {
     const from = BrowserWindow.fromWebContents(event.sender);
     if (from === null || from !== window.get() || !Array.isArray(paths)) return;
     let added = 0;
-    for (const path of paths.slice(0, 20)) {
+    for (const given of paths.slice(0, 20)) {
       // Not the whole disk.
-      if (typeof path !== 'string' || !isAbsolute(path)) continue;
+      if (typeof given !== 'string' || !isAbsolute(given)) continue;
+      const path = resolve(given);
       if (parse(path).root === path) continue;
       const found = await stat(path).catch(() => null);
       if (!found?.isDirectory()) continue;
