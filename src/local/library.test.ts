@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
+import { File as TagFile } from 'node-taglib-sharp';
 
 import { createLibrary, idOf } from './library';
 import { combine } from './router';
@@ -110,7 +111,6 @@ for (const kind of ['wav', 'm4a'] as const) {
       genre: 'Folk; Ambient',
       year: 2024,
       track: 3,
-      lyrics: '[00:00.50] The harbour sleeps',
     };
     // A one pixel picture, as the editor sends it.
     const cover =
@@ -123,7 +123,13 @@ for (const kind of ['wav', 'm4a'] as const) {
     expect(library.view().songs[0]?.art).toBeDefined();
     await library.edit(song.id, details, '');
     expect(library.view().songs[0]?.art).toBeUndefined();
-    expect(library.lyrics(song.id)).toBe(details.lyrics);
+    // Words that a file already has stay through every change.
+    const tagged = TagFile.createFromPath(file);
+    tagged.tag.lyrics = 'The harbour sleeps';
+    tagged.save();
+    tagged.dispose();
+    await library.edit(song.id, details, null);
+    expect(library.lyrics(song.id)).toBe('The harbour sleeps');
 
     expect(readFacts(file)).toMatchObject({
       title: 'New name',

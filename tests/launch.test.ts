@@ -525,7 +525,6 @@ test('plays a file from a folder, edits it and keeps a Mac playlist', async () =
   await expect(editor.getByLabel('Title')).toBeEnabled();
   await editor.getByLabel('Title').fill('Low Water');
   await editor.getByLabel('Year').fill('2024');
-  await editor.getByLabel('Lyrics').fill('[00:00.50] The harbour sleeps');
   const picture = await window.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 300;

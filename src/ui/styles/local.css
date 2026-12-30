@@ -48,8 +48,7 @@
   min-width: 0;
 }
 
-.detail > span,
-.details-head label {
+.detail > span {
   font-size: 12px;
   font-weight: 500;
   color: var(--ink-2);
@@ -64,26 +63,6 @@
 .details-hint {
   font-size: 12px;
   color: var(--ink-2);
-}
-
-.details-lyrics {
-  display: grid;
-  grid-column: 1 / -1;
-  gap: 6px;
-}
-
-.details-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.details textarea {
-  height: 128px;
-  padding: 9px 12px;
-  font: inherit;
-  line-height: 18px;
-  resize: none;
 }
 
 .details-actions {

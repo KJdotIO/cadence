@@ -20,6 +20,6 @@ You can clear an account's listening history and recent searches in Settings. Re
 - Discord receives what you're playing if you turn that on in Settings. It's off by default, and you choose what it shows. Cadence passes this to the Discord app on your Mac, which sends it on.
 - GitHub (`api.github.com`) is asked once a day whether a newer release of Cadence is available. You can turn this off in Settings. If you choose to update, the new release is downloaded from GitHub and checked against Cadence's signing key before it's installed.
 
-For a song from your own files, the lyrics services receive the same details, unless the file carries its own lyrics. Find lyrics, in Edit details, asks LRCLIB. Discord receives its title and artists only.
+For a song from your own files, the lyrics services receive the same details, unless the file carries its own lyrics. Discord receives its title and artists only.
 
 To stop using the lyrics services, set the lyrics source to YouTube Music in Settings.

@@ -19,7 +19,6 @@ import {
 
 import { activityOf } from '@/engine/activity';
 import { Engine } from '@/engine/engine';
-import { toLrc } from '@/engine/lyrics';
 import { readPlace } from '@/engine/places';
 import { sorted } from '@/engine/sort';
 import { createLibrary } from '@/local/library';
@@ -395,11 +394,6 @@ function run() {
       engine.retag(await library.edit(songId, details, cover));
       // The editor stays open unless it hears that the file was written.
       return true;
-    },
-    findLyrics: async (title, artist, duration) => {
-      const song = { id: '', title, artists: [artist], duration };
-      const found = await timedLyrics.find(song, 'lrclib');
-      return found && toLrc(found);
     },
     revealSong: (songId) => {
       const path = library.path(songId);

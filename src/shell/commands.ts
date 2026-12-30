@@ -133,8 +133,6 @@ export type Commands = {
   songDetails: (songId: string) => void;
   /** `cover` is a JPEG in base64, `''` to remove it, `null` to leave it. */
   editDetails: (songId: string, details: Details, cover: string | null) => void;
-  /** Answers with the words, in the LRC format when they are timed. */
-  findLyrics: (title: string, artist: string, duration: number) => void;
   revealSong: (songId: string) => void;
   newMacPlaylist: (title: string, songs: Song[]) => void;
   renameMacPlaylist: (id: string, title: string) => void;
@@ -199,9 +197,7 @@ const details: Check = (value) => {
     names(one.artists) &&
     [one.album, one.albumArtist, one.genre].every(shortText) &&
     count(one.year) &&
-    count(one.track) &&
-    typeof one.lyrics === 'string' &&
-    one.lyrics.length < 100_000
+    count(one.track)
   );
 };
 const KINDS: Record<Card['kind'], true> = {
@@ -292,7 +288,6 @@ const checks: Record<keyof Commands, Check[]> = {
   playLocal: [orNull(text), orNull(text), flag],
   songDetails: [text],
   editDetails: [text, details, newCover],
-  findLyrics: [text, shortText, count],
   revealSong: [text],
   newMacPlaylist: [text, songs],
   renameMacPlaylist: [text, text],

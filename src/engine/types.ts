@@ -328,7 +328,6 @@ export type Details = {
   year: number;
   track: number;
   /** Plain, or in the LRC format with a time on each line. */
-  lyrics: string;
 };
 
 export type MacPlaylist = { id: string; title: string; songs: Song[] };

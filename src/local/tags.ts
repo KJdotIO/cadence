@@ -87,7 +87,6 @@ export const readDetails = (path: string, root?: string): Details => {
     genre: tag.genres.join('; '),
     year: tag.year || 0,
     track: tag.track || 0,
-    lyrics: tag.lyrics ?? '',
   }));
 };
 
@@ -138,7 +137,6 @@ export const writeDetails = (
     tag.genres = list(details.genre);
     tag.year = details.year;
     tag.track = details.track;
-    tag.lyrics = details.lyrics;
     if (cover !== null) {
       tag.pictures = cover
         ? [

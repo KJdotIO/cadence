@@ -19,7 +19,6 @@ type Form = {
   genre: string;
   year: string;
   track: string;
-  lyrics: string;
 };
 
 const EMPTY: Form = {
@@ -30,7 +29,6 @@ const EMPTY: Form = {
   genre: '',
   year: '',
   track: '',
-  lyrics: '',
 };
 
 const [editing, setEditing] = createSignal<Song | null>(null);
@@ -40,7 +38,6 @@ const [form, setForm] = createStore<Form>({ ...EMPTY });
 const [cover, setCover] = createSignal<string | null>(null);
 const [ready, setReady] = createSignal(false);
 const [busy, setBusy] = createSignal(false);
-const [finding, setFinding] = createSignal(false);
 const [note, setNote] = createSignal('');
 const [over, setOver] = createSignal(false);
 
@@ -51,7 +48,6 @@ export const editDetails = async (song: Song) => {
   setCover(null);
   setReady(false);
   setBusy(false);
-  setFinding(false);
   setNote('');
   const found = (await send('songDetails', song.id)) as Details | undefined;
   if (editing() !== song) return;
@@ -78,24 +74,6 @@ const choose = async (file: File | undefined) => {
   }
 };
 
-const findLyrics = async () => {
-  const song = editing();
-  if (!song) return;
-  setFinding(true);
-  setNote('');
-  const [artist = ''] = form.artists.split(';');
-  const found = (await send(
-    'findLyrics',
-    form.title,
-    artist.trim(),
-    Math.round(song.duration),
-  )) as string | null | undefined;
-  if (editing() !== song) return;
-  setFinding(false);
-  if (found) setForm('lyrics', found);
-  else setNote('No lyrics found for this title and artist.');
-};
-
 const save = async (event: SubmitEvent) => {
   event.preventDefault();
   const song = editing();
@@ -117,7 +95,6 @@ const save = async (event: SubmitEvent) => {
       genre: form.genre.trim(),
       year: Number(form.year) || 0,
       track: Number(form.track) || 0,
-      lyrics: form.lyrics.trim(),
     },
     chosen ? chosen.slice(JPEG.length) : chosen,
   );
@@ -250,31 +227,6 @@ export function DetailsForm(): JSX.Element {
                   <p class="details-hint">
                     Separate several artists or genres with semicolons.
                   </p>
-                </div>
-                <div class="details-lyrics">
-                  <div class="details-head">
-                    <label for="details-lyrics">Lyrics</label>
-                    <button
-                      class="button settings-button"
-                      data-plain
-                      disabled={!ready() || finding() || !form.title.trim()}
-                      onClick={() => void findLyrics()}
-                      title="Search LRCLIB for this title and artist"
-                      type="button"
-                    >
-                      {finding() ? 'Searching…' : 'Find lyrics'}
-                    </button>
-                  </div>
-                  <textarea
-                    class="field scroll"
-                    disabled={!ready()}
-                    id="details-lyrics"
-                    onInput={(event) =>
-                      setForm('lyrics', event.currentTarget.value)
-                    }
-                    spellcheck={false}
-                    value={form.lyrics}
-                  />
                 </div>
               </div>
               <div class="ask-actions details-actions">
