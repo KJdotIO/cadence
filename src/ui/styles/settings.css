@@ -733,9 +733,20 @@ kbd {
   text-align: left;
   gap: 8px;
   cursor: pointer;
+  transition: background-color 120ms ease;
 }
 .blocked-trigger:hover {
-  background: var(--raised);
+  background: var(--hover);
+}
+.blocked-trigger:active {
+  background: var(--pressed);
+}
+.blocked-trigger > span,
+.blocked-trigger > svg {
+  color: var(--ink-2);
+}
+.blocked-trigger > span {
+  font-variant-numeric: tabular-nums;
 }
 .dialog.blocked-panel {
   background: rgb(10 10 13 / 0.96);
@@ -748,6 +759,11 @@ kbd {
 .blocked-panel .ask-title,
 .blocked-list p {
   margin: 0 16px;
+}
+.blocked-list p {
+  padding: 4px 0 12px;
+  font-size: 13px;
+  color: var(--ink-2);
 }
 .blocked-panel .filter {
   margin: 0 16px;
@@ -790,7 +806,7 @@ kbd {
 .timing-sample {
   justify-content: center;
   gap: clamp(12px, 5%, 32px);
-  background: var(--raised);
+  background: var(--hover);
   padding: 14px 0;
   border-radius: 10px;
   font-size: 16px;
