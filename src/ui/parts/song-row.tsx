@@ -119,8 +119,11 @@ export function SongRow(props: {
         </Switch>
       </span>
       <span class="row-cell" role="gridcell">
+        <Keep song={song()} />
+      </span>
+      <span class="row-cell" role="gridcell">
         {/* A file has no heart, and keeps its column empty. */}
-        <Show when={!isLocal(song().id)}>
+        <Show fallback={<span class="row-gap" />} when={!isLocal(song().id)}>
           <button
             aria-label={`Like ${song().title}`}
             aria-pressed={isLiked(song())}
@@ -159,6 +162,36 @@ export function SongRow(props: {
         </button>
       </span>
     </div>
+  );
+}
+
+/** Downloads a song from its row, or moves its file to the Bin. */
+function Keep(props: { song: Row }): JSX.Element {
+  const saved = () => Boolean(downloads().saved[props.song.id]);
+  const offered = () =>
+    saved() ||
+    (!isLocal(props.song.id) &&
+      props.song.playable &&
+      !offline() &&
+      !downloads().pending.some((one) => one.id === props.song.id));
+  return (
+    <Show fallback={<span class="row-gap" />} when={offered()}>
+      <button
+        aria-label={`${saved() ? 'Remove download of' : 'Download'} ${props.song.title}`}
+        class="row-keep"
+        onClick={(event) => {
+          event.stopPropagation();
+          if (!saved()) return void send('download', [{ ...props.song }]);
+          void send('removeDownload', props.song.id);
+          say('Download moved to the Bin');
+        }}
+        tabindex="-1"
+        title={saved() ? 'Remove download' : 'Download'}
+        type="button"
+      >
+        <Icon name={saved() ? 'bin' : 'download'} size={16} />
+      </button>
+    </Show>
   );
 }
 

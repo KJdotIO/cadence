@@ -8,7 +8,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 5fr) minmax(0, 3fr) 14px 44px 32px;
+  grid-template-columns: 40px minmax(0, 5fr) minmax(0, 3fr) 16px 14px 44px 32px;
   align-items: center;
   gap: 0 14px;
   height: 52px;
@@ -63,8 +63,6 @@
   border-radius: 3px;
 }
 
-.row-artist,
-.row-album,
 .kept {
   display: grid;
   flex: none;
@@ -82,6 +80,8 @@
   mask: radial-gradient(circle, transparent 3.5px, #000 4px);
 }
 
+.row-artist,
+.row-album,
 .row-time {
   font-size: 12px;
   line-height: 16px;
@@ -125,6 +125,18 @@
   }
 }
 
+/* Keeps a song as a file, or lets the file go. */
+.row-keep {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 0 -7px;
+  color: var(--ink-3);
+  border-radius: 8px;
+  opacity: 0;
+}
+
 .row-time {
   color: var(--ink-3);
   text-align: right;
@@ -156,18 +168,18 @@
   outline-offset: -2px;
 }
 
-.rows:focus-visible .row[aria-selected='true'] .row-more {
+.rows:focus-visible .row[aria-selected='true'] :is(.row-more, .row-keep) {
   opacity: 1;
 }
 
 /* Rows that share their album or their artist */
 .row[data-look='album'] {
-  grid-template-columns: 28px minmax(0, 1fr) 110px 14px 44px 32px;
+  grid-template-columns: 28px minmax(0, 1fr) 110px 16px 14px 44px 32px;
   height: 44px;
 }
 
 .row[data-look='artist'] {
-  grid-template-columns: 40px minmax(0, 1fr) 14px 76px 32px;
+  grid-template-columns: 40px minmax(0, 1fr) 16px 14px 76px 32px;
 }
 
 /* The albums stand right beside these. */
@@ -194,10 +206,12 @@
 
   .row:not([data-off]):hover .row-mark,
   .row:hover .row-more,
+  .row:hover .row-keep,
   .row:hover .row-liked {
     opacity: 1;
   }
 
+  .row-keep:hover,
   .row-liked:hover {
     color: var(--ink);
   }
@@ -218,7 +232,7 @@
 
 @container (width < 640px) {
   .row {
-    grid-template-columns: 40px minmax(0, 1fr) 14px 44px 32px;
+    grid-template-columns: 40px minmax(0, 1fr) 16px 14px 44px 32px;
   }
 
   .row-album {
@@ -226,14 +240,14 @@
   }
 
   .row[data-look='album'] {
-    grid-template-columns: 28px minmax(0, 1fr) 14px 44px 32px;
+    grid-template-columns: 28px minmax(0, 1fr) 16px 14px 44px 32px;
   }
 }
 
 @container (width < 380px) {
   /* This one asks how wide the songs are, and not the page. */
   .row[data-look='artist'] {
-    grid-template-columns: 40px minmax(0, 1fr) 14px 32px;
+    grid-template-columns: 40px minmax(0, 1fr) 16px 14px 32px;
   }
 
   .row[data-look='artist'] .row-time {
@@ -268,7 +282,7 @@
     grid-template-columns: 40px minmax(0, 1fr) 32px;
   }
 
-  .row :is(.row-liked, .row-time) {
+  .row :is(.row-keep, .row-liked, .row-time, .row-gap) {
     display: none;
   }
 }
