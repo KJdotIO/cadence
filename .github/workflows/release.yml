@@ -1,10 +1,11 @@
 name: Release
 
-# Publishes a release when the version in package.json reaches main and has
-# no release yet. A version with a hyphen, such as 1.1.0-beta.1, is a beta.
+# Publishes a release when the version in package.json reaches main or beta and
+# has no release yet. A version with a hyphen, such as 1.1.0-beta.1, is a beta.
+# Full releases come only from main.
 on:
   push:
-    branches: [main]
+    branches: [main, beta]
 
 permissions:
   contents: read
@@ -31,6 +32,8 @@ jobs:
           tags="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
           if grep -qxF "v$version" <<< "$tags"; then
             echo "v$version is already released."
+          elif [[ "$GITHUB_REF_NAME" != main && "$version" != *-* ]]; then
+            echo "v$version is a full release, which only main makes."
           else
             echo "new=$version" >> "$GITHUB_OUTPUT"
           fi
@@ -46,10 +49,13 @@ jobs:
           cache: pnpm
 
       - if: steps.version.outputs.new
+        env:
+          VERSION: ${{ steps.version.outputs.new }}
         run: |
           pnpm install --frozen-lockfile
           pnpm check
-          pnpm test:app
+          # A full release reaches everyone, so it also waits for the app tests.
+          if [[ "$VERSION" != *-* ]]; then pnpm test:app; fi
           pnpm dist
           codesign --verify --deep --strict pack/mac-arm64/*.app
 

@@ -2,9 +2,13 @@
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and code layout.
 
+## Checks
+
+Before you push, run `pnpm check` and `pnpm test:app`. Pull requests and beta releases run only `pnpm check` on GitHub.
+
 ## Releases
 
-A release happens when a pull request changes `version` in `package.json` and merges into `main`. The `Release` workflow builds the app and publishes it.
+A release happens when a new `version` in `package.json` reaches `main` or `beta`. The `Release` workflow builds the app and publishes it. Only `main` makes full releases.
 
 Change the version only when the user asks for a build or a release.
 
@@ -18,7 +22,9 @@ A change goes out in three stages. The user decides when it moves to the next on
 
 A beta is public. GitHub marks it as a pre-release. It builds **Cadence Beta**, a second app with its own data. Only Cadence Beta is told about newer betas.
 
-Every build comes from `main`, so a release includes all merged changes. Do not merge unfinished work.
+Collect new work on `beta`, with one commit for each change. Merge `beta` into `main` for a full release. Do not merge unfinished work into `main`. After a change reaches `main`, merge `main` into `beta`.
+
+To try a change, run `pnpm dist` and open the app on the user's Mac. This needs no CI run.
 
 Choose the number from the changes since the last full release:
 
