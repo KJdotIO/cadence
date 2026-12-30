@@ -81,7 +81,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else void app.whenReady().then(run);
 
 function run() {
-  keepDiary(join(app.getPath('userData'), 'diary.log'));
+  const note = keepDiary(join(app.getPath('userData'), 'diary.log'));
   const rootStore = openStore(join(app.getPath('userData'), 'cadence.db'));
   let quitting = false;
 
@@ -219,6 +219,7 @@ function run() {
         if (players.active() === 'youtube') engine.ended();
       },
       media: mediaKey,
+      note,
       signedIn: (hash, partition) => void accounts.onSignedIn(hash, partition),
       profile: (hash, profile, partition) =>
         void accounts.onProfile(hash, profile, partition),

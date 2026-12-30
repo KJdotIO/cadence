@@ -15,7 +15,11 @@ type Reading = {
 export type PageMessage =
   | { type: 'reading'; reading: Reading }
   | { type: 'ended' }
-  | { type: 'media'; action: string; time?: number };
+  | { type: 'media'; action: string; time?: number }
+  /** For the diary: an ad that reached the player, and how long it lasted. */
+  | { type: 'ad-played'; seconds: number; lasted: number }
+  /** For the diary: ad instructions that never reached it. */
+  | { type: 'ad-removed'; via: string };
 
 export type PageApi = {
   ready: () => { ready: boolean; signedIn: boolean; account: string };
@@ -94,11 +98,28 @@ export function install(): void {
   let silenced: any = null;
   const adShowing = (): boolean =>
     player()?.classList?.contains('ad-showing') === true;
+  let began: number | null = null;
+  let long = 0;
+  /** Times each ad, so that the diary can say what got through. */
+  const note = (ad: boolean) => {
+    if (ad) {
+      began ??= performance.now();
+      const length = find('video')?.duration;
+      if (Number.isFinite(length)) long = Math.round(length);
+    } else if (began !== null) {
+      const lasted = Math.round(performance.now() - began);
+      post({ type: 'ad-played', seconds: long, lasted });
+      began = null;
+      long = 0;
+    }
+  };
+
   /** An ad that got through is silenced and run to its end. Only with ad
    *  blocking on. Says whether one is playing. */
   const passAd = (): boolean => {
     if (!page.cadenceBlockAds) return false;
     const ad = adShowing();
+    note(ad);
     // The element that the player plays through, and no other on the page.
     const video = ad ? player()?.querySelector?.('video') : null;
     if (video) {
@@ -115,7 +136,32 @@ export function install(): void {
     return ad;
   };
 
+  /** The player and the element it plays through, once they are watched. */
+  let watched: unknown;
+  let heard: unknown;
+  /** The moment an ad starts, not at the next look. */
+  const watchForAds = () => {
+    if (!page.cadenceBlockAds || !page.MutationObserver) return;
+    const one = player();
+    if (one && one !== watched) {
+      watched = one;
+      new page.MutationObserver(passAd).observe(one, {
+        attributes: true,
+        attributeFilter: ['class'],
+      });
+    }
+    const video = one?.querySelector?.('video');
+    if (video?.addEventListener && video !== heard) {
+      heard = video;
+      // Its length, which is where to jump to, can come after the ad starts.
+      for (const event of ['durationchange', 'playing']) {
+        video.addEventListener(event, passAd);
+      }
+    }
+  };
+
   const look = () => {
+    watchForAds();
     // An ad is not a song: nothing is said about it.
     if (passAd()) return;
     const now = read();

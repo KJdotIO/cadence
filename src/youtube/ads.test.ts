@@ -30,3 +30,34 @@ test('takes the ads out of what YouTube answers', async () => {
     [{ playerResponse: {} }, null, 3],
   ]);
 });
+
+test('reads an answer for a request without its ads, and says so', () => {
+  class Response {
+    async json() {
+      return {};
+    }
+  }
+  class XMLHttpRequest {
+    responseType = 'json';
+    get response() {
+      return { playerResponse: { playerAds: [1], kept: 1 } };
+    }
+  }
+  const said: unknown[] = [];
+  const window = {
+    Response,
+    XMLHttpRequest,
+    postMessage: (message: unknown) => said.push(message),
+    location: { origin: '' },
+  };
+  const answer = runInNewContext(
+    `(${blockAds.toString()})(); new window.XMLHttpRequest().response`,
+    { window },
+  ) as unknown;
+  expect(JSON.parse(JSON.stringify(answer))).toEqual({
+    playerResponse: { kept: 1 },
+  });
+  expect(JSON.parse(JSON.stringify(said))).toEqual([
+    { cadence: { type: 'ad-removed', via: 'request' } },
+  ]);
+});

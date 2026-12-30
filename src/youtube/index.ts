@@ -88,6 +88,8 @@ type Events = {
   starting: () => void;
   offline: (partition: string) => void;
   lost: () => void;
+  /** Something worth a line in the diary. No names of songs. */
+  note?: (words: string) => void;
 };
 
 type Options = {
@@ -178,6 +180,12 @@ export const createYouTube = (events: Events, options: Options) => {
         position: amount(reading.position),
         duration: amount(reading.duration),
       });
+    } else if (message.type === 'ad-played') {
+      events.note?.(
+        `ad got through: ${amount(message.seconds)}s long, gone after ${amount(message.lasted)}ms`,
+      );
+    } else if (message.type === 'ad-removed') {
+      events.note?.(`ad removed: ${String(message.via).slice(0, 12)}`);
     } else if (message.type === 'ended') events.ended();
     else if (message.type === 'media') {
       events.media(String(message.action), amount(message.time));

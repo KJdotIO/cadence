@@ -18,34 +18,59 @@ export function blockAds(): void {
     'adSlots',
     'adBreakHeartbeatParams',
   ];
-  const strip = (data: any): any => {
+  /** Says where ad instructions were found, for the diary. */
+  const tell = (via: string) =>
+    page.postMessage?.(
+      { cadence: { type: 'ad-removed', via } },
+      page.location?.origin,
+    );
+  const strip = (data: any, via: string): any => {
     if (!data || typeof data !== 'object') return data;
     if (Array.isArray(data)) {
-      for (const one of data) strip(one);
+      for (const one of data) strip(one, via);
       return data;
     }
+    let found = false;
     for (const one of [data, data.playerResponse]) {
       if (!one || typeof one !== 'object') continue;
-      for (const field of fields) delete one[field];
+      for (const field of fields) {
+        if (one[field] === undefined) continue;
+        found = true;
+        delete one[field];
+      }
     }
+    if (found) tell(via);
     return data;
   };
 
   const parse = JSON.parse;
   JSON.parse = function (this: unknown, ...args: [string]) {
-    return strip(parse.apply(this, args));
+    return strip(parse.apply(this, args), 'parse');
   };
   const json = page.Response.prototype.json;
   page.Response.prototype.json = async function (this: unknown) {
-    return strip(await json.call(this));
+    return strip(await json.call(this), 'fetch');
   };
+  // A request can also be told to read the answer by itself.
+  const request = page.XMLHttpRequest?.prototype;
+  const response =
+    request && Object.getOwnPropertyDescriptor(request, 'response');
+  if (response?.get) {
+    Object.defineProperty(request, 'response', {
+      ...response,
+      get(this: any) {
+        const value = response.get!.call(this);
+        return this.responseType === 'json' ? strip(value, 'request') : value;
+      },
+    });
+  }
   // The first answer is written into the page itself.
   let first: unknown;
   Object.defineProperty(page, 'ytInitialPlayerResponse', {
     configurable: true,
     get: () => first,
     set: (value: unknown) => {
-      first = strip(value);
+      first = strip(value, 'page');
     },
   });
 }
