@@ -195,6 +195,28 @@ const normal = (word: string) => word.toLowerCase().replaceAll('’', "'");
 /** Copies write "motherfucking" and "motherfuckin'" for the same word. */
 const spoken = (word: string) => normal(word).replace(/ing$/, 'in');
 
+/** What `word` says under each mask in `part`, or `null` if it is another
+ *  word. A plain scan: a pattern made from somebody's text could hang. */
+const unmask = (part: string, word: string): string[] | null => {
+  const pieces = normal(part).split(/\*{2,}/);
+  const whole = normal(word);
+  const last = pieces.at(-1)!;
+  const end = whole.length - last.length;
+  if (!whole.startsWith(pieces[0]) || !whole.endsWith(last)) return null;
+  const found: string[] = [];
+  let from = pieces[0].length;
+  for (let i = 1; i < pieces.length; i++) {
+    // Every mask hides at least one letter.
+    const to =
+      i === pieces.length - 1 ? end : whole.indexOf(pieces[i], from + 1);
+    if (to <= from || to > end) return null;
+    // As the copy writes it, with its capitals.
+    found.push(word.slice(from, to));
+    from = to + pieces[i].length;
+  }
+  return found;
+};
+
 /** What a copy of the line says under each mask, or `null` if it is another
  *  line. One other word may differ, such as "ah" and "yah", in a long line. */
 const under = (original: string[], words: string[]): string[] | null => {
@@ -206,19 +228,9 @@ const under = (original: string[], words: string[]): string[] | null => {
       if (normal(part) !== normal(words[i])) differ++;
       continue;
     }
-    const pattern = normal(part)
-      .split(/\*{2,}/)
-      .map((piece) => piece.replaceAll('*', '\\*'))
-      .join('(.+?)');
-    const match = new RegExp(`^${pattern}$`, 'u').exec(normal(words[i]));
-    if (!match) return null;
-    // As the copy writes it, with its capitals.
-    let from = 0;
-    for (const hidden of match.slice(1)) {
-      const at = normal(words[i]).indexOf(hidden, from);
-      found.push(words[i].slice(at, at + hidden.length));
-      from = at + hidden.length;
-    }
+    const hidden = unmask(part, words[i]);
+    if (!hidden) return null;
+    found.push(...hidden);
   }
   return differ <= (original.length >= 6 ? 1 : 0) ? found : null;
 };
