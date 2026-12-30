@@ -11,6 +11,7 @@ import {
 import { sorted } from '@/engine/sort';
 
 import { Cover } from './cover';
+import { KeepAll } from './downloads';
 import { Filter, simple } from './filter';
 import { Icon } from './icons';
 import { setFolders } from './mac-dialogs';
@@ -196,6 +197,9 @@ export function LocalPage(props: { id: string; list: string | null }) {
               <Icon name="shuffle" size={18} />
               Shuffle
             </button>
+            <Show when={props.list}>
+              {(id) => <KeepAll here id={id()} rows={all()} />}
+            </Show>
             <Show when={!props.list}>
               <button
                 class="button"

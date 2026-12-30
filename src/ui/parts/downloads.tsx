@@ -37,6 +37,8 @@ export function KeepAll(props: {
   rows: Row[];
   /** More songs are still to come. */
   partial?: boolean;
+  /** For a list that only this Mac knows, so its songs go one by one. */
+  here?: boolean;
 }): JSX.Element {
   const songs = () =>
     props.rows.filter((row) => row.playable && !isLocal(row.id));
@@ -56,7 +58,16 @@ export function KeepAll(props: {
                 class="button"
                 data-net
                 disabled={offline()}
-                onClick={() => void send('downloadList', props.id)}
+                onClick={() =>
+                  void (props.here
+                    ? send(
+                        'download',
+                        songs()
+                          .filter((row) => !downloads().saved[row.id])
+                          .map((row) => ({ ...row })),
+                      )
+                    : send('downloadList', props.id))
+                }
                 title={
                   saved().length > 0 ? 'Download the rest' : 'Download all'
                 }

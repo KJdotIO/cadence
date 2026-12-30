@@ -86,14 +86,14 @@
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 0 0 -10px;
+  inset: 0 0 -16px;
   /* The colour of the page, so that only what runs under it shows it. */
   background: var(--frost);
   backdrop-filter: blur(24px) saturate(160%);
   /* It has no edges, neither below nor against the sidebar. */
   mask:
     linear-gradient(90deg, transparent, #000 28px) intersect,
-    linear-gradient(#000 calc(100% - 20px), transparent);
+    linear-gradient(#000 calc(100% - 32px), transparent);
   opacity: 0;
   visibility: hidden;
   animation: toolbar-frost linear both;

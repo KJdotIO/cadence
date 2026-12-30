@@ -119,6 +119,8 @@ export function SongRow(props: {
       <span class="row-album clip" role="gridcell">
         <Switch>
           <Match when={look() === 'album'}>{song().plays}</Match>
+          {/* A single carries its song's name, which says nothing twice. */}
+          <Match when={song().album === song().title}>{null}</Match>
           <Match when={song().albumId}>
             {(id) => (
               <Link quiet to={id()}>
