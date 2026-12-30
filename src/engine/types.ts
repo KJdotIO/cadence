@@ -352,7 +352,12 @@ export type Downloads = {
   bytes: number;
   /** The one being fetched first, with its percentage. */
   pending: { id: string; title: string; progress: number | null }[];
+  /** The ones that didn't arrive, until they are tried again or let go. */
+  failed: { id: string; title: string }[];
 };
+
+/** A downloaded song, with the size of its file. */
+export type Downloaded = Row & { bytes: number };
 
 export type LocalView = {
   /** The songs that were added one by one, not as part of a folder. */

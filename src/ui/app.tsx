@@ -53,6 +53,7 @@ import { AlbumPage } from './parts/album';
 import { ArtistPage } from './parts/artist';
 import { Bar } from './parts/bar';
 import { DetailsForm } from './parts/details';
+import { DownloadsPage } from './parts/downloads';
 import { FolderDrop } from './parts/drop';
 import { ExplorePage, MoodPage } from './parts/explore';
 import { GridPage } from './parts/grid';
@@ -438,6 +439,9 @@ function Pages(props: {
             </Match>
             <Match when={only('playlist')}>
               {(id) => <PlaylistPage id={id()} reveal={props.reveal} />}
+            </Match>
+            <Match when={only('downloads')}>
+              <DownloadsPage />
             </Match>
             <Match keyed when={only('mac')}>
               {(id) => {

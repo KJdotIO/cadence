@@ -150,3 +150,30 @@ test('leaves alone a file that took the place of a download', async () => {
   expect(discarded).toBe(0);
   expect(fs.existsSync(file)).toBe(true);
 });
+
+test('keeps what failed, and tries it again', async () => {
+  const broken = ['aaaaaaaaaaa'];
+  const { downloads } = queue(broken);
+  await downloads.add([song('aaaaaaaaaaa')], 'mine');
+  expect(downloads.view().failed).toEqual([
+    { id: 'aaaaaaaaaaa', title: 'Slow Tide' },
+  ]);
+  broken.length = 0;
+  await downloads.retry();
+  expect(downloads.view().failed).toEqual([]);
+  expect(downloads.list()).toMatchObject([
+    { id: 'aaaaaaaaaaa', title: 'Slow Tide', key: 'aaaaaaaaaaa' },
+  ]);
+});
+
+test('cancels one song and fetches the rest', async () => {
+  const { downloads, failures } = queue();
+  const done = downloads.add(
+    [song('aaaaaaaaaaa'), song('bbbbbbbbbbb', 'Second')],
+    'mine',
+  );
+  downloads.cancel(['aaaaaaaaaaa']);
+  await done;
+  expect(Object.keys(downloads.view().saved)).toEqual(['bbbbbbbbbbb']);
+  expect(failures).toEqual([]);
+});

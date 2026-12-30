@@ -34,6 +34,8 @@ export function SongRow(props: {
   hearts?: boolean;
   /** The playlist that it is a row of. */
   list?: string;
+  /** Chosen, together with others, to be acted on. */
+  picked?: boolean;
   onActive: () => void;
   onPress: () => void;
 }): JSX.Element {
@@ -48,11 +50,12 @@ export function SongRow(props: {
     <div
       aria-current={props.current ? 'true' : undefined}
       aria-rowindex={props.index + 1}
-      aria-selected={props.active}
+      aria-selected={props.picked ?? props.active}
       class="row"
       data-look={look()}
       data-menu-of
       data-off={song().playable && !away(song()) ? undefined : ''}
+      data-picked={props.picked ? '' : undefined}
       data-playing={props.current ? '' : undefined}
       data-song={song().id}
       draggable={true}
@@ -76,7 +79,11 @@ export function SongRow(props: {
             data-landing={landing() === song().id ? '' : undefined}
           >
             <Art art={song().art} size={40} />
-            <span class="row-mark">{mark()}</span>
+            <span class="row-mark" data-shown={props.picked ? '' : undefined}>
+              <Show fallback={mark()} when={props.picked}>
+                <Icon name="check" size={18} />
+              </Show>
+            </span>
           </span>
         }
         when={look() === 'album'}
@@ -185,7 +192,7 @@ function Keep(props: { song: Row }): JSX.Element {
         class="row-keep"
         onClick={(event) => {
           event.stopPropagation();
-          if (saved()) void send('removeDownload', props.song.id);
+          if (saved()) void send('removeDownloads', [props.song.id]);
           else void send('download', [{ ...props.song }]);
         }}
         tabindex="-1"

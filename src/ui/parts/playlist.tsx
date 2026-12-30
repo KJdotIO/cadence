@@ -15,6 +15,7 @@ import { sorted } from '@/engine/sort';
 
 import { adding, setAdding } from './add-songs';
 import { Cover } from './cover';
+import { KeepAll } from './downloads';
 import { Filter, simple } from './filter';
 import { Icon } from './icons';
 import { cardMenu } from './menus';
@@ -290,6 +291,7 @@ export function PlaylistPage(props: {
                       <Icon name="shuffle" size={18} />
                       Shuffle
                     </button>
+                    <KeepAll id={props.id} rows={list().rows} />
                     <Show when={own()}>
                       <button
                         aria-expanded={adding() === props.id}

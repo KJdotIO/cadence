@@ -423,6 +423,21 @@ export class Engine {
   }
 
   /** Plays these songs, from the one chosen. For lists that are not YouTube's. */
+  /** Plays the songs of a playlist or an album that `keep` accepts. */
+  async playSome(id: string, keep: (songId: string) => boolean): Promise<void> {
+    const { turn, pages } = this;
+    const mine = ++this.chosen;
+    const all = await pages.allSongs(id);
+    // Another account, or something else was chosen in the meantime.
+    if (pages !== this.pages || mine !== this.chosen || turn !== this.turn) {
+      return;
+    }
+    const songs = all?.filter((song) => keep(song.id)) ?? [];
+    if (songs.length === 0) return;
+    const title = pages.openPlaylist(id).playlist?.title ?? '';
+    await this.playSongs(songs, songs[0].id, { id, title }, false);
+  }
+
   async playSongs(
     songs: Song[],
     startId: string | null,

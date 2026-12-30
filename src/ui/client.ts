@@ -98,6 +98,7 @@ const [downloads, setDownloads] = createSignal<Downloads>({
   saved: {},
   bytes: 0,
   pending: [],
+  failed: [],
 });
 const [accounts, setAccounts] = createSignal<AccountsState>({
   active: 'default',

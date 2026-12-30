@@ -5,12 +5,12 @@
  */
 import { existsSync, statSync } from 'node:fs';
 import { constants, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { idOf } from './library';
 import { readNote, writeDetails } from './tags';
 
-import type { Downloads, Song, Store } from '@/engine/types';
+import type { Downloaded, Downloads, Song, Store } from '@/engine/types';
 
 /** Between two songs, so that YouTube is not asked for many at once. */
 const PAUSE = 3000;
@@ -77,6 +77,7 @@ export const createDownloads = (ports: {
   let waiting: Song[] = [];
   /** Which account asked for each song that waits. */
   const owners = new Map<string, string>();
+  const failed = new Map<string, Song>();
   let now: { song: Song; progress: number; stop: AbortController } | null =
     null;
   let running = false;
@@ -87,7 +88,10 @@ export const createDownloads = (ports: {
       ports.store.read<Record<string, Song>>('download-songs')?.value ?? {},
     ),
   );
+  /** The sizes of the files, looked up once and not at every percent. */
+  let shelf: Pick<Downloads, 'saved' | 'bytes'> | null = null;
   const save = () => {
+    shelf = null;
     ports.store.write('downloads', Object.fromEntries(files));
     ports.store.write('download-songs', Object.fromEntries(songs));
   };
@@ -101,28 +105,27 @@ export const createDownloads = (ports: {
     }
   };
 
-  const view = (): Downloads => {
+  const look = () => {
     const kept = [...files]
       .map(([id, path]) => ({ id, path, size: sizeOf(path) }))
       .filter((one) => one.size !== null);
     return {
-      folder: ports.folder(),
       saved: Object.fromEntries(kept.map((one) => [one.id, idOf(one.path)])),
       bytes: kept.reduce((sum, one) => sum + one.size!, 0),
-      pending: [
-        ...(now
-          ? [
-              {
-                id: now.song.id,
-                title: now.song.title,
-                progress: now.progress,
-              },
-            ]
-          : []),
-        ...waiting.map(({ id, title }) => ({ id, title, progress: null })),
-      ],
     };
   };
+
+  const view = (): Downloads => ({
+    folder: ports.folder(),
+    ...(shelf ??= look()),
+    pending: [
+      ...(now
+        ? [{ id: now.song.id, title: now.song.title, progress: now.progress }]
+        : []),
+      ...waiting.map(({ id, title }) => ({ id, title, progress: null })),
+    ],
+    failed: [...failed.values()].map(({ id, title }) => ({ id, title })),
+  });
 
   const one = async (song: Song, signal: AbortSignal) => {
     const into = await mkdtemp(join(ports.temp, 'cadence-download-'));
@@ -178,8 +181,12 @@ export const createDownloads = (ports: {
         } catch (error) {
           if (!stop.signal.aborted) {
             failures++;
+            failed.set(song.id, song);
             const rest = failures >= GIVE_UP ? waiting.length : 0;
-            if (rest) waiting = [];
+            if (rest) {
+              for (const other of waiting) failed.set(other.id, other);
+              waiting = [];
+            }
             ports.failed(song, error as Error, rest);
           }
         }
@@ -195,6 +202,38 @@ export const createDownloads = (ports: {
 
   return {
     view,
+    /** A file may have come or gone. */
+    changed: () => void (shelf = null),
+    /** Stops these, whether one is on its way or still waits. */
+    cancel: (ids: string[]) => {
+      const gone = new Set(ids);
+      waiting = waiting.filter((song) => !gone.has(song.id));
+      if (now && gone.has(now.song.id)) now.stop.abort();
+      ports.changed();
+    },
+    retry: (): Promise<void> => {
+      waiting.push(...failed.values());
+      failed.clear();
+      ports.changed();
+      return work();
+    },
+    forgetFailed: () => {
+      failed.clear();
+      ports.changed();
+    },
+    /** Every downloaded song that is still here, the latest first. */
+    list: (): Downloaded[] =>
+      [...files].toReversed().flatMap(([id, path]) => {
+        const bytes = sizeOf(path);
+        if (bytes === null) return [];
+        const song = songs.get(id) ?? {
+          id,
+          title: basename(path, '.m4a'),
+          artists: [],
+          duration: 0,
+        };
+        return [{ ...song, key: id, playable: true, bytes }];
+      }),
     /** Leaves out what is here or on its way. */
     add: (songs: Song[], owner: string): Promise<void> => {
       const here = view();
@@ -202,6 +241,7 @@ export const createDownloads = (ports: {
       for (const song of songs) {
         if (here.saved[song.id] || listed.has(song.id)) continue;
         listed.add(song.id);
+        failed.delete(song.id);
         owners.set(song.id, owner);
         waiting.push(song);
       }

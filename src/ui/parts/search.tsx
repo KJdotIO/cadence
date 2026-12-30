@@ -94,12 +94,17 @@ export function SearchPage(props: { id: string }): JSX.Element {
     if ('problem' in opened) return void say(opened.problem);
     setTyped(query());
     if ('place' in opened) show(opened.place);
-    else if ('words' in opened) search(opened.words);
+    else if ('words' in opened) lookUp(opened.words);
   };
+  /** Somebody typed it, so it can be a link. */
   const search = (words: string) => {
+    if (readLink(words)) void open(words);
+    else lookUp(words);
+  };
+  /** Words to search for, and never more than that. */
+  const lookUp = (words: string) => {
     const wanted = words.trim();
     if (!wanted) return;
-    if (readLink(wanted)) return void open(wanted);
     field.blur();
     setTyped(wanted);
     void send('noteSearch', wanted);

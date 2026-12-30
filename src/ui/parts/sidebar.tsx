@@ -9,7 +9,12 @@ import {
   Show,
 } from 'solid-js';
 
-import { explorePlace, macPlace, settingsPlace } from '@/engine/places';
+import {
+  downloadsPlace,
+  explorePlace,
+  macPlace,
+  settingsPlace,
+} from '@/engine/places';
 import { readRest, type Side, type SidePage } from '@/engine/sidebar';
 
 import { AccountSwitcher } from './accounts';
@@ -39,6 +44,7 @@ import {
   show,
   side,
   local,
+  downloads,
 } from '../client';
 import { calm, spring } from '../motion';
 
@@ -462,6 +468,20 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
           // A Mac playlist has its own row below.
           open={props.open === macPlace()}
         />
+        <Show
+          when={
+            Object.keys(downloads().saved).length > 0 ||
+            downloads().pending.length > 0 ||
+            downloads().failed.length > 0
+          }
+        >
+          <Place
+            icon="download"
+            name="Downloads"
+            onOpen={() => show(downloadsPlace)}
+            open={props.open === downloadsPlace}
+          />
+        </Show>
         <For each={rest().pages}>
           {(page) => (
             <Spare

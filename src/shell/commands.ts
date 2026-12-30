@@ -158,10 +158,17 @@ export type Commands = {
   /** All the songs of a playlist or an album. */
   downloadList: (id: string) => void;
   stopDownloads: () => void;
+  cancelDownloads: (ids: string[]) => void;
+  retryDownloads: () => void;
+  forgetFailedDownloads: () => void;
+  /** Answers with every downloaded song, as `Downloaded`. */
+  downloadedSongs: () => void;
+  /** All downloads, from the one given. */
+  playDownloads: (songId: string | null, shuffle: boolean) => void;
   /** The network is back. */
   reconnect: () => void;
-  /** Puts the file of a downloaded song in the Bin. */
-  removeDownload: (songId: string) => void;
+  /** Puts the files of downloaded songs in the Bin. */
+  removeDownloads: (ids: string[]) => void;
   chooseDownloadFolder: () => void;
   showDownloads: () => void;
   /** Saves a copy of a file wherever somebody says. */
@@ -346,8 +353,13 @@ const checks: Record<keyof Commands, Check[]> = {
   download: [(value) => Array.isArray(value) && value.every(video)],
   downloadList: [text],
   stopDownloads: [],
+  cancelDownloads: [names],
+  retryDownloads: [],
+  forgetFailedDownloads: [],
+  downloadedSongs: [],
+  playDownloads: [orNull(text), flag],
   reconnect: [],
-  removeDownload: [text],
+  removeDownloads: [names],
   chooseDownloadFolder: [],
   showDownloads: [],
   exportSong: [text],

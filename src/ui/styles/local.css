@@ -138,3 +138,54 @@
   gap: 10px;
   font-weight: 600;
 }
+
+/* Downloads */
+
+.downloads-head {
+  padding: calc(var(--toolbar) + 20px) 32px 20px;
+}
+
+.downloads-head h1 {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 38px;
+  letter-spacing: -0.02em;
+}
+
+.downloads-head .cover-actions {
+  margin-top: 16px;
+}
+
+.downloads-list {
+  max-width: 560px;
+  margin-top: 24px;
+}
+
+.downloads-list header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.downloads-list h2 {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.downloads-list p {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.downloads-list p .clip {
+  flex: 1;
+}
+
+.keep-done[data-asking] {
+  color: var(--danger, inherit);
+}

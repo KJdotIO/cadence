@@ -21,12 +21,14 @@ export type Place =
   | { kind: 'explore' }
   | { kind: 'mood'; params: string; hue: number; title: string }
   | { kind: 'settings' }
+  | { kind: 'downloads' }
   | { kind: 'mac'; list: string | null }
   | { kind: 'artist' | 'album' | 'playlist'; id: string };
 
 export const homePlace = 'home';
 export const explorePlace = 'explore';
 export const settingsPlace = 'settings';
+export const downloadsPlace = 'downloads';
 /** The music on this computer, or one of its playlists. */
 export const macPlace = (list?: string): string =>
   list ? `mac/${list}` : 'mac';
@@ -60,6 +62,7 @@ export const readPlace = (place: string): Place => {
   if (place === homePlace) return { kind: 'home' };
   if (place === explorePlace) return { kind: 'explore' };
   if (place === settingsPlace) return { kind: 'settings' };
+  if (place === downloadsPlace) return { kind: 'downloads' };
   const [kind, first, second, ...rest] = place.split('/');
   if (kind === 'mac') return { kind: 'mac', list: first ?? null };
   if (kind === 'library') {

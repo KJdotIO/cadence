@@ -222,6 +222,7 @@
 }
 
 /* What a menu is about stays marked while it is open. */
+.row[data-picked],
 .row[data-menu] {
   background: var(--selected);
 }

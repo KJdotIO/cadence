@@ -92,6 +92,7 @@ function run() {
     (local) => {
       window.send({ type: 'local', local });
       // A file may have come or gone.
+      downloads?.changed();
       sendDownloads();
     },
     join(app.getPath('userData'), 'covers'),
@@ -518,13 +519,9 @@ function run() {
       }
       return { problem: 'That link didn’t open. Try again.' };
     },
-    playDownloaded: async (id) => {
-      const songs = await engine.pages.allSongs(id);
+    playDownloaded: (id) => {
       const { saved } = downloads.view();
-      const here = songs?.filter((song) => saved[song.id]) ?? [];
-      if (here.length === 0) return;
-      const title = engine.pages.openPlaylist(id).playlist?.title ?? '';
-      await engine.playSongs(here, here[0].id, { id, title }, false);
+      return engine.playSome(id, (songId) => saved[songId] !== undefined);
     },
     add: (songs, last) => engine.add(songs, last),
     addList: (id, last) => engine.addList(id, last),
@@ -620,21 +617,34 @@ function run() {
       );
     },
     stopDownloads: () => downloads.stop(),
+    cancelDownloads: (ids) => downloads.cancel(ids),
+    retryDownloads: () => void downloads.retry(),
+    forgetFailedDownloads: () => downloads.forgetFailed(),
+    downloadedSongs: () => downloads.list(),
+    playDownloads: (songId, shuffle) => {
+      const source = { id: 'downloads', title: 'Downloads' };
+      return engine.playSongs(downloads.list(), songId, source, shuffle);
+    },
     reconnect: () => youtube.wake(),
-    removeDownload: async (songId) => {
-      const done = await downloads
-        .remove(songId, (path) => shell.trashItem(path))
-        .catch(() => 'failed' as const);
-      emit({
-        type: 'notice',
-        text: {
-          discarded: 'Download moved to the Bin',
-          kept: 'That file has changed, so it stays in your folder.',
-          gone: 'Download removed',
-          failed: 'That file couldn’t be moved to the Bin.',
-        }[done],
-        undo: false,
-      });
+    removeDownloads: async (ids) => {
+      const done = { discarded: 0, kept: 0, gone: 0, failed: 0 };
+      for (const id of ids) {
+        const one = await downloads
+          .remove(id, (path) => shell.trashItem(path))
+          .catch(() => 'failed' as const);
+        done[one]++;
+      }
+      const { discarded, kept, failed } = done;
+      const text = failed
+        ? `${failed === 1 ? 'A file' : `${failed} files`} couldn’t be moved to the Bin.`
+        : kept
+          ? `${kept === 1 ? 'A file has' : `${kept} files have`} changed, so ${kept === 1 ? 'it stays' : 'they stay'} in your folder.`
+          : discarded === 1
+            ? 'Download moved to the Bin'
+            : discarded > 1
+              ? `${discarded} downloads moved to the Bin`
+              : 'Download removed';
+      emit({ type: 'notice', text, undo: false });
       await library.scan();
     },
     chooseDownloadFolder: async () => {

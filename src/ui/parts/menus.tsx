@@ -461,7 +461,7 @@ const downloading = (song: Song): Item[] => {
       {
         icon: 'bin',
         name: 'Remove download',
-        run: () => void send('removeDownload', song.id),
+        run: () => void send('removeDownloads', [song.id]),
       },
     ];
   }
@@ -474,6 +474,12 @@ const downloading = (song: Song): Item[] => {
     },
   ];
 };
+
+/** The downloaded songs of a list, as far as it has been read. */
+const saved = (listId: string): string[] =>
+  views()[listId]?.playlist?.rows.flatMap((row) =>
+    downloads().saved[row.id] ? [row.id] : [],
+  ) ?? [];
 
 /** The menu of a Mac playlist, or with `null` of the files on this Mac. */
 export const pageMenu = (event: MouseEvent, id: string | null): void => {
@@ -685,13 +691,21 @@ export const cardMenu = (
               } as const,
             ]
           : []),
-      ...(!song &&
-      views()[id]?.playlist?.rows.some((row) => downloads().saved[row.id])
+      ...(!song && saved(id).length > 0
         ? [
             {
               icon: 'play',
               name: 'Play downloaded songs',
               run: () => void send('playDownloaded', id),
+            } as const,
+          ]
+        : []),
+      ...(!song && saved(id).length > 0
+        ? [
+            {
+              icon: 'bin',
+              name: 'Remove downloads',
+              run: () => void send('removeDownloads', saved(id)),
             } as const,
           ]
         : []),

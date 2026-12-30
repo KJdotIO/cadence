@@ -9,6 +9,7 @@ import {
 } from 'solid-js';
 
 import { Art, artAddress } from './art';
+import { KeepAll } from './downloads';
 import { Icon } from './icons';
 import { cardMenu } from './menus';
 import { Names } from './names';
@@ -144,6 +145,7 @@ export function AlbumPage(props: { id: string }): JSX.Element {
                 Shuffle
               </button>
               <SaveButton card={card()} disabled={album() === null} />
+              <KeepAll id={card().id} rows={album()?.rows ?? []} />
               <button
                 aria-haspopup="menu"
                 aria-label={`More for ${title()}`}
