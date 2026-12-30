@@ -48,47 +48,53 @@
 
 /* Three pools of the cover's colours, which drift while music plays. */
 .pool {
-  --size: 24vmax;
+  --size: 28vmax;
 
   position: absolute;
   width: var(--size);
   height: var(--size);
   background: radial-gradient(closest-side, var(--colour), transparent);
   border-radius: 50%;
-  opacity: 0.75;
-  animation: drift 40s ease-in-out infinite alternate paused;
+  animation: drift 17s ease-in-out infinite alternate paused;
 }
 
 .pool:nth-child(1) {
-  --colour: color-mix(in oklab, var(--a), #fff 16%);
-  --to: translate(34vw, 26vh) scale(2.6);
+  --colour: color-mix(in oklab, var(--a), #fff 26%);
+  --via: translate(36vw, 8vh) scale(2.8);
+  --to: translate(46vw, 46vh) scale(1.8);
 
-  top: 4vh;
-  left: 2vw;
+  top: -4vh;
+  left: -2vw;
   transform: scale(2);
 }
 
 .pool:nth-child(2) {
-  --colour: color-mix(in oklab, var(--b), #fff 16%);
-  --to: translate(-30vw, 34vh) scale(2);
+  --colour: color-mix(in oklab, var(--b), #fff 22%);
+  --via: translate(-18vw, 46vh) scale(1.8);
+  --to: translate(-52vw, 22vh) scale(2.6);
 
-  top: 0;
-  right: 6vw;
-  transform: scale(2.8);
-  animation-duration: 52s;
+  top: -6vh;
+  right: 0;
+  transform: scale(2.6);
+  animation-duration: 23s;
 }
 
 .pool:nth-child(3) {
-  --colour: color-mix(in oklab, var(--c), #fff 16%);
-  --to: translate(26vw, -28vh) scale(2.2);
+  --colour: color-mix(in oklab, var(--c), #fff 22%);
+  --via: translate(-6vw, -46vh) scale(1.8);
+  --to: translate(48vw, -20vh) scale(2.8);
 
-  bottom: 2vh;
-  left: 18vw;
-  transform: scale(2.8);
-  animation-duration: 46s;
+  bottom: -4vh;
+  left: 14vw;
+  transform: scale(2.6);
+  animation-duration: 20s;
 }
 
 @keyframes drift {
+  50% {
+    transform: var(--via);
+  }
+
   to {
     transform: var(--to);
   }
@@ -455,24 +461,32 @@
   transform: scale(0.94);
   transform-origin: 0 50%;
   transition:
-    opacity 280ms ease,
-    transform 460ms var(--spring);
+    opacity 420ms ease,
+    filter 600ms ease,
+    transform 520ms var(--spring);
 }
 
 .lyrics-line[aria-current] > span {
   opacity: 1;
   transform: none;
+  /* A faint light around the line that is sung. */
+  filter: drop-shadow(0 0 14px rgb(255 255 255 / 0.24));
+}
+
+:root[data-lighter] .lyrics-line[aria-current] > span {
+  filter: none;
 }
 
 /* A word fills from the left as it is sung. */
 .lyrics-word {
   color: transparent;
+  /* A soft edge, so that the fill washes over the word. */
   background: linear-gradient(
       90deg,
-      var(--ink) 50%,
-      color-mix(in srgb, var(--ink) 35%, transparent) 0
+      var(--ink) 40%,
+      color-mix(in srgb, var(--ink) 35%, transparent) 60%
     )
-    100% 0 / 200% 100%;
+    100% 0 / 250% 100%;
   background-clip: text;
   animation: sung linear both;
   box-decoration-break: clone;
@@ -538,20 +552,9 @@
   transition-duration: 320ms, 460ms;
 }
 
-.lyrics-break[data-now] b {
-  animation: breathe 1.8s ease-in-out infinite alternate;
-}
-
 .lyrics-break b {
   display: inline-flex;
   gap: 8px;
-  transform-origin: 50% 50%;
-}
-
-@keyframes breathe {
-  to {
-    transform: scale(1.14);
-  }
 }
 
 .lyrics-break i {
@@ -559,7 +562,35 @@
   height: 10px;
   background: var(--ink);
   border-radius: 50%;
-  transition: opacity 300ms linear;
+  opacity: 0.25;
+}
+
+.lyrics-break[data-now] i {
+  animation:
+    dot-fill linear both,
+    dot-breathe ease-in-out infinite alternate both;
+}
+
+@keyframes dot-fill {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dot-breathe {
+  from {
+    transform: scale(0.84);
+  }
+
+  to {
+    transform: scale(1.16);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-break[data-now] i {
+    animation-name: dot-fill, none;
+  }
 }
 
 .lyrics-from {

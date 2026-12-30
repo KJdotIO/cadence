@@ -264,6 +264,17 @@ function OptionLine(props: {
             }
           >
             <Art art={line().art} playlist={playlist()} size={props.size} />
+            {/* The whole line plays it. This says so. */}
+            <Show
+              when={
+                option.kind === 'song' ||
+                (option.kind === 'card' && option.card.song)
+              }
+            >
+              <span aria-hidden="true" class="option-play">
+                <Icon name="play" size={16} />
+              </span>
+            </Show>
           </span>
           <span class="option-text">
             <span class="clip">{line().title}</span>

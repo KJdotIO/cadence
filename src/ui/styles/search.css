@@ -177,6 +177,42 @@
   color: var(--ink);
 }
 
+.option-art {
+  position: relative;
+  flex: none;
+}
+
+.option-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgb(0 0 0 / 0.45);
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.option[aria-selected='true'] .option-play {
+  opacity: 1;
+}
+
+/* The best match has room to show it all the time. */
+[data-best] .option-play {
+  inset: auto 6px 6px auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .option:hover .option-play {
+    opacity: 1;
+  }
+}
+
 .option-text {
   display: grid;
   min-width: 0;

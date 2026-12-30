@@ -43,11 +43,20 @@ const ANCHOR = 0.38;
 const LEAD = 0.2;
 
 /**
+ * Where the song is this instant. `position` steps a few times a second, which
+ * would start an animation late by a different amount each time.
+ */
+const exact = (): number => {
+  const { status, position: from, at } = player();
+  return status === 'playing' ? from + (Date.now() - at) / 1000 : from;
+};
+
+/**
  * The line being sung, filling word by word. Each word is an animation with its
  * own start, so nothing has to run while they fill.
  */
 function Sung(props: { words: NonNullable<LyricLine['words']> }): JSX.Element {
-  const now = untrack(position);
+  const now = untrack(exact);
   const still = untrack(() => player().status !== 'playing');
   return (
     <For each={props.words}>
@@ -62,6 +71,27 @@ function Sung(props: { words: NonNullable<LyricLine['words']> }): JSX.Element {
         >
           {word.text}
         </span>
+      )}
+    </For>
+  );
+}
+
+/** Three dots that fill in turn while nobody sings, each breathing a little
+ *  after the one before. */
+function Dots(props: { from: number; to: number }): JSX.Element {
+  const now = untrack(exact);
+  const still = untrack(() => player().status !== 'playing');
+  const each = () => (props.to - props.from) / 3;
+  return (
+    <For each={[0, 1, 2]}>
+      {(dot) => (
+        <i
+          style={{
+            'animation-delay': `${props.from + dot * each() - now}s, ${dot * 0.24}s`,
+            'animation-duration': `${each()}s, 1.6s`,
+            'animation-play-state': still ? 'paused' : 'running',
+          }}
+        />
       )}
     </For>
   );
@@ -83,12 +113,6 @@ function Timed(props: {
     const now = position() + LEAD;
     return items().findLastIndex((item) => item.time <= now);
   });
-
-  /** The dots fill one after the other while the break passes. */
-  const lit = (part: { time: number; to: number }, dot: number) => {
-    const share = (position() - part.time) / (part.to - part.time);
-    return 0.25 + 0.75 * Math.min(1, Math.max(0, share * 3 - dot));
-  };
 
   const [following, setFollowing] = createSignal(true);
   const [focused, setFocused] = createSignal<number | null>(null);
@@ -234,16 +258,20 @@ function Timed(props: {
                 >
                   <span>
                     <b>
-                      <For each={[0, 1, 2]}>
-                        {(dot) => (
-                          <i
-                            style={{
-                              opacity:
-                                i() === current() ? lit(item, dot) : 0.25,
-                            }}
-                          />
-                        )}
-                      </For>
+                      <Show
+                        fallback={
+                          <>
+                            <i />
+                            <i />
+                            <i />
+                          </>
+                        }
+                        when={i() === current()}
+                      >
+                        <Show keyed when={stamp()}>
+                          <Dots from={item.time} to={item.to} />
+                        </Show>
+                      </Show>
                     </b>
                   </span>
                 </div>

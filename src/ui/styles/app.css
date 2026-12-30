@@ -363,6 +363,33 @@
   box-shadow: inset 0 0 0 2px var(--focus);
 }
 
+.place .art {
+  transition: scale 220ms var(--ease-out);
+}
+
+/* The playlist lifts its cover to take what hangs over it. */
+.place[data-drop] .art {
+  scale: 1.12;
+}
+
+.drop-flying {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  pointer-events: none;
+}
+
+.drop-flying > * {
+  width: 100%;
+  height: 100%;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .place:hover {
     color: var(--ink);
