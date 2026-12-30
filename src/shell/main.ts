@@ -383,10 +383,12 @@ function run() {
     if (!address || !isCover(address)) return null;
     const answer = await net.fetch(address, {
       credentials: 'omit',
+      // Electron doesn't say where a redirect led, so none is followed.
+      redirect: 'error',
       signal: AbortSignal.timeout(20_000),
     });
     const size = Number(answer.headers.get('content-length'));
-    if (!isCover(answer.url) || size > MOST_COVER) return null;
+    if (!answer.ok || size > MOST_COVER) return null;
     const bytes = await answer.arrayBuffer();
     if (bytes.byteLength > MOST_COVER) return null;
     const picture = nativeImage.createFromBuffer(Buffer.from(bytes));
