@@ -46,6 +46,64 @@
     radial-gradient(150% 100% at 50% 104%, var(--c), transparent 84%), #0b0b0e;
 }
 
+/* Three pools of the cover's colours, which drift while music plays. */
+.pool {
+  --size: 24vmax;
+
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  background: radial-gradient(closest-side, var(--colour), transparent);
+  border-radius: 50%;
+  opacity: 0.75;
+  animation: drift 40s ease-in-out infinite alternate paused;
+}
+
+.pool:nth-child(1) {
+  --colour: color-mix(in oklab, var(--a), #fff 16%);
+  --to: translate(34vw, 26vh) scale(2.6);
+
+  top: 4vh;
+  left: 2vw;
+  transform: scale(2);
+}
+
+.pool:nth-child(2) {
+  --colour: color-mix(in oklab, var(--b), #fff 16%);
+  --to: translate(-30vw, 34vh) scale(2);
+
+  top: 0;
+  right: 6vw;
+  transform: scale(2.8);
+  animation-duration: 52s;
+}
+
+.pool:nth-child(3) {
+  --colour: color-mix(in oklab, var(--c), #fff 16%);
+  --to: translate(26vw, -28vh) scale(2.2);
+
+  bottom: 2vh;
+  left: 18vw;
+  transform: scale(2.8);
+  animation-duration: 46s;
+}
+
+@keyframes drift {
+  to {
+    transform: var(--to);
+  }
+}
+
+.room[data-state='open'][data-moving] .pool {
+  animation-play-state: running;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pool {
+    display: none;
+  }
+}
+
 /* A little grain hides the steps in dark gradients. */
 .room-wash::after {
   content: '';

@@ -96,6 +96,11 @@ function Look(): JSX.Element {
         title="Reduce effects"
       />
       <Toggle
+        about="Colours from the cover drift slowly in Now Playing."
+        name="ambience"
+        title="Moving background"
+      />
+      <Toggle
         about="Otherwise they’re cut short."
         name="slideTitles"
         title="Scroll long song titles"

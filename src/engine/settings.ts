@@ -8,6 +8,8 @@ export type Settings = {
   icon: 'dark' | 'light';
   /** Solid surfaces and fewer moving parts, for less memory and power. */
   lighter: boolean;
+  /** The colours behind Now Playing drift while music plays. */
+  ambience: boolean;
   /** Titles that are too long move slowly past. Otherwise they end in "…". */
   slideTitles: boolean;
   /** Cadence has a small player in the menu bar. */
@@ -46,6 +48,7 @@ const choices: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   slimSidebar: [false, true],
   icon: ['dark', 'light'],
   lighter: [false, true],
+  ambience: [true, false],
   slideTitles: [true, false],
   menuBar: [true, false],
   freshShuffle: [true, false],

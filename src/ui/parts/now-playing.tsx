@@ -19,7 +19,7 @@ import { Queue } from './queue';
 import { SeekBar } from './seek-bar';
 import { Slide } from './slide';
 
-import { type Panel, player, queue } from '../client';
+import { attended, type Panel, player, queue, settings } from '../client';
 import { NEUTRAL, type Palette, readPalette } from '../colour';
 import { calm, createFlight, spring } from '../motion';
 
@@ -186,6 +186,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
     <section
       aria-label="Now Playing"
       class="room"
+      data-moving={player().status === 'playing' && attended() ? '' : undefined}
       data-panel={props.panel ?? undefined}
       data-state="closed"
       data-still={props.still ? '' : undefined}
@@ -203,7 +204,14 @@ export function NowPlaying(props: RoomProps): JSX.Element {
             <div
               class="wash"
               style={{ '--a': wash[0], '--b': wash[1], '--c': wash[2] }}
-            />
+            >
+              {/* Small layers, scaled up, so that they cost little. */}
+              <Show when={settings().ambience && !settings().lighter}>
+                <i class="pool" />
+                <i class="pool" />
+                <i class="pool" />
+              </Show>
+            </div>
           )}
         </Fade>
       </div>
