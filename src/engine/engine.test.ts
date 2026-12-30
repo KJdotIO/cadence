@@ -75,7 +75,8 @@ test('stops when nothing will play, whatever YouTube plays instead', async () =>
   report('other', 1);
   engine.ended();
   expect(engine.snapshot().player.status).toBe('error');
-  expect(calls).toEqual([]);
+  // Nothing on screen accounts for that sound, so it is stopped and no more.
+  expect(calls).toEqual(['pause']);
 });
 
 test('repeating the queue goes round a last song that will not play', async () => {
@@ -820,4 +821,14 @@ test('shows the words that a file carries, without asking anyone', async () => {
     lines: [{ time: 0.5, text: 'The harbour sleeps' }],
   });
   expect(asked).toBe(0);
+});
+
+test('stops sound that starts after a pause during loading', async () => {
+  const { engine, calls, report } = await playing();
+  void engine.next();
+  await engine.toggle();
+  calls.length = 0;
+  report('something-else', 1);
+  expect(calls).toEqual(['pause']);
+  expect(engine.snapshot().player.status).toBe('paused');
 });

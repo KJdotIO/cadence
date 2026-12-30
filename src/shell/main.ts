@@ -214,6 +214,8 @@ function run() {
       // Only the player that is in use is listened to.
       report: (report) => {
         if (players.active() === 'youtube') engine.report(report);
+        // Its pause went missing, and nothing on screen would show it.
+        else if (report.playing) youtube.player.pause();
       },
       ended: () => {
         if (players.active() === 'youtube') engine.ended();
@@ -299,7 +301,11 @@ function run() {
     (id) => library.view().songs.find((song) => song.id === id),
   );
   const players = combine(youtube.player, local.player, (id) => {
-    if (net.isOnline()) return null;
+    // Offline there is nothing else to play them from.
+    const chosen = readSettings(
+      accounts.store().read('settings')?.value,
+    ).playDownloads;
+    if (net.isOnline() && !chosen) return null;
     const path = downloads?.path(id);
     return path && library.path(idOf(path)) ? idOf(path) : null;
   });

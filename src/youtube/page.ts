@@ -160,10 +160,15 @@ export function install(): void {
     }
   };
 
+  /** Cadence wants sound. Nothing else may make the page play: it brings back
+   *  its last song when it loads, and picks up again when the network does. */
+  let wanted = false;
+
   const look = () => {
     watchForAds();
     // An ad is not a song: nothing is said about it.
     if (passAd()) return;
+    if (!wanted && player()?.getPlayerState?.() === 1) player().pauseVideo?.();
     const now = read();
     if (!now.id) return;
     // It has run into the song that was lined up, so nothing is any more.
@@ -302,6 +307,7 @@ export function install(): void {
       return encryptedBlobId;
     },
     load: (id, at) => {
+      wanted = true;
       wake();
       lined = false;
       lining++;
@@ -309,6 +315,7 @@ export function install(): void {
       player().setVolume(level);
     },
     skip: () => {
+      wanted = true;
       wake();
       find('.next-button.ytmusic-player-bar').click();
     },
@@ -354,10 +361,14 @@ export function install(): void {
       lined = true;
     },
     resume: () => {
+      wanted = true;
       wake();
       player().playVideo();
     },
-    pause: () => player().pauseVideo(),
+    pause: () => {
+      wanted = false;
+      player().pauseVideo();
+    },
     seek: (seconds) => {
       wake();
       player().seekTo(seconds, true);

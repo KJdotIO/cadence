@@ -93,3 +93,30 @@ test('silences an ad and runs it to its end, with ad blocking on', () => {
     currentTime: 0,
   });
 });
+
+test('stops a song that the page starts by itself', () => {
+  let paused = 0;
+  const player = {
+    isConnected: true,
+    getVideoData: () => ({ video_id: 'restored' }),
+    getPlayerState: () => 1,
+    getCurrentTime: () => 3,
+    getDuration: () => 200,
+    pauseVideo: () => void paused++,
+  };
+  runInNewContext(`(${install.toString()})()`, {
+    window: {
+      postMessage: () => undefined,
+      location: { origin: '' },
+      setTimeout: () => 0,
+    },
+    document: {
+      querySelector: (what: string) =>
+        what === '#movie_player' ? player : null,
+    },
+    navigator: { mediaSession: { setActionHandler: () => undefined } },
+    setInterval: () => 0,
+    performance,
+  });
+  expect(paused).toBe(1);
+});

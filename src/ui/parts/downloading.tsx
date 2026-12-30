@@ -3,7 +3,7 @@
 import * as Dialog from '@kobalte/core/dialog';
 import { createSignal, type JSX, Show } from 'solid-js';
 
-import { Group, Words } from './settings-parts';
+import { Group, Toggle, Words } from './settings-parts';
 
 import { choose, downloads, send, session, settings } from '../client';
 
@@ -77,6 +77,11 @@ export function Downloading(): JSX.Element {
           </button>
         </Show>
       </div>
+      <Toggle
+        about="They start at once, without ads. YouTube won’t count them in your history or recommendations. Offline, they always play from the file."
+        name="playDownloads"
+        title="Play downloaded songs from their files"
+      />
       <label class="settings-row">
         <Words
           about="Gets higher quality with Premium. YouTube can restrict accounts that do this."

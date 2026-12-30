@@ -703,6 +703,11 @@ export class Engine {
       // YouTube may not say it again for several seconds.
       this.early = report.duration;
     }
+    // Sound that nothing on screen accounts for is stopped.
+    if (this.cold && report.playing && player.status !== 'loading') {
+      this.ports.player.pause();
+      return;
+    }
     if (player.status === 'loading' || this.cold || !player.song) return;
 
     const finished =
