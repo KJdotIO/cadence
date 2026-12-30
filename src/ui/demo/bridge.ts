@@ -550,7 +550,7 @@ export const createDemo = (state: string | null): Bridge => {
         showDownloads: () => undefined,
         exportSong: () => undefined,
         newMacPlaylist: () => undefined,
-        renameMacPlaylist: () => undefined,
+        editMacPlaylist: () => undefined,
         deleteMacPlaylist: () => undefined,
         addToMacPlaylist: () => undefined,
         removeFromMacPlaylist: () => undefined,

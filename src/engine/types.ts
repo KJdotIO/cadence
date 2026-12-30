@@ -330,7 +330,14 @@ export type Details = {
   /** Plain, or in the LRC format with a time on each line. */
 };
 
-export type MacPlaylist = { id: string; title: string; songs: Song[] };
+export type MacPlaylist = {
+  id: string;
+  title: string;
+  description?: string;
+  /** A cover that somebody chose. */
+  art?: string;
+  songs: Song[];
+};
 
 /** The music on this computer. */
 /** Songs from YouTube Music that are kept as files. */

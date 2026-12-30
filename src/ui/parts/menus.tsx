@@ -398,7 +398,11 @@ export const pageMenu = (event: MouseEvent, id: string | null): void => {
           ? waiting((last) => void send('add', [...list.songs], last))
           : []),
         'line',
-        { icon: 'edit', name: 'Rename', run: () => setNaming({ list }) },
+        {
+          icon: 'edit',
+          name: 'Edit details',
+          run: () => setNaming({ list }),
+        },
         { icon: 'bin', name: 'Delete', run: () => deleteMac(list) },
       ]),
     );

@@ -160,6 +160,7 @@ export function LocalPage(props: { id: string; list: string | null }) {
             playlist={{
               id: source(),
               title: title(),
+              art: list()?.art,
               rows: all(),
               partial: false,
             }}
@@ -172,6 +173,13 @@ export function LocalPage(props: { id: string; list: string | null }) {
           <p class="cover-by clip">
             {props.list ? 'Saved on this Mac' : 'Music from your folders'}
           </p>
+          <Show when={list()?.description}>
+            {(words) => (
+              <p class="cover-words" title={words()}>
+                {words()}
+              </p>
+            )}
+          </Show>
           <div class="cover-actions">
             <PlayButton
               disabled={rows().length === 0}

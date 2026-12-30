@@ -149,8 +149,19 @@ export type Commands = {
   showDownloads: () => void;
   /** Saves a copy of a file wherever somebody says. */
   exportSong: (songId: string) => void;
-  newMacPlaylist: (title: string, songs: Song[]) => void;
-  renameMacPlaylist: (id: string, title: string) => void;
+  newMacPlaylist: (
+    title: string,
+    description: string,
+    cover: string | null,
+    songs: Song[],
+  ) => void;
+  /** `cover` is a JPEG in base64, `''` to remove it, `null` to leave it. */
+  editMacPlaylist: (
+    id: string,
+    title: string,
+    description: string,
+    cover: string | null,
+  ) => void;
   deleteMacPlaylist: (id: string) => void;
   addToMacPlaylist: (id: string, songs: Song[]) => void;
   removeFromMacPlaylist: (id: string, songId: string) => void;
@@ -204,6 +215,9 @@ const picture: Check = (value) =>
   /^[A-Za-z0-9+/]+=*$/.test(value);
 const newCover: Check = (value) =>
   value === null || value === '' || picture(value);
+/** A description, as long as YouTube allows one to be. */
+const about: Check = (value) =>
+  typeof value === 'string' && value.length <= 5000;
 const shortText: Check = (value) =>
   typeof value === 'string' && value.length < 1000;
 const count: Check = (value) =>
@@ -315,8 +329,8 @@ const checks: Record<keyof Commands, Check[]> = {
   chooseDownloadFolder: [],
   showDownloads: [],
   exportSong: [text],
-  newMacPlaylist: [text, songs],
-  renameMacPlaylist: [text, text],
+  newMacPlaylist: [text, about, orNull(picture), songs],
+  editMacPlaylist: [text, text, about, newCover],
   deleteMacPlaylist: [text],
   addToMacPlaylist: [text, songs],
   removeFromMacPlaylist: [text, text],

@@ -19,13 +19,25 @@ import { Icon } from './icons';
 import { leave, openPlaylist, place, send, show, views } from '../client';
 import { coverFor, covers } from '../covers';
 
-import type { PlaylistWords, Song, Visibility } from '@/engine/types';
+import type {
+  MacPlaylist,
+  Playlist,
+  PlaylistWords,
+  Song,
+  Visibility,
+} from '@/engine/types';
 
 /** Where the keyboard goes back to. */
 type Asked = { focus: Element | null };
 
 /** Without an `id` it makes a new playlist, with `song` in it if there is one. */
-type Forming = Asked & { id?: string; song?: Song; dark?: boolean };
+type Forming = Asked & {
+  id?: string;
+  song?: Song;
+  dark?: boolean;
+  /** A playlist kept on this Mac: a new one with these songs, or this one. */
+  mac?: { list?: MacPlaylist; songs?: Song[] };
+};
 const [forming, setForming] = createSignal<Forming | null>(null);
 
 type Deleting = Asked & { id: string; title: string };
@@ -108,7 +120,25 @@ export function PlaylistForm(): JSX.Element {
     (before) => forming() ?? before,
     null,
   );
-  const list = () => {
+  const mac = () => last()?.mac;
+  /** It changes something that is there already. */
+  const editing = () => Boolean(last()?.id ?? mac()?.list);
+  const list = (): Playlist | null | undefined => {
+    const own = mac()?.list;
+    if (own) {
+      const rows = own.songs.map((song) => ({
+        ...song,
+        key: song.id,
+        playable: true,
+      }));
+      return {
+        id: own.id,
+        title: own.title,
+        art: own.art,
+        rows,
+        partial: false,
+      };
+    }
     const id = last()?.id;
     return id ? views()[id]?.playlist : undefined;
   };
@@ -132,11 +162,17 @@ export function PlaylistForm(): JSX.Element {
       setDescription('');
       setVisibility('private');
       // An empty playlist has nothing to make a cover from.
-      setCover(now.id || now.song ? null : coverFor(String(Date.now())));
+      setCover(
+        now.id || now.song || now.mac ? null : coverFor(String(Date.now())),
+      );
       setBusy(false);
       setWrong('');
       setFilled(!now.id);
       if (now.id) void openPlaylist(now.id);
+      if (now.mac?.list) {
+        setTitle(now.mac.list.title);
+        setDescription(now.mac.list.description ?? '');
+      }
     }),
   );
   createEffect(() => {
@@ -170,7 +206,31 @@ export function PlaylistForm(): JSX.Element {
       visibility: visibility(),
     };
     const chosen = cover();
-    const picture = chosen ? (await painted(chosen)).slice(JPEG.length) : null;
+    const picture = chosen
+      ? (await painted(chosen)).slice(JPEG.length)
+      : chosen;
+    if (now.mac) {
+      const made = now.mac.list
+        ? await send(
+            'editMacPlaylist',
+            now.mac.list.id,
+            words.title,
+            words.description,
+            picture,
+          )
+        : await send(
+            'newMacPlaylist',
+            words.title,
+            words.description,
+            picture || null,
+            now.mac.songs ?? [],
+          );
+      if (forming() !== now) return;
+      setBusy(false);
+      if (made) setForming(null);
+      else setWrong('That wasn’t saved. Try again.');
+      return;
+    }
     const done = now.id
       ? await send('editPlaylist', now.id, words, picture)
       : await send(
@@ -225,7 +285,11 @@ export function PlaylistForm(): JSX.Element {
               onSubmit={(event) => void save(event)}
             >
               <Dialog.Title class="ask-title">
-                {last()?.id ? 'Edit playlist' : 'New playlist'}
+                {editing()
+                  ? 'Edit playlist'
+                  : mac()
+                    ? 'New Mac playlist'
+                    : 'New playlist'}
               </Dialog.Title>
               <div class="form-body">
                 <label
@@ -264,7 +328,15 @@ export function PlaylistForm(): JSX.Element {
                         }
                         when={list()}
                       >
-                        {(known) => <Cover playlist={known()} size={160} />}
+                        {(known) => (
+                          <Cover
+                            playlist={{
+                              ...known(),
+                              art: cover() === '' ? undefined : known().art,
+                            }}
+                            size={160}
+                          />
+                        )}
                       </Show>
                     }
                     when={cover()}
@@ -306,11 +378,11 @@ export function PlaylistForm(): JSX.Element {
               </div>
               <div aria-label="Cover" class="form-covers" role="radiogroup">
                 <label
-                  title={last()?.id ? 'Current cover' : 'Made from its songs'}
+                  title={editing() ? 'Current cover' : 'Made from its songs'}
                 >
                   <input
                     aria-label={
-                      last()?.id ? 'Current cover' : 'Made from its songs'
+                      editing() ? 'Current cover' : 'Made from its songs'
                     }
                     checked={cover() === null}
                     class="unseen"
@@ -322,6 +394,19 @@ export function PlaylistForm(): JSX.Element {
                     {(known) => <Cover playlist={known()} size={44} />}
                   </Show>
                 </label>
+                <Show when={mac()?.list?.art}>
+                  <label title="Made from its songs">
+                    <input
+                      aria-label="Made from its songs"
+                      checked={cover() === ''}
+                      class="unseen"
+                      name="cover"
+                      onChange={() => setCover('')}
+                      type="radio"
+                    />
+                    <Icon name="four" size={20} />
+                  </label>
+                </Show>
                 <For each={covers}>
                   {(one) => (
                     <label title={one.name}>
@@ -338,31 +423,33 @@ export function PlaylistForm(): JSX.Element {
                   )}
                 </For>
               </div>
-              <div
-                aria-label="Who can see it"
-                class="segments"
-                role="radiogroup"
-                style={{ '--at': visibilities.indexOf(visibility()) }}
-              >
-                <For each={visibilities}>
-                  {(one) => (
-                    <label>
-                      <input
-                        checked={visibility() === one}
-                        class="unseen"
-                        disabled={!filled()}
-                        name="visibility"
-                        onChange={() => setVisibility(one)}
-                        type="radio"
-                      />
-                      {who[one][0]}
-                    </label>
-                  )}
-                </For>
-              </div>
-              <p aria-live="polite" class="form-note">
-                {who[visibility()][1]}
-              </p>
+              <Show when={!mac()}>
+                <div
+                  aria-label="Who can see it"
+                  class="segments"
+                  role="radiogroup"
+                  style={{ '--at': visibilities.indexOf(visibility()) }}
+                >
+                  <For each={visibilities}>
+                    {(one) => (
+                      <label>
+                        <input
+                          checked={visibility() === one}
+                          class="unseen"
+                          disabled={!filled()}
+                          name="visibility"
+                          onChange={() => setVisibility(one)}
+                          type="radio"
+                        />
+                        {who[one][0]}
+                      </label>
+                    )}
+                  </For>
+                </div>
+                <p aria-live="polite" class="form-note">
+                  {who[visibility()][1]}
+                </p>
+              </Show>
               <div class="ask-actions">
                 <p class="form-wrong" role="alert">
                   {wrong()}
@@ -381,7 +468,7 @@ export function PlaylistForm(): JSX.Element {
                   disabled={!clean(title()) || !filled()}
                   type="submit"
                 >
-                  {last()?.id
+                  {editing()
                     ? busy()
                       ? 'Saving…'
                       : 'Save'

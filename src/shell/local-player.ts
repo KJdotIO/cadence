@@ -111,6 +111,19 @@ export const serveMedia = (library: Library) =>
     if (kind === 'player') {
       return new Response(HTML, { headers: { 'content-type': 'text/html' } });
     }
+    if (kind === 'cover') {
+      const file = library.cover(name ?? '');
+      if (!file) return new Response(null, { status: 404 });
+      return serveFile(file, null).then(
+        (answer) => {
+          // The window reads colours from covers, as it does from YouTube's.
+          answer.headers.set('access-control-allow-origin', '*');
+          answer.headers.set('content-type', 'image/jpeg');
+          return answer;
+        },
+        () => new Response(null, { status: 404 }),
+      );
+    }
     const path = library.path(`${LOCAL}${name}`);
     if (!path) return new Response(null, { status: 404 });
     if (kind === 'art') {

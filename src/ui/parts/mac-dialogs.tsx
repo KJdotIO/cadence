@@ -5,6 +5,7 @@ import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { macPlace } from '@/engine/places';
 
 import { Icon } from './icons';
+import { setForming } from './playlist-form';
 
 import { local, place, send, show } from '../client';
 
@@ -13,9 +14,10 @@ import type { MacPlaylist, Song } from '@/engine/types';
 /** Where the keyboard goes back to. */
 type Asked = { from?: Element | null };
 
-/** A new playlist, with these songs in it, or a new name for one. */
-type Naming = Asked & { list?: MacPlaylist; songs?: Song[] };
-const [naming, setNaming] = createSignal<Naming | null>(null);
+/** A new playlist, with these songs in it, or changes to one. It is the same
+ *  form as for a playlist on YouTube Music. */
+const setNaming = (asked: { list?: MacPlaylist; songs?: Song[] }) =>
+  setForming({ focus: document.activeElement, mac: asked });
 const [deleting, setDeleting] = createSignal<MacPlaylist | null>(null);
 const [folders, setFolders] = createSignal<Asked | null>(null);
 export { setDeleting, setFolders, setNaming };
@@ -62,58 +64,6 @@ function Small(props: {
         </div>
       </Dialog.Portal>
     </Dialog.Root>
-  );
-}
-
-function Name(): JSX.Element {
-  const last = lasting(naming);
-  let field: HTMLInputElement | undefined;
-  const save = (event: SubmitEvent) => {
-    event.preventDefault();
-    const now = naming();
-    const title = field!.value.trim();
-    if (!now || !title) return;
-    setNaming(null);
-    if (now.list) void send('renameMacPlaylist', now.list.id, title);
-    else void send('newMacPlaylist', title, now.songs ?? []);
-  };
-  return (
-    <Small
-      focus={() => field}
-      from={last()?.from}
-      onClose={() => setNaming(null)}
-      open={naming() !== null}
-    >
-      <form class="ask" onSubmit={save}>
-        <Dialog.Title class="ask-title">
-          {last()?.list ? 'Rename playlist' : 'New Mac playlist'}
-        </Dialog.Title>
-        <input
-          aria-label="Name"
-          autocomplete="off"
-          class="field"
-          maxlength="150"
-          placeholder="Name"
-          ref={field}
-          spellcheck={false}
-          type="text"
-          value={last()?.list?.title ?? ''}
-        />
-        <div class="ask-actions">
-          <Dialog.CloseButton
-            aria-label="Cancel"
-            class="button settings-button"
-            data-plain
-            type="button"
-          >
-            Cancel
-          </Dialog.CloseButton>
-          <button class="button settings-button" data-main type="submit">
-            {last()?.list ? 'Save' : 'Create'}
-          </button>
-        </div>
-      </form>
-    </Small>
   );
 }
 
@@ -228,7 +178,6 @@ function Folders(): JSX.Element {
 export function MacDialogs(): JSX.Element {
   return (
     <>
-      <Name />
       <Delete />
       <Folders />
     </>

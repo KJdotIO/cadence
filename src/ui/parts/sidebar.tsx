@@ -567,7 +567,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
                 type="button"
               >
                 <Art
-                  art={one.songs.find((song) => song.art)?.art}
+                  art={one.art ?? one.songs.find((song) => song.art)?.art}
                   playlist={one.id}
                   size={36}
                 />

@@ -1,7 +1,13 @@
 /** The music in the folders that somebody chose, and the playlists kept on
  *  this computer. Both belong to the computer, not to an account. */
 import { createHash, randomUUID } from 'node:crypto';
-import { type FSWatcher, watch } from 'node:fs';
+import {
+  type FSWatcher,
+  mkdirSync,
+  rmSync,
+  watch,
+  writeFileSync,
+} from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 
@@ -30,6 +36,7 @@ const AUDIO = new Set([
 ]);
 
 export const ART_URL = 'cadence-media://local/art/';
+const COVER_URL = 'cadence-media://local/cover/';
 
 type Entry = {
   path: string;
@@ -89,6 +96,8 @@ const walk = async (folder: string): Promise<string[] | null> => {
 export const createLibrary = (
   store: Store,
   onChange: (view: LocalView) => void,
+  /** Where the covers of Mac playlists are kept. */
+  covers = '',
 ) => {
   const read = <T>(key: string, otherwise: T): T =>
     store.read<T>(key)?.value ?? otherwise;
@@ -213,6 +222,19 @@ export const createLibrary = (
     }
   };
 
+  /** Writes a chosen cover to a file of its own, and gives its address. */
+  const keepCover = (jpeg: string): string => {
+    mkdirSync(covers, { recursive: true });
+    const name = `${randomUUID()}.jpg`;
+    writeFileSync(join(covers, name), Buffer.from(jpeg, 'base64'));
+    return COVER_URL + name;
+  };
+  const dropCover = (art: string | undefined) => {
+    if (art?.startsWith(COVER_URL)) {
+      rmSync(join(covers, art.slice(COVER_URL.length)), { force: true });
+    }
+  };
+
   const change = (id: string, work: (list: MacPlaylist) => MacPlaylist) => {
     playlists = playlists.map((list) => (list.id === id ? work(list) : list));
     savePlaylists();
@@ -275,15 +297,36 @@ export const createLibrary = (
       return fresh;
     },
 
-    createPlaylist: (title: string, songs: Song[]) => {
+    createPlaylist: (
+      title: string,
+      songs: Song[],
+      description = '',
+      cover: string | null = null,
+    ) => {
       const id = `mac:${randomUUID()}`;
-      playlists = [...playlists, { id, title, songs }];
+      const art = cover ? keepCover(cover) : undefined;
+      playlists = [...playlists, { id, title, description, art, songs }];
       savePlaylists();
       return id;
     },
-    renamePlaylist: (id: string, title: string) =>
-      change(id, (list) => ({ ...list, title })),
+    /** `cover` is a JPEG in base64, `''` to remove it, `null` to leave it. */
+    editPlaylist: (
+      id: string,
+      title: string,
+      description: string,
+      cover: string | null,
+    ) =>
+      change(id, (list) => {
+        if (cover === null) return { ...list, title, description };
+        dropCover(list.art);
+        const art = cover ? keepCover(cover) : undefined;
+        return { ...list, title, description, art };
+      }),
+    /** The file of a cover, by the last part of its address. */
+    cover: (name: string): string | null =>
+      /^[\w-]+\.jpg$/.test(name) ? join(covers, name) : null,
     deletePlaylist: (id: string) => {
+      dropCover(playlists.find((list) => list.id === id)?.art);
       playlists = playlists.filter((list) => list.id !== id);
       savePlaylists();
     },

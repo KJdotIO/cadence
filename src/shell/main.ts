@@ -85,11 +85,15 @@ function run() {
   const rootStore = openStore(join(app.getPath('userData'), 'cadence.db'));
   let quitting = false;
 
-  const library = createLibrary(rootStore, (local) => {
-    window.send({ type: 'local', local });
-    // A file may have come or gone.
-    sendDownloads();
-  });
+  const library = createLibrary(
+    rootStore,
+    (local) => {
+      window.send({ type: 'local', local });
+      // A file may have come or gone.
+      sendDownloads();
+    },
+    join(app.getPath('userData'), 'covers'),
+  );
   // The players and Discord ask about downloads before they are set up.
   let downloads: DownloadQueue | undefined;
   const sendDownloads = () => {
@@ -587,8 +591,14 @@ function run() {
       if (!filePath || filePath === path) return;
       await copyFile(path, filePath);
     },
-    newMacPlaylist: (title, songs) => void library.createPlaylist(title, songs),
-    renameMacPlaylist: (id, title) => library.renamePlaylist(id, title),
+    newMacPlaylist: (title, description, cover, songs) => {
+      library.createPlaylist(title, songs, description, cover);
+      return true;
+    },
+    editMacPlaylist: (id, title, description, cover) => {
+      library.editPlaylist(id, title, description, cover);
+      return true;
+    },
     deleteMacPlaylist: (id) => library.deletePlaylist(id),
     addToMacPlaylist: (id, songs) => library.addToPlaylist(id, songs),
     removeFromMacPlaylist: (id, songId) =>

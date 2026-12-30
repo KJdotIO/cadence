@@ -274,3 +274,20 @@ test('plays the downloaded file of a song when YouTube is away', async () => {
   // The engine hears of the song that it asked for.
   expect(players.asked('local:1')).toBe('abc');
 });
+
+test('gives a Mac playlist a cover and a description, and clears up', async () => {
+  const covers = path.join(folder, 'covers');
+  const library = createLibrary(memory(), () => undefined, covers);
+  const jpeg = Buffer.from([255, 216, 255]).toString('base64');
+  const id = library.createPlaylist('Mine', [], 'Late ones', jpeg);
+  const list = () => library.view().playlists[0];
+  const first = list().art!;
+  expect(list().description).toBe('Late ones');
+  expect(library.cover(first.split('/').at(-1)!)).not.toBeNull();
+  library.editPlaylist(id, 'Ours', '', null);
+  expect(list().art).toBe(first);
+  library.editPlaylist(id, 'Ours', '', '');
+  expect(list().art).toBeUndefined();
+  expect(fs.readdirSync(covers)).toEqual([]);
+  expect(library.cover('../cadence.db')).toBeNull();
+});
