@@ -549,6 +549,8 @@ export const createDemo = (state: string | null): Bridge => {
         reconnect: () => undefined,
         removeDownload: () => undefined,
         sleep: () => engine.setSleep(args[0] as number),
+        openLink: () => ({ problem: 'Links open in the app.' }),
+        playDownloaded: () => undefined,
         chooseDownloadFolder: () => undefined,
         showDownloads: () => undefined,
         exportSong: () => undefined,

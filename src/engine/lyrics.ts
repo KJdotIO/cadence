@@ -41,7 +41,7 @@ const signs: Record<string, string> = {
   quot: '"',
   apos: "'",
 };
-const readable = (text: string) =>
+export const readable = (text: string) =>
   text.replaceAll(/&(#x?[\da-f]+|\w+);/gi, (all, name: string) => {
     if (!name.startsWith('#')) return signs[name] ?? all;
     const code = /^#x/i.test(name)

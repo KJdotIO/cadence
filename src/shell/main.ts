@@ -24,6 +24,7 @@ import {
 
 import { activityOf } from '@/engine/activity';
 import { Engine } from '@/engine/engine';
+import { readLink } from '@/engine/links';
 import { isLocal } from '@/engine/local';
 import { readPlace } from '@/engine/places';
 import { readSettings, type Settings } from '@/engine/settings';
@@ -35,10 +36,11 @@ import { createYouTube } from '@/youtube';
 
 import { createAccountController } from './account-controller';
 import { timedLyrics } from './better-lyrics';
-import { type Commands, isCommand } from './commands';
+import { type Commands, isCommand, type Opened } from './commands';
 import { keepDiary } from './diary';
 import { createDiscord } from './discord';
 import * as install from './install';
+import { linkedSong, linkedWords } from './links';
 import {
   createLocalPlayer,
   registerMediaScheme,
@@ -489,6 +491,41 @@ function run() {
     setShuffle: (on) => engine.setShuffle(on),
     setRepeat: (repeat) => engine.setRepeat(repeat),
     sleep: (minutes) => engine.setSleep(minutes),
+    openLink: async (text): Promise<Opened> => {
+      const link = readLink(text);
+      if (!link) return { problem: 'Cadence can’t open that link.' };
+      if (link.kind === 'place') return { place: link.id };
+      try {
+        if (link.kind === 'song') {
+          const song = await linkedSong(
+            (url, init) => net.fetch(url, init),
+            link.id,
+          );
+          void engine.playSong(song).then(() => {
+            if (link.at > 0 && engine.snapshot().player.song?.id === song.id) {
+              engine.seek(link.at);
+            }
+          });
+          return { played: true };
+        }
+        const words = await linkedWords(
+          (url, init) => net.fetch(url, init),
+          link,
+        );
+        if (words) return { words };
+      } catch (error) {
+        console.error('A link didn’t open:', error);
+      }
+      return { problem: 'That link didn’t open. Try again.' };
+    },
+    playDownloaded: async (id) => {
+      const songs = await engine.pages.allSongs(id);
+      const { saved } = downloads.view();
+      const here = songs?.filter((song) => saved[song.id]) ?? [];
+      if (here.length === 0) return;
+      const title = engine.pages.openPlaylist(id).playlist?.title ?? '';
+      await engine.playSongs(here, here[0].id, { id, title }, false);
+    },
     add: (songs, last) => engine.add(songs, last),
     addList: (id, last) => engine.addList(id, last),
     remove: (uid) => engine.remove(uid),

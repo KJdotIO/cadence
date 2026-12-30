@@ -11,6 +11,7 @@ import {
   Switch,
 } from 'solid-js';
 
+import { readLink } from '@/engine/links';
 import { type Only, readPlace, searchPlace } from '@/engine/places';
 
 import { Art } from './art';
@@ -23,6 +24,7 @@ import { RowBones, SongList } from './song-row';
 import {
   details,
   openDetail,
+  say,
   searchCalls,
   send,
   session,
@@ -30,6 +32,7 @@ import {
   showCard,
 } from '../client';
 
+import type { Opened } from '../../shell/commands';
 import type { Recent, Results, Row } from '@/engine/types';
 
 const filters: [Only, string][] = [
@@ -77,13 +80,26 @@ export function SearchPage(props: { id: string }): JSX.Element {
   onMount(() => !query() && focus());
   createEffect(on(searchCalls, focus, { defer: true }));
 
-  const offers = createOffers(() => (typing() ? typed().trim() : ''));
+  const offers = createOffers(() =>
+    typing() && !link() ? typed().trim() : '',
+  );
   const { texts, flat } = offers;
   createEffect(on(typed, () => setActive(null)));
 
+  const link = () => readLink(typed()) !== null;
+  const open = async (text: string) => {
+    field.blur();
+    const opened = (await send('openLink', text.trim())) as Opened | undefined;
+    if (!opened) return;
+    if ('problem' in opened) return void say(opened.problem);
+    setTyped(query());
+    if ('place' in opened) show(opened.place);
+    else if ('words' in opened) search(opened.words);
+  };
   const search = (words: string) => {
     const wanted = words.trim();
     if (!wanted) return;
+    if (readLink(wanted)) return void open(wanted);
     field.blur();
     setTyped(wanted);
     void send('noteSearch', wanted);
@@ -192,6 +208,20 @@ export function SearchPage(props: { id: string }): JSX.Element {
               : `Results for “${query()}”`}
         </h1>
         <Switch>
+          <Match when={link()}>
+            <div class="message">
+              <strong>Open this link</strong>
+              <span>Press Return, or use the button.</span>
+              <button
+                class="button"
+                data-plain
+                onClick={() => void open(typed())}
+                type="button"
+              >
+                Open
+              </button>
+            </div>
+          </Match>
           <Match when={typing() && typed().trim()}>
             <Offers
               active={active()}

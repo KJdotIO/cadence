@@ -869,3 +869,11 @@ test('goes on with a long mix where it was left', async () => {
     'play a 600',
   ]);
 });
+
+test('forgets the places in long songs with the rest of the history', async () => {
+  const { engine, store } = await playing();
+  engine.report({ id: 'a', playing: true, position: 600, duration: 3600 });
+  engine.pause();
+  engine.forgetHeard();
+  expect(store.read('long-places')?.value).toEqual({});
+});

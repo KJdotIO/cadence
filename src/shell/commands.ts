@@ -15,6 +15,13 @@ import type {
   Update,
 } from '@/engine/types';
 
+/** What a pasted link turned out to be. */
+export type Opened =
+  | { place: string }
+  | { words: string }
+  | { played: true }
+  | { problem: string };
+
 /** What the shell asks of the interface. */
 export type ShellEvent =
   | { type: 'show'; panel: 'lyrics' | 'queue' | 'art' }
@@ -106,6 +113,10 @@ export type Commands = {
   switchAccount: (id: string) => void;
   addAccount: () => void;
   removeAccount: (id: string) => void;
+  /** Answers with what to show for a pasted link, as `Opened`. */
+  openLink: (link: string) => void;
+  /** Plays the songs of a playlist or an album that are files here. */
+  playDownloaded: (id: string) => void;
   /** Stops the music after these minutes, after this song with -1. */
   sleep: (minutes: number) => void;
   /** Changes one of the settings. The engine checks that it exists. */
@@ -315,6 +326,8 @@ const checks: Record<keyof Commands, Check[]> = {
   switchAccount: [isSafeAccountId],
   addAccount: [],
   removeAccount: [isSafeAccountId],
+  openLink: [address],
+  playDownloaded: [text],
   sleep: [finite],
   set: [text, (value) => flag(value) || text(value)],
   kept: [],

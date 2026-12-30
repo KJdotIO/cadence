@@ -260,7 +260,8 @@ export class Engine {
   kept(): Kept {
     return {
       heard: this.heardIds().length,
-      played: this.played().length,
+      // Places in long songs say what was listened to as well.
+      played: this.played().length + Object.keys(this.longPlaces()).length,
       searches: this.search.searches().length,
     };
   }
@@ -268,6 +269,7 @@ export class Engine {
   forgetHeard(): void {
     this.ports.store.write('heard', []);
     this.ports.store.write('played', []);
+    this.ports.store.write('long-places', {});
   }
 
   /** Albums, playlists and songs that somebody chose to play, the last one

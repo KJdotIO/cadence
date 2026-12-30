@@ -685,6 +685,16 @@ export const cardMenu = (
               } as const,
             ]
           : []),
+      ...(!song &&
+      views()[id]?.playlist?.rows.some((row) => downloads().saved[row.id])
+        ? [
+            {
+              icon: 'play',
+              name: 'Play downloaded songs',
+              run: () => void send('playDownloaded', id),
+            } as const,
+          ]
+        : []),
       'line',
       ...(song ? [adding(song), 'line' as const, ...goTo(song)] : []),
       ...owning(card),
