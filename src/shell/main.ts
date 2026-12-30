@@ -320,6 +320,7 @@ function run() {
 
   const engine: Engine = new Engine({
     player: players.player,
+    offline: () => players.active() === 'youtube' && !net.isOnline(),
     catalogue: youtube.catalogue,
     timedLyrics,
     fileLyrics: (id) => library.lyrics(id),

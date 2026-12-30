@@ -114,19 +114,7 @@ export function Bar(props: {
                   </span>
                 </Show>
               </div>
-              <Show
-                fallback={
-                  <button
-                    class="button bar-retry"
-                    data-plain
-                    onClick={() => void send('toggle')}
-                    type="button"
-                  >
-                    Try again
-                  </button>
-                }
-                when={player().status !== 'error'}
-              >
+              <Show when={player().status !== 'error'}>
                 <LikeButton />
               </Show>
             </>

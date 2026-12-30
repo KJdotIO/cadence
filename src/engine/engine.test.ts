@@ -67,6 +67,7 @@ test('stops when nothing will play, whatever YouTube plays instead', async () =>
     refuse: ['a', 'b', 'd'],
   });
   expect(engine.snapshot().player.status).toBe('error');
+  expect(queued(engine)).toBe('abd');
   // One message for all, and not the name of a song that is not in the bar.
   expect(events.findLast((event) => event.type === 'notice')).toMatchObject({
     text: '3 songs couldn’t be played',
@@ -924,4 +925,35 @@ test('starts a song at the time its link gives', async () => {
   await engine.playSong(song('x'), 90);
   expect(engine.snapshot().player.position).toBe(90);
   expect(calls[0]).toContain('90');
+});
+
+test('a stalled song retries where it stopped and waits for Retry or Skip', async () => {
+  const refuse: string[] = [];
+  const { engine, calls } = await playing({ refuse });
+  const stopped = {
+    id: 'a',
+    position: 36,
+    duration: 100,
+    playing: true,
+    stalled: true,
+  };
+  engine.report(stopped);
+  await settle();
+  expect(calls.at(-1)).toBe('play a 36');
+  refuse.push('a');
+  engine.setSession('offline');
+  engine.report(stopped);
+  await settle();
+  expect(engine.snapshot().player).toMatchObject({
+    status: 'error',
+    error: 'You’re offline',
+    position: 36,
+  });
+  expect(queued(engine)).toBe('abd');
+  engine.setSession('ready');
+  await engine.toggle();
+  expect(engine.snapshot().player.error).toBe('Can’t play this');
+  expect(calls.at(-2)).toBe('play a 36');
+  await engine.next();
+  expect(calls.at(-1)).toBe('play b');
 });

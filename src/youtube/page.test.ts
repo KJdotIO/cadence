@@ -120,3 +120,82 @@ test('stops a song that the page starts by itself', () => {
   });
   expect(paused).toBe(1);
 });
+
+test('only a sustained clock stop during playback or buffering signals a stall', () => {
+  let position = 12;
+  let time = 0;
+  let state = 1;
+  let ad = false;
+  let seeking = false;
+  let stalls = 0;
+  let tick = () => {};
+  const player = {
+    isConnected: true,
+    getPlayerState: () => state,
+    getVideoData: () => ({ video_id: 'a' }),
+    getCurrentTime: () => position,
+    getDuration: () => 100,
+    classList: { contains: () => ad },
+    querySelector: () => ({ seeking }),
+    playVideo: () => {},
+    pauseVideo: () => {},
+  };
+  const page: Record<string, unknown> = {
+    postMessage: ({
+      cadence,
+    }: {
+      cadence: { reading?: { stalled?: boolean } };
+    }) => {
+      if (cadence.reading?.stalled) stalls++;
+    },
+    location: { origin: '' },
+    setTimeout: (next: () => void) => {
+      tick = next;
+      return 1;
+    },
+  };
+  runInNewContext(`(${install.toString()})()`, {
+    window: page,
+    document: { querySelector: () => player },
+    navigator: { mediaSession: { setActionHandler: () => {} } },
+    setInterval: () => 0,
+    clearTimeout: () => {},
+    performance: { now: () => time },
+  });
+  const api = page.cadence as PageApi;
+  const wait = (seconds: number) => {
+    for (let i = 0; i < seconds; i++) {
+      time += 1000;
+      tick();
+    }
+  };
+  api.resume();
+  position++;
+  wait(5);
+  time += 90_000;
+  wait(6);
+  ad = true;
+  wait(12);
+  ad = false;
+  seeking = true;
+  wait(12);
+  seeking = false;
+  state = 3;
+  wait(4);
+  state = 1;
+  position++;
+  wait(4);
+  api.pause();
+  wait(12);
+  api.resume();
+  position = 99;
+  wait(12);
+  expect(stalls).toBe(0);
+  position = 23;
+  wait(12);
+  expect(stalls).toBe(1);
+  position++;
+  state = 3;
+  wait(12);
+  expect(stalls).toBe(2);
+});

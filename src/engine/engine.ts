@@ -37,6 +37,7 @@ type Ports = {
   store: Store;
   emit: (event: EngineEvent) => void;
   now?: () => number;
+  offline?: () => boolean;
 };
 
 type Saved = {
@@ -595,7 +596,11 @@ export class Engine {
     const { song, status } = this.player;
     if (!song || status === 'playing' || status === 'loading') return;
     if (this.cold || status !== 'paused') {
-      await this.start(this.cold ? this.player.position : 0);
+      await this.start(
+        this.cold ? this.player.position : 0,
+        false,
+        status === 'error',
+      );
       return;
     }
     this.ports.player.resume();
@@ -843,6 +848,10 @@ export class Engine {
       return;
     }
 
+    if (report.stalled && player.status === 'playing') {
+      void this.start(report.position, false, true);
+      return;
+    }
     const drift = Math.abs(report.position - this.position());
     const status = report.playing ? 'playing' : 'paused';
     const duration = report.duration || player.duration;
@@ -997,11 +1006,11 @@ export class Engine {
     await this.start(0, ready);
   }
 
-  private async start(from = 0, skip = false): Promise<void> {
+  private async start(from = 0, skip = false, retry = false): Promise<void> {
     const entry = Q.current(this.queue);
     if (!entry) return;
     if (this.player.uid !== entry.uid) this.keepPlace();
-    const at = from || (skip ? 0 : this.leftAt(entry.song.id));
+    const at = retry ? from : from || (skip ? 0 : this.leftAt(entry.song.id));
     const turn = ++this.turn;
     this.cold = false;
     this.lined = undefined;
@@ -1022,13 +1031,16 @@ export class Engine {
       if (turn !== this.turn || error instanceof Superseded) return;
       this.failures++;
       const next = this.following();
-      if (next && this.failures < MOST_FAILURES) {
+      const offline =
+        !isLocal(entry.song.id) &&
+        (this.session === 'offline' || this.ports.offline?.());
+      if (!offline && !retry && next && this.failures < MOST_FAILURES) {
         this.notice(`${entry.song.title} couldn’t be played`);
         await this.go(next);
         return;
       }
       // The bar names this song. The message must not name the one before.
-      if (this.failures > 1) {
+      if (!retry && this.failures > 1) {
         this.notice(`${this.failures} songs couldn’t be played`);
       }
       // YouTube may have started something else. It stops, and what it still
@@ -1037,8 +1049,9 @@ export class Engine {
       this.cold = true;
       this.setPlayer({
         status: 'error',
-        error: 'Didn’t play',
+        error: offline ? 'You’re offline' : 'Can’t play this',
       });
+      this.remember();
     }
   }
 

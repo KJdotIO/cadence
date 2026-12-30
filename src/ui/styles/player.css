@@ -74,7 +74,7 @@
   transition-duration: 100ms;
 }
 
-.bar-song :is(.link, .like, .bar-retry) {
+.bar-song :is(.link, .like) {
   position: relative;
   z-index: 2;
 }
@@ -125,12 +125,6 @@
 .bar-names > .bar-error,
 .bar-error {
   color: light-dark(#b3172f, #ff8a9c);
-}
-
-.bar-retry {
-  flex: none;
-  height: 28px;
-  white-space: nowrap;
 }
 
 .bar-middle {
@@ -555,13 +549,6 @@
   }
 }
 
-@media (width < 1000px) {
-  /* The play button tries again too, and the words need the room. */
-  .bar .bar-retry {
-    display: none;
-  }
-}
-
 /* Sliders */
 
 .slider {
@@ -646,6 +633,10 @@
 .controls[data-size='room'] > :last-child,
 .mini .controls > :last-child {
   justify-self: end;
+}
+
+.controls.controls:has(.button) {
+  display: flex;
 }
 
 .controls .icon-button {

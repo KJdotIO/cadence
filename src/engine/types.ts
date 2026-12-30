@@ -427,6 +427,7 @@ export type Player = {
 
 /** What the player reports. */
 export type Report = {
+  stalled?: boolean;
   id: string;
   playing: boolean;
   position: number;

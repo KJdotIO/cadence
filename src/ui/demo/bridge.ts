@@ -304,10 +304,15 @@ export const createDemo = (state: string | null): Bridge => {
     song = { ...song, from: now(), at: Date.now(), ...change };
   };
   const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  let stall = state === 'stalled';
+  let refuseRetry = false;
   const start = async (id: string, from = 0) => {
     set({ playing: false });
     await wait(state === 'slow' ? 4000 : 220);
-    if (state === 'refused') throw new Error('refused');
+    if (refuseRetry || state === 'refused') {
+      refuseRetry = false;
+      throw new Error('refused');
+    }
     set({ id, from, playing: true, length: length(id) });
     next = null;
   };
@@ -463,7 +468,13 @@ export const createDemo = (state: string | null): Bridge => {
         return;
       }
     }
+    const stalled = stall && song.playing && now() > 1;
+    if (stalled) {
+      stall = false;
+      refuseRetry = true;
+    }
     engine.report({
+      stalled,
       id: song.id,
       playing: song.playing,
       position: now(),

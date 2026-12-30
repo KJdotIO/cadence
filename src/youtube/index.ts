@@ -177,6 +177,7 @@ export const createYouTube = (events: Events, options: Options) => {
       events.report({
         id: reading.id,
         playing: reading.playing === true,
+        stalled: reading.stalled === true,
         position: amount(reading.position),
         duration: amount(reading.duration),
       });
@@ -603,7 +604,7 @@ export const createYouTube = (events: Events, options: Options) => {
     catalogue,
     player: createPlayer({
       call,
-      ready: gate.ready,
+      ready: () => within(30_000, gate.ready()),
       reload: open,
       note: events.note,
     }),

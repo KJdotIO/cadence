@@ -1039,3 +1039,17 @@ test('Review 3 #3: failed cookie cleanup notice stays visible on the welcome scr
     'Couldn’t finish clearing sign-in data',
   );
 });
+
+test('Retry restarts the stalled song in the bar', async ({
+  page,
+  address,
+}) => {
+  await page.goto(`${address}?state=stalled`);
+  await play(page);
+  const bar = page.locator('.bar');
+  await expect(
+    bar.getByRole('button', { name: 'Skip', exact: true }),
+  ).toBeVisible();
+  await bar.getByRole('button', { name: 'Retry' }).click();
+  await expect(bar.getByLabel('Pause')).toBeVisible();
+});

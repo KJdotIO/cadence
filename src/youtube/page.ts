@@ -6,6 +6,7 @@
 /* oxlint-disable typescript/no-explicit-any, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-return, typescript/no-unsafe-argument */
 
 type Reading = {
+  stalled?: boolean;
   id: string;
   playing: boolean;
   position: number;
@@ -164,13 +165,42 @@ export function install(): void {
    *  its last song when it loads, and picks up again when the network does. */
   let wanted = false;
 
+  // Count only consecutive observations. Never charge a sleep or a busy
+  // renderer to the player.
+  let checked = 0;
+  let still = 0;
   const look = () => {
     watchForAds();
     // An ad is not a song: nothing is said about it.
-    if (passAd()) return;
+    if (passAd() || adShowing()) {
+      still = 0;
+      return;
+    }
     if (!wanted && player()?.getPlayerState?.() === 1) player().pauseVideo?.();
     const now = read();
+    const time = performance.now();
+    const gap = time - checked;
+    checked = time;
+    const buffering = wanted && player()?.getPlayerState?.() === 3;
+    if (
+      wanted &&
+      (now.playing || buffering) &&
+      now.id &&
+      before?.id === now.id &&
+      before.position === now.position &&
+      (!now.duration || now.position < now.duration - 2) &&
+      gap < 1500 &&
+      !player()?.querySelector?.('video')?.seeking
+    ) {
+      still += gap;
+    } else still = 0;
     if (!now.id) return;
+    // Keep Pause available during a buffer. Startup still requires state 1.
+    if (buffering && before?.playing) now.playing = true;
+    if (still >= 10_000) {
+      now.stalled = true;
+      still = 0;
+    }
     // It has run into the song that was lined up, so nothing is any more.
     if (
       before &&
@@ -191,7 +221,6 @@ export function install(): void {
         post({ type: 'ended' });
       }
     }
-    const time = performance.now();
     const expected =
       last && last.playing
         ? last.position + (time - sent) / 1000
@@ -202,7 +231,7 @@ export function install(): void {
       last.playing !== now.playing ||
       last.duration !== now.duration ||
       Math.abs((expected ?? 0) - now.position) > 0.3;
-    if (changed || time - sent > 5000) {
+    if (now.stalled || changed || time - sent > 5000) {
       last = now;
       sent = time;
       post({ type: 'reading', reading: now });
@@ -222,6 +251,7 @@ export function install(): void {
     }
   };
   const wake = () => {
+    still = 0;
     quick = performance.now() + 15_000;
     clearTimeout(timer);
     timer = window.setTimeout(keepLooking, 100);
