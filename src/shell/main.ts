@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, statSync } from 'node:fs';
 import { copyFile, mkdir, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, parse, resolve } from 'node:path';
 
@@ -108,7 +108,7 @@ function run() {
   };
   const streams = createStreams({
     fetch: (url, init) => net.fetch(url, init),
-    fallback: (id) => ytdlp.address(id),
+    fallback: (id) => wholeFile(id),
     note,
   });
   serveMedia(library, streams);
@@ -374,6 +374,40 @@ function run() {
     key: ytdlpKey,
     fetch: (url, init) => net.fetch(url, init),
   });
+  /** The account's cookies for yt-dlp, if it may have them. */
+  const accountCookies = (partition: string) => {
+    // Only the account that asked for the song, and still agrees when the
+    // cookies are read: the song may have waited, and much can change.
+    const agreed = () =>
+      engine.snapshot().settings.downloadCookies &&
+      engine.snapshot().session === 'ready' &&
+      accounts.activePartition() === partition;
+    return agreed()
+      ? async () => {
+          const jar = session.fromPartition(partition).cookies;
+          const all = await jar.get({});
+          return cookiesFile(agreed() ? all : []);
+        }
+      : undefined;
+  };
+
+  // Songs that were fetched whole, to be played. Gone at the next start.
+  const playbackWork = join(app.getPath('userData'), 'playback-work');
+  rmSync(playbackWork, { recursive: true, force: true });
+  /** What has no address to play from, such as a song with an age limit, is
+   *  fetched as a download is. */
+  const wholeFile = async (id: string) => {
+    if (!/^[\w-]{11}$/.test(id)) throw new Error('That is not a song');
+    const into = join(playbackWork, id);
+    mkdirSync(into, { recursive: true });
+    const file = await ytdlp.song(id, into, {
+      cookies: accountCookies(accounts.activePartition()),
+      signal: AbortSignal.timeout(120_000),
+    });
+    const { size } = statSync(file);
+    const type = 'audio/mp4';
+    return { url: '', file, type, size, loudness: 0, expires: Infinity };
+  };
   const MOST_COVER = 10_000_000;
   const isCover = (address: string): boolean => {
     const url = URL.parse(address);
@@ -416,21 +450,8 @@ function run() {
     store: rootStore,
     folder: downloadFolder,
     temp: downloadWork,
-    fetch: async (id, into, options) => {
-      // Only the account that asked for the song, and still agrees when the
-      // cookies are read: the song may have waited, and much can change.
-      const partition = options.owner;
-      const agreed = () =>
-        engine.snapshot().settings.downloadCookies &&
-        engine.snapshot().session === 'ready' &&
-        accounts.activePartition() === partition;
-      const cookies = agreed()
-        ? async () => {
-            const jar = session.fromPartition(partition).cookies;
-            const all = await jar.get({});
-            return cookiesFile(agreed() ? all : []);
-          }
-        : undefined;
+    fetch: (id, into, options) => {
+      const cookies = accountCookies(options.owner);
       return ytdlp.song(id, into, { ...options, cookies });
     },
     cover: coverOf,

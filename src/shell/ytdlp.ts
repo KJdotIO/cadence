@@ -13,8 +13,6 @@ import { promisify } from 'node:util';
 
 import { signedBy } from './openpgp';
 
-import type { Address } from '@/youtube/stream';
-
 const RELEASES = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest';
 const FILES = 'https://github.com/yt-dlp/yt-dlp/releases/download';
 const ZIP = 'yt-dlp_macos.zip';
@@ -193,6 +191,9 @@ export const createYtdlp = (options: {
       '--js-runtimes',
       `node:${node}`,
       '--no-playlist',
+      // A broadcast never ends, so neither would this.
+      '--match-filter',
+      '!is_live',
       '--no-mtime',
       '--quiet',
       '--progress',
@@ -244,49 +245,7 @@ export const createYtdlp = (options: {
     return file;
   };
 
-  /** Where the sound of a video is, for what the usual way refuses. */
-  const address = async (id: string): Promise<Address> => {
-    const program = await ready();
-    const { stdout } = await run(
-      program,
-      [
-        '--ignore-config',
-        '--no-plugin-dirs',
-        '--cache-dir',
-        join(folder, 'cache'),
-        '--no-js-runtimes',
-        '--js-runtimes',
-        `node:${node}`,
-        '--no-playlist',
-        '-J',
-        '-f',
-        'bestaudio[ext=m4a][protocol=https][audio_channels<=2]',
-        `https://music.youtube.com/watch?v=${id}`,
-      ],
-      {
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-        maxBuffer: 20_000_000,
-        timeout: 60_000,
-      },
-    );
-    const found = JSON.parse(stdout) as {
-      url: string;
-      ext: string;
-      filesize?: number;
-      http_headers?: Record<string, string>;
-    };
-    if (!found.filesize) throw new Error('YouTube will not play this song');
-    return {
-      url: found.url,
-      type: found.ext === 'webm' ? 'audio/webm' : 'audio/mp4',
-      size: found.filesize,
-      loudness: 0,
-      expires: now() + 3_600_000,
-      agent: found.http_headers?.['User-Agent'],
-    };
-  };
-
-  return { ready, song, address };
+  return { ready, song };
 };
 
 export type Ytdlp = ReturnType<typeof createYtdlp>;

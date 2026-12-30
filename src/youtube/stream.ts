@@ -8,8 +8,8 @@ export type Address = {
   /** How much louder than YouTube's level it is, in decibels. */
   loudness: number;
   expires: number;
-  /** What to call ourselves when fetching it, if not the usual. */
-  agent?: string;
+  /** The whole song, when it was fetched as a file instead. */
+  file?: string;
 };
 
 type Format = {
@@ -121,7 +121,7 @@ export const createStreams = (options: {
     visitor = undefined;
     if (!fallback) throw new Error('YouTube will not play this song');
     const other = await fallback(id);
-    note?.(`address from yt-dlp in ${Date.now() - began}ms`);
+    note?.(`song fetched by yt-dlp in ${Date.now() - began}ms`);
     return other;
   };
 
@@ -143,10 +143,10 @@ export const createStreams = (options: {
     to: number,
     tries = 1,
   ): Promise<Uint8Array> => {
-    const { url, agent = AGENT } = await address(id);
+    const { url } = await address(id);
     const reply = await fetch(url, {
       credentials: 'omit',
-      headers: { range: `bytes=${from}-${to}`, 'user-agent': agent },
+      headers: { range: `bytes=${from}-${to}`, 'user-agent': AGENT },
       signal: AbortSignal.timeout(30_000),
     });
     if (reply.ok) return new Uint8Array(await reply.arrayBuffer());

@@ -137,8 +137,12 @@ export const serveMedia = (library: Library, streams: Streams) =>
       return new Response(HTML, { headers: { 'content-type': 'text/html' } });
     }
     if (kind === 'stream') {
+      const range = request.headers.get('range');
       return streams
-        .serve(name ?? '', request.headers.get('range'))
+        .address(name ?? '')
+        .then(({ file }) =>
+          file ? serveFile(file, range) : streams.serve(name ?? '', range),
+        )
         .catch(() => new Response(null, { status: 502 }));
     }
     if (kind === 'cover') {

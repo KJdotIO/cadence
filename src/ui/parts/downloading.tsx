@@ -84,7 +84,7 @@ export function Downloading(): JSX.Element {
       />
       <label class="settings-row">
         <Words
-          about="Gets higher quality with Premium. YouTube can restrict accounts that do this."
+          about="Gets higher quality with Premium, and plays songs with an age limit. YouTube can restrict accounts that do this."
           title="Use my account for downloads"
         />
         <input
