@@ -177,8 +177,16 @@ function run() {
     accounts: accounts.state(),
   });
 
+  /** Stops a song that is being fetched whole, with the account's cookies. */
+  let fetching = new AbortController();
+  const stopFetching = () => {
+    fetching.abort();
+    fetching = new AbortController();
+  };
+
   /** The warning was agreed to for one account, not for the next. */
   const forgetConsent = () => {
+    stopFetching();
     if (engine.snapshot().settings.downloadCookies) {
       engine.set('downloadCookies', false);
     }
@@ -402,7 +410,7 @@ function run() {
     mkdirSync(into, { recursive: true });
     const file = await ytdlp.song(id, into, {
       cookies: accountCookies(accounts.activePartition()),
-      signal: AbortSignal.timeout(120_000),
+      signal: AbortSignal.any([fetching.signal, AbortSignal.timeout(120_000)]),
     });
     const { size } = statSync(file);
     const type = 'audio/mp4';
@@ -859,6 +867,8 @@ function run() {
     downloads?.stop();
     library.close();
     rmSync(downloadWork, { recursive: true, force: true });
+    stopFetching();
+    rmSync(playbackWork, { recursive: true, force: true });
     engine.remember();
     const opened = window.get();
     if (opened) rootStore.write('window', opened.getNormalBounds());
