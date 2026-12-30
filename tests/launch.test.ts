@@ -807,7 +807,7 @@ test('keeps each line of the settings icon level with a knob on hover', async ()
           .toSorted((x, y) => x - y);
       const knobs = rows('circle');
       return Math.max(
-        ...rows('path').map((line, i) => Math.abs(knobs[i]! - line)),
+        ...rows('path').map((line, i) => Math.abs(knobs[i] - line)),
       );
     });
   // The parts take a moment to get there.
