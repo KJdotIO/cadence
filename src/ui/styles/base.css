@@ -30,7 +30,6 @@
   --overlay: light-dark(rgb(255 255 255 / 0.9), rgb(32 32 39 / 0.88));
   /* Dialogs. Nearly the page itself, so that they stay dark over anything. */
   --sheet: light-dark(rgb(255 255 255 / 0.93), rgb(12 12 15 / 0.76));
-  --frost: light-dark(rgb(245 245 247 / 0.95), rgb(11 11 14 / 0.95));
   --floating-solid: light-dark(#fff, #18181e);
   --overlay-solid: light-dark(#fff, #202027);
   --sheet-solid: light-dark(#fff, #101013);
@@ -729,7 +728,6 @@ svg {
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root {
     --floating: var(--floating-solid);
-    --frost: var(--page);
     --overlay: var(--overlay-solid);
     --sheet: var(--sheet-solid);
     --glass: #2a2a32;
@@ -745,7 +743,6 @@ svg {
 /* The same, by choice, on the settings page. */
 :root[data-lighter] {
   --floating: var(--floating-solid);
-  --frost: var(--page);
   --overlay: var(--overlay-solid);
   --sheet: var(--sheet-solid);
   --glass: #2a2a32;
