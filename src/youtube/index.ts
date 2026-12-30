@@ -380,7 +380,12 @@ export const createYouTube = (events: Events, options: Options) => {
     podcasts: async () => {
       const [shows, songs] = await Promise.all([
         library('podcasts'),
-        ask('/browse', { browseId: 'VLRDPN' }, parseNewEpisodes),
+        ask('/browse', { browseId: 'VLRDPN' }, parseNewEpisodes).catch(
+          (error: unknown) => {
+            if (error instanceof SignInNeeded) throw error;
+            return [];
+          },
+        ),
       ]);
       return { kind: 'podcasts', shows, songs };
     },

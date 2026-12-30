@@ -225,7 +225,7 @@ export function PlaylistPage(props: {
           <PageError
             command="refreshPlaylist"
             id={props.id}
-            what="This playlist"
+            what={podcast() ? 'This podcast' : 'This playlist'}
           />
         </Match>
         <Match when={about()}>

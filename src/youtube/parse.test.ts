@@ -1032,4 +1032,29 @@ test('shows open by browse ID and play episodes by video ID across pages', () =>
       musicPlaylistShelfRenderer: { contents: [item('rain')] },
     })[0]?.kind,
   ).toBe('episode');
+  expect(
+    parseNewEpisodes({
+      musicShelfRenderer: {
+        contents: [
+          {
+            musicMultiRowListItemRenderer: {
+              title: runs('Drizzle'),
+              secondTitle: runs('Weather'),
+              onTap: { watchEndpoint: { videoId: 'drizzle' } },
+              playbackProgress: {
+                musicPlaybackProgressRenderer: {
+                  durationText: runs('45 sec'),
+                },
+              },
+            },
+          },
+        ],
+      },
+    })[0],
+  ).toMatchObject({
+    kind: 'episode',
+    id: 'drizzle',
+    artists: ['Weather'],
+    duration: 45,
+  });
 });

@@ -499,6 +499,7 @@ const episodeRows = (shelf: Json, show: string) => {
     const id = string(get(item, 'onTap.watchEndpoint.videoId'));
     const title = text(get(item, 'title'));
     if (!id || !title) return [];
+    const artist = show || text(get(item, 'secondTitle'));
     const duration = text(
       get(item, 'playbackProgress.musicPlaybackProgressRenderer.durationText'),
     );
@@ -509,13 +510,14 @@ const episodeRows = (shelf: Json, show: string) => {
         id,
         key: id,
         title,
-        artists: show ? [show] : [],
+        artists: artist ? [artist] : [],
         playable: true,
         art: image(get(item, 'thumbnail')),
         duration: clock
           ? seconds(clock)
           : Number(duration.match(/(\d+)\s*hr/)?.[1] ?? 0) * 3600 +
-            Number(duration.match(/(\d+)\s*min/)?.[1] ?? 0) * 60,
+            Number(duration.match(/(\d+)\s*min/)?.[1] ?? 0) * 60 +
+            Number(duration.match(/(\d+)\s*sec/)?.[1] ?? 0),
       },
     ];
   });

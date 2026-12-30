@@ -122,7 +122,7 @@ export function HomePage(): JSX.Element {
   return (
     <Page after={70} id={homePlace} ready={ready()} title="Home">
       <h1 class="page-title">Home</h1>
-      <ContinueListening />{' '}
+      <ContinueListening />
       <Show when={played()}>
         {(cards) => (
           <>
@@ -242,16 +242,21 @@ export function PodcastsPage(): JSX.Element {
               <header>
                 <h2>New episodes</h2>
               </header>
-              <div class="episodes">
-                <For each={data().songs} fallback={<p>No new episodes</p>}>
-                  {(song) => (
-                    <Pick
-                      onPlay={() => void send('playSong', song)}
-                      song={song}
-                    />
-                  )}
-                </For>
-              </div>
+              <Show
+                fallback={<p class="podcast-empty">No new episodes</p>}
+                when={data().songs.length}
+              >
+                <div class="episodes">
+                  <For each={data().songs}>
+                    {(song) => (
+                      <Pick
+                        onPlay={() => void send('playSong', song)}
+                        song={song}
+                      />
+                    )}
+                  </For>
+                </div>
+              </Show>
             </section>
           </>
         )}
