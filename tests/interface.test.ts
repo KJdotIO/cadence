@@ -1222,3 +1222,14 @@ test('a held word follows paused seeks and respects reduced motion', async ({
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(state).toEqual([]);
 });
+
+test('narrows the settings to what you type', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Meta+,');
+  const field = page.getByLabel('Search settings');
+  await field.fill('ads');
+  await expect(page.getByRole('switch', { name: /Block ads/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Appearance' })).toBeHidden();
+  await field.fill('zzzz');
+  await expect(page.getByText('No settings match')).toBeVisible();
+});

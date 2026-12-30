@@ -46,10 +46,47 @@ import type { Kept, Update } from '@/engine/types';
 
 /** Everything on one page, in the order that people look for it. */
 export function SettingsPage(): JSX.Element {
+  const [query, setQuery] = createSignal('');
+  const [nothing, setNothing] = createSignal(false);
+  let page!: HTMLDivElement;
+  // By what is on the screen, so that a new setting is found without a list.
+  createEffect(() => {
+    const wanted = simple(query().trim());
+    let found = false;
+    for (const group of page.querySelectorAll<HTMLElement>('.settings-group')) {
+      const title = simple(group.querySelector('h2')!.textContent);
+      let any = false;
+      for (const row of group.querySelector('.settings-card')!.children) {
+        const shown =
+          title.includes(wanted) || simple(row.textContent).includes(wanted);
+        (row as HTMLElement).hidden = !shown;
+        any ||= shown;
+      }
+      group.hidden = !any;
+      found ||= any;
+    }
+    setNothing(!found);
+  });
   return (
-    <Page after={70} id={settingsPlace} ready title="Settings">
+    <Page
+      after={70}
+      id={settingsPlace}
+      ready
+      title="Settings"
+      tools={
+        <Filter
+          label="Search settings"
+          onValue={setQuery}
+          placeholder="Search"
+          value={query()}
+        />
+      }
+    >
       <h1 class="page-title">Settings</h1>
-      <div class="settings">
+      <div class="settings" ref={page}>
+        <Show when={nothing()}>
+          <p class="settings-nothing">No settings match “{query().trim()}”</p>
+        </Show>
         <Look />
         <Listening />
         <Lyrics />

@@ -6,6 +6,16 @@
   padding: 4px 32px 32px;
 }
 
+.settings [hidden] {
+  display: none !important;
+}
+
+.settings-nothing {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--ink-2);
+}
+
 .settings-group {
   display: grid;
   grid-template-columns: 148px minmax(0, 1fr);

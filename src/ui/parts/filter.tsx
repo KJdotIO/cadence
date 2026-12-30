@@ -14,6 +14,7 @@ export function Filter(props: {
   onValue: (value: string) => void;
   /** The down arrow, to go on to what was found. */
   onDown?: () => void;
+  placeholder?: string;
 }): JSX.Element {
   let field!: HTMLInputElement;
   const find = (event: KeyboardEvent) => {
@@ -41,7 +42,7 @@ export function Filter(props: {
             props.onDown();
           }
         }}
-        placeholder="Filter"
+        placeholder={props.placeholder ?? 'Filter'}
         ref={field}
         spellcheck={false}
         type="text"
