@@ -2,7 +2,7 @@ import { net } from 'electron';
 
 import { masked, parseTtml, restoreWords } from '@/engine/lyrics';
 
-import { lrclib } from './lrclib';
+import { everyLine, lrclib } from './lrclib';
 
 import type { TimedLyrics } from '@/engine/types';
 
@@ -47,9 +47,8 @@ export const timedLyrics: TimedLyrics = {
         : null;
     if (!best) return lrclib.find(song, from);
     if (!best.lines.some(masked)) return best;
-    const reference = await lrclib.find(song, from).catch(() => null);
-    if (!reference?.synced) return best;
-    const lines = best.lines.map((line) => restoreWords(line, reference.lines));
+    const reference = await everyLine(song).catch(() => []);
+    const lines = best.lines.map((line) => restoreWords(line, reference));
     return lines.some((line, i) => line !== best.lines[i])
       ? { ...best, lines, source: 'Better Lyrics and LRCLIB' }
       : best;

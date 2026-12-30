@@ -188,43 +188,65 @@ export const lineAt = (lines: LyricLine[], time: number): number => {
 export const masked = (line: LyricLine): boolean =>
   !!line.words?.length && /\*{2,}/.test(line.text);
 
+// An asterisk is part of its word, as in "mother****".
 const tokens = (text: string) =>
-  text.match(/[\p{L}\p{M}\p{N}]+(?:['’–-][\p{L}\p{M}\p{N}]+)*|\*+/gu) ?? [];
+  text.match(/[\p{L}\p{M}\p{N}*]+(?:['’–-][\p{L}\p{M}\p{N}*]+)*/gu) ?? [];
 const normal = (word: string) => word.toLowerCase().replaceAll('’', "'");
+/** Copies write "motherfucking" and "motherfuckin'" for the same word. */
+const spoken = (word: string) => normal(word).replace(/ing$/, 'in');
 
-// Only complete missing words, with two or more other words to identify
-// the line. Reject competing readings, even if one starts a little closer.
+/** What a copy of the line says under each mask, or `null` if it is another
+ *  line. One other word may differ, such as "ah" and "yah", in a long line. */
+const under = (original: string[], words: string[]): string[] | null => {
+  if (words.length !== original.length) return null;
+  const found: string[] = [];
+  let differ = 0;
+  for (const [i, part] of original.entries()) {
+    if (!part.includes('**')) {
+      if (normal(part) !== normal(words[i])) differ++;
+      continue;
+    }
+    const pattern = normal(part)
+      .split(/\*{2,}/)
+      .map((piece) => piece.replaceAll('*', '\\*'))
+      .join('(.+?)');
+    const match = new RegExp(`^${pattern}$`, 'u').exec(normal(words[i]));
+    if (!match) return null;
+    // As the copy writes it, with its capitals.
+    let from = 0;
+    for (const hidden of match.slice(1)) {
+      const at = normal(words[i]).indexOf(hidden, from);
+      found.push(words[i].slice(at, at + hidden.length));
+      from = at + hidden.length;
+    }
+  }
+  return differ <= (original.length >= 6 ? 1 : 0) ? found : null;
+};
+
+// Two or more other words must identify the line. Copies that disagree about
+// a hidden word leave it hidden.
 export const restoreWords = (
   line: LyricLine,
   reference: LyricLine[],
 ): LyricLine => {
   if (!masked(line) || !line.words) return line;
   const original = tokens(line.text);
-  if (original.filter((token) => !token.startsWith('*')).length < 2)
-    return line;
-  if (/[\p{L}\p{N}]\*|\*[\p{L}\p{N}]/u.test(line.text)) return line;
-  const matches = reference
+  if (original.filter((token) => !token.includes('*')).length < 2) return line;
+  const readings = reference
     .filter(
       (other) =>
         Math.abs(other.time - line.time) <= 2 && !other.text.includes('*'),
     )
-    .map((other) => tokens(other.text))
-    .filter(
-      (words) =>
-        words.length === original.length &&
-        original.every(
-          (part, i) =>
-            part.startsWith('**') || normal(part) === normal(words[i]),
-        ),
-    );
-  if (
-    !matches.length ||
-    new Set(matches.map((words) => words.map(normal).join(' '))).size !== 1
-  )
+    .toSorted(
+      (a, b) => Math.abs(a.time - line.time) - Math.abs(b.time - line.time),
+    )
+    .flatMap((other) => {
+      const found = under(original, tokens(other.text));
+      return found ? [found] : [];
+    });
+  if (new Set(readings.map((one) => one.map(spoken).join(' '))).size !== 1)
     return line;
-  const replacements = matches[0].filter((_, i) =>
-    original[i].startsWith('**'),
-  );
+  const replacements = readings[0];
   let index = 0;
   const words = line.words.map((word) => ({
     ...word,
@@ -237,11 +259,6 @@ export const restoreWords = (
     .map((word) => word.text)
     .join('')
     .trim();
-  if (
-    index !== replacements.length ||
-    text.includes('*') ||
-    tokens(text).map(normal).join(' ') !== matches[0].map(normal).join(' ')
-  )
-    return line;
+  if (index !== replacements.length || text.includes('*')) return line;
   return { ...line, text, words };
 };

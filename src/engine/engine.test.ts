@@ -1215,5 +1215,5 @@ test('refreshes old automatic lyrics before using the new cache', async () => {
   await engine.playSong(song('a'));
   await settle();
   expect(engine.snapshot().lyrics?.lines[0]?.text).toBe('Fresh');
-  expect(store.read('lyrics5:a')).not.toBeNull();
+  expect(store.read('lyrics6:a')).not.toBeNull();
 });

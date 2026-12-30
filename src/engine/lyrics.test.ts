@@ -172,3 +172,21 @@ test('restores only masked words and keeps the original punctuation and times', 
   const short = { time: 10, text: '****', words: [line.words[1]] };
   expect(restoreWords(short, [{ time: 10, text: 'Tea' }])).toBe(short);
 });
+
+test('fills half-masked words, and allows one other word to differ', () => {
+  const line = (text: string) => ({
+    time: 10,
+    text,
+    words: [{ text, time: 10, end: 12 }],
+  });
+  const half = line("I'm a sun**** kind of day, ah");
+  expect(
+    restoreWords(half, [
+      { time: 10.2, text: "I'm a sunshining kind of day, yah" },
+      { time: 11, text: "I'm a sunshinin' kind of day, ah" },
+    ]).text,
+  ).toBe("I'm a sunshining kind of day, ah");
+  expect(
+    restoreWords(half, [{ time: 10, text: "I'm a moonshine kind of day, ah" }]),
+  ).toBe(half);
+});
