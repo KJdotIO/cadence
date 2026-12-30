@@ -1,13 +1,14 @@
 {
   "name": "cadence",
-  "version": "1.1.0-beta.2",
-  "private": true,
+  "productName": "Cadence",
+  "version": "1.1.0-beta.3",
   "description": "A YouTube Music player for the Mac",
-  "license": "MIT",
-  "author": "KJdotIO",
-  "repository": "KJdotIO/cadence",
-  "type": "module",
   "main": "./dist/main/main.js",
+  "type": "module",
+  "license": "MIT",
+  "repository": "KJdotIO/cadence",
+  "author": "KJdotIO",
+  "private": true,
   "scripts": {
     "postinstall": "pnpm install-electron",
     "start": "electron-vite build && electron .",
@@ -23,6 +24,10 @@
     "typecheck": "tsc --noEmit",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "dist": "electron-vite build && electron-builder --config electron-builder.config.cjs --mac -p never"
+  },
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=12"
   },
   "dependencies": {
     "@kobalte/core": "0.13.15",
@@ -45,10 +50,5 @@
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vite-plugin-solid": "2.11.16"
-  },
-  "engines": {
-    "node": ">=22",
-    "pnpm": ">=12"
-  },
-  "productName": "Cadence"
+  }
 }

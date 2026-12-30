@@ -18,6 +18,7 @@ You can clear an account's listening history and recent searches in Settings. Re
 - Better Lyrics (`api.betterlyrics.org`) receives the title, first artist, album and length of a song when Cadence looks for its lyrics.
 - LRCLIB (`lrclib.net`) receives the title and first artist if Better Lyrics doesn't have the song.
 - YouTube receives your downloads' requests from yt-dlp, the program that fetches them. It goes without your sign-in unless you turn on Use my account for downloads, which hands yt-dlp your YouTube cookies for that download. Changing account turns it off again. Cadence gets yt-dlp from its releases on GitHub, checking for a newer one at most once a day when you download.
+- When you paste a link into Search, the service it belongs to (YouTube, Spotify, SoundCloud or Apple) is asked what it points to, without any sign-in. For the last three, Cadence then searches YouTube Music for that title and artist.
 - Discord receives what you're playing if you turn that on in Settings. It's off by default, and you choose what it shows. Cadence passes this to the Discord app on your Mac, which sends it on.
 - GitHub (`api.github.com`) is asked once a day whether a newer release of Cadence is available. You can turn this off in Settings. If you choose to update, the new release is downloaded from GitHub and checked against Cadence's signing key before it's installed.
 
