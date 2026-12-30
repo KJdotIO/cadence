@@ -108,7 +108,9 @@ export function SongRow(props: {
         <Show when={look() === 'list' || !song().playable}>
           <span class="row-artist clip">
             <Show when={look() === 'list'}>
-              <Names of={song()} quiet />
+              <Show fallback={<Names of={song()} quiet />} when={song().about}>
+                {(about) => [song().when, about()].filter(Boolean).join(' · ')}
+              </Show>
             </Show>
             <Show when={!song().playable}>
               {look() === 'list' && ' · '}Not available

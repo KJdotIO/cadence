@@ -163,6 +163,26 @@
   will-change: transform;
 }
 
+/* The box stays square for its flight from the bar. The picture takes the
+   lower 16:9 of it, and the whole moves up to stay in the middle. */
+.room[data-wide] .room-cover,
+.room[data-wide] .room-art::before {
+  top: 43.75%;
+}
+
+.room[data-wide] .room-stage {
+  margin-top: calc(10px - var(--art) * 0.22);
+}
+
+/* The empty part of the box must not take presses meant for the top bar. */
+.room[data-wide] .room-art {
+  pointer-events: none;
+}
+
+.room[data-wide] .room-cover {
+  pointer-events: auto;
+}
+
 /* The shadow belongs to the room, so it fades with it. */
 .room-art::before {
   content: '';

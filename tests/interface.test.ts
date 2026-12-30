@@ -1080,7 +1080,7 @@ test('an episode resumes on Home with skip controls, speed and a menu', async ({
   await page.goto(`${address}?state=podcast`);
   const shelf = page.getByRole('region', { name: 'Continue listening' });
   await expect(shelf).toContainText('6:27 left');
-  await shelf.locator('.pick-open').click();
+  await shelf.locator('.episode-open').click();
   const bar = page.locator('.bar');
   await bar.getByRole('button', { name: 'Forward 30 seconds' }).click();
   await expect(bar).toContainText('2:35');

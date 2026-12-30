@@ -175,6 +175,14 @@ export function NowPlaying(props: RoomProps): JSX.Element {
   const toggle = (panel: Panel) =>
     props.setPanel(props.panel === panel ? null : panel);
   const waiting = () => queue().entries.length - queue().index - 1;
+  // An episode's picture is often a wide frame, which a square would cut.
+  const [wide, setWide] = createSignal(false);
+  const measure = (event: Event) => {
+    const { naturalWidth, naturalHeight } = event.target as HTMLImageElement;
+    setWide(
+      player().song?.kind === 'episode' && naturalWidth > naturalHeight * 1.3,
+    );
+  };
 
   const menu = (event: MouseEvent): void => {
     const { song, uid } = player();
@@ -190,6 +198,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
       data-panel={props.panel ?? undefined}
       data-state="closed"
       data-still={props.still ? '' : undefined}
+      data-wide={wide() ? '' : undefined}
       ref={room}
       style={{ '--fill': cover().palette.fill ?? 'rgb(255 255 255 / 0.92)' }}
       tabindex="-1"
@@ -264,7 +273,12 @@ export function NowPlaying(props: RoomProps): JSX.Element {
             <Fade key={cover().art ?? 'none'} time={240} value={cover().art}>
               {(address) =>
                 address ? (
-                  <img alt="" crossorigin="anonymous" src={address} />
+                  <img
+                    alt=""
+                    crossorigin="anonymous"
+                    onLoad={measure}
+                    src={address}
+                  />
                 ) : (
                   <div class="room-nothing">
                     <Icon name="note" size={96} />

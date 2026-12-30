@@ -505,6 +505,9 @@ const episodeRows = (shelf: Json, show: string) => {
       get(item, 'playbackProgress.musicPlaybackProgressRenderer.durationText'),
     );
     const clock = duration.match(/\d+(?::\d+)+/)?.[0];
+    // "439K views • 1d ago", or the date alone.
+    const when = text(get(item, 'subtitle')).split('•').at(-1)?.trim();
+    const about = text(get(item, 'description')).slice(0, 240);
     return [
       {
         kind: 'episode',
@@ -514,6 +517,8 @@ const episodeRows = (shelf: Json, show: string) => {
         artists: artist ? [artist] : [],
         playable: true,
         art: image(get(item, 'thumbnail')),
+        ...(when && { when }),
+        ...(about && { about }),
         duration: clock
           ? seconds(clock)
           : Number(duration.match(/(\d+)\s*hr/)?.[1] ?? 0) * 3600 +

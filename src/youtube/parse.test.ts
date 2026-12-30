@@ -1061,7 +1061,7 @@ test('shows open by browse ID and play episodes by video ID across pages', () =>
 });
 
 test('keeps recommended shows and episodes, and leaves other parts out', () => {
-  const runs = (text: string) => ({ runs: [{ text }] });
+  const runs = (...all: string[]) => ({ runs: all.map((text) => ({ text })) });
   const part = (title: string, contents: unknown[]) => ({
     musicCarouselShelfRenderer: {
       header: {
@@ -1086,6 +1086,8 @@ test('keeps recommended shows and episodes, and leaves other parts out', () => {
             title: runs('Rain'),
             secondTitle: runs('Weather'),
             onTap: { watchEndpoint: { videoId: 'rain' } },
+            subtitle: runs('439K views', ' • ', '1d ago'),
+            description: runs('All about rain.'),
           },
         },
       ]),
@@ -1097,5 +1099,10 @@ test('keeps recommended shows and episodes, and leaves other parts out', () => {
     'Popular episodes',
   ]);
   expect(found[0].cards[0]).toMatchObject({ kind: 'podcast', id: 'MPSPcloud' });
-  expect(found[1].songs[0]).toMatchObject({ id: 'rain', artists: ['Weather'] });
+  expect(found[1].songs[0]).toMatchObject({
+    id: 'rain',
+    artists: ['Weather'],
+    when: '1d ago',
+    about: 'All about rain.',
+  });
 });

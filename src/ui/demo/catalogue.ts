@@ -122,6 +122,8 @@ export const podcastShow = (id: string): Playlist => {
       id: 'episode-' + (shows.indexOf(show) * 10 + i + 7),
       key: 'episode-' + (shows.indexOf(show) * 10 + i + 7),
       title,
+      when: `${i + 2} days ago`,
+      about: `A long conversation about ${title.toLowerCase()}, and what came after it.`,
     })),
   };
 };

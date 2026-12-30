@@ -20,6 +20,10 @@ export type Song = {
   artistIds?: (string | null)[];
   album?: string;
   albumId?: string;
+  /** Of an episode: how long ago it came out, as YouTube writes it. */
+  when?: string;
+  /** Of an episode: what it is about. */
+  about?: string;
   /** "14m plays", as YouTube writes it. */
   plays?: string;
   /** Seconds. */

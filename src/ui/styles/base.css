@@ -855,3 +855,6 @@ svg {
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
+.room .skip-seconds {
+  font-size: 10px;
+}

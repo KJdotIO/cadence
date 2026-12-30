@@ -13,12 +13,12 @@ import {
 import { homePlace, podcastsPlace } from '@/engine/places';
 
 import { Art } from './art';
+import { EpisodeCard } from './episode-card';
 import { Swap } from './icons';
 import { cardMenu } from './menus';
 import { Page, PageError } from './page';
 import {
   isOn,
-  Pick,
   playCard,
   Recommendations,
   TileBones,
@@ -35,7 +35,6 @@ import {
   session,
   showCard,
 } from '../client';
-import { time } from '../words';
 
 import type { Card, Home, Podcasts, Row } from '@/engine/types';
 
@@ -167,34 +166,13 @@ export function HomePage(): JSX.Element {
 }
 
 function ContinueListening(): JSX.Element {
+  // By id, so that a card stays as its place in the episode moves.
+  const songs = createMemo(() =>
+    episodes().map(({ song }) => ({ ...song, key: song.id, playable: true })),
+  );
   return (
-    <Show when={episodes().length}>
-      <section aria-label="Continue listening" class="shelf">
-        <header>
-          <h2>Continue listening</h2>
-        </header>
-        <div class="episodes">
-          <For each={episodes().map(({ song }) => song.id)}>
-            {(id, i) => {
-              const place = () => episodes()[i()];
-              const song = () => place().song;
-              const left = () => song().duration - place().position;
-              return (
-                <Pick
-                  about={[
-                    left() > 0 ? `${time(left())} left` : '',
-                    ...song().artists,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                  onPlay={() => void send('playSong', song())}
-                  song={{ ...song(), key: id, playable: true }}
-                />
-              );
-            }}
-          </For>
-        </div>
-      </section>
+    <Show when={songs().length}>
+      <Episodes songs={songs()} title="Continue listening" />
     </Show>
   );
 }
@@ -205,11 +183,9 @@ function Episodes(props: { songs: Row[]; title: string }): JSX.Element {
       <header>
         <h2>{props.title}</h2>
       </header>
-      <div class="episodes">
-        <For each={props.songs}>
-          {(song) => (
-            <Pick onPlay={() => void send('playSong', song)} song={song} />
-          )}
+      <div class="episode-grid">
+        <For each={props.songs.map((song) => song.id)}>
+          {(_, i) => <EpisodeCard song={props.songs[i()]} />}
         </For>
       </div>
     </section>
