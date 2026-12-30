@@ -840,3 +840,21 @@ svg {
     transition: none;
   }
 }
+
+/* A skip button: the seconds stand inside the arrow's ring. */
+.skip-button {
+  position: relative;
+}
+.skip-icon {
+  display: grid;
+}
+.skip-seconds {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}

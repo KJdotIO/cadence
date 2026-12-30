@@ -7,6 +7,7 @@ import { Icon, Swap } from './icons';
 import { Slider } from './slider';
 
 import { isLiked, player, position, queue, seek, send } from '../client';
+import { calm } from '../motion';
 
 const canPlay = () => player().song !== null;
 /** A press shows its result at once, before the sound has started. */
@@ -24,44 +25,33 @@ const repeatNames: Record<Repeat, string> = {
   one: 'Repeating this song',
 };
 
+const TURN = { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+
 function Skip(props: { seconds: -15 | 30; size: number }): JSX.Element {
   const back = () => props.seconds < 0;
   const label = () => (back() ? 'Back 15 seconds' : 'Forward 30 seconds');
+  let ring!: HTMLSpanElement;
+  const jump = () => {
+    seek(position() + props.seconds);
+    if (calm()) return;
+    // Once round, the way it skips.
+    ring.animate({ rotate: ['0deg', back() ? '-360deg' : '360deg'] }, TURN);
+  };
   return (
     <button
       aria-label={label()}
-      class="icon-button"
+      class="icon-button skip-button"
       disabled={!player().duration || player().status === 'loading'}
-      onClick={() => seek(position() + props.seconds)}
+      onClick={jump}
       title={label()}
       type="button"
     >
-      <svg
-        aria-hidden="true"
-        height={props.size}
-        viewBox="0 0 28 28"
-        width={props.size}
-      >
-        <path
-          d="M10 2 6 6l4 4M6 6a10.7 10.7 0 1 1-2.3 12"
-          fill="none"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="1.8"
-          transform={back() ? undefined : 'translate(28 0) scale(-1 1)'}
-        />
-        <text
-          fill="currentColor"
-          font-size="10"
-          font-weight="650"
-          text-anchor="middle"
-          x="14"
-          y="18"
-        >
-          {Math.abs(props.seconds)}
-        </text>
-      </svg>
+      <span class="skip-icon" ref={ring}>
+        <Icon name={back() ? 'skipBack' : 'skipForward'} size={props.size} />
+      </span>
+      <span aria-hidden="true" class="skip-seconds">
+        {Math.abs(props.seconds)}
+      </span>
     </button>
   );
 }
