@@ -418,8 +418,14 @@ function Nudge(): JSX.Element {
     <div class="lyrics-nudge" data-open={open() ? '' : undefined}>
       <Show
         fallback={
-          <button class="button" onClick={() => setOpen(true)} type="button">
-            Out of time?
+          <button
+            aria-label="Adjust timing"
+            class="icon-button"
+            onClick={() => setOpen(true)}
+            title="Out of time?"
+            type="button"
+          >
+            <Icon name="timing" size={16} />
           </button>
         }
         when={open()}

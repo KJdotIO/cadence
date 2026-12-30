@@ -1029,14 +1029,23 @@
   gap: 4px;
   font-size: 12px;
 }
+.lyrics-nudge[data-open] {
+  padding: 2px 4px;
+  background: var(--overlay-solid);
+  border: 1px solid var(--edge-strong);
+  border-radius: 999px;
+  box-shadow: var(--shadow-floating);
+}
 .lyrics-nudge .button {
-  height: 32px;
+  height: 28px;
   font-size: 12px;
 }
+/* Nothing over the words until the pointer or the keyboard is among them. */
 .lyrics-nudge:not([data-open]) {
-  opacity: 0.6;
+  opacity: 0;
+  transition: opacity 140ms ease;
 }
-.lyrics-nudge:not([data-open]):is(:hover, :focus-within) {
+.lyrics:is(:hover, :focus-within) .lyrics-nudge:not([data-open]) {
   opacity: 1;
 }
 .lyrics-nudge output {

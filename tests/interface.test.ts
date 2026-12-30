@@ -1270,7 +1270,7 @@ test('moves the lyrics of one song without changing the setting', async ({
 }) => {
   await play(page);
   await page.locator('.bar').getByLabel('Lyrics').click();
-  await page.getByRole('button', { name: 'Out of time?' }).click();
+  await page.getByRole('button', { name: 'Adjust timing' }).click();
   await page.locator('.lyrics-nudge').getByText('Later').click();
   await expect(page.locator('.lyrics-nudge output')).toHaveText('0.5 s later');
   await page.keyboard.press('Meta+,');

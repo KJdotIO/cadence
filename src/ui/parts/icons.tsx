@@ -42,6 +42,7 @@ import {
   Settings2,
   Shuffle,
   TextAlignStart,
+  Timer,
   Trash2,
   User,
   Volume2,
@@ -99,6 +100,7 @@ const icons = {
   skipBack: RotateCcw,
   skipForward: RotateCw,
   sort: ArrowUpDown,
+  timing: Timer,
   up: ChevronUp,
   volume: Volume2,
 } satisfies Record<string, IconNode>;
