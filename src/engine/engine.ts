@@ -575,7 +575,8 @@ export class Engine {
     await this.start();
   }
 
-  /** Plays one song, and then songs like it. An episode plays on its own. */
+  /** Plays one song, and then songs like it. An episode goes in ahead of what
+   *  was lined up, which is still there afterwards. */
   async playSong(chosen: Song, from = 0): Promise<void> {
     // A file has no radio. It plays on its own.
     if (isLocal(chosen.id)) {
@@ -590,12 +591,23 @@ export class Engine {
       ? { id: song.id, title: song.title }
       : { id: `radio/${song.id}`, title: `${song.title} radio` };
     const shuffle = this.queue.unshuffled !== null;
-    this.setQueue(Q.playList(this.queue, [song], 0, source, shuffle));
-    const filling = alone ? null : { id: source.id, from: 0 };
-    this.filling = filling;
     this.chosen++;
     this.notePlayedSong(song);
     this.failures = 0;
+    if (alone && this.queue.index >= 0) {
+      // A list still on its way carries on filling the queue behind this.
+      if (this.player.song?.id !== song.id) {
+        this.setQueue(Q.add(this.queue, [song], false));
+        this.setQueue(
+          Q.jump(this.queue, this.queue.entries[this.queue.index + 1].uid),
+        );
+      }
+      await this.start(from);
+      return;
+    }
+    this.setQueue(Q.playList(this.queue, [song], 0, source, shuffle));
+    const filling = alone ? null : { id: source.id, from: 0 };
+    this.filling = filling;
     if (!filling) {
       await this.start(from);
       return;

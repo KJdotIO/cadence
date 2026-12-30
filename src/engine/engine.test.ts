@@ -247,10 +247,29 @@ test('a song can be heard, and then the queue goes on', async () => {
 });
 
 test('an episode plays on its own, with no music behind it', async () => {
-  const { engine } = await playing();
+  const { engine } = setUp();
   await engine.playSong({ ...song('talk'), kind: 'episode' });
   expect(queued(engine)).toEqual(['talk'].join(''));
   expect(engine.snapshot().queue.source?.id).toBe('talk');
+});
+
+test('the music that was lined up is still there after an episode', async () => {
+  const { engine } = await playing();
+  await engine.playSongs(
+    [song('a'), song('b'), song('c')].map((one) => ({
+      ...one,
+      key: one.id,
+      playable: true,
+    })),
+    'a',
+    { id: 'p', title: 'P' },
+    false,
+  );
+  await engine.playSong({ ...song('t'), kind: 'episode' });
+  expect(engine.snapshot().player.song?.id).toBe('t');
+  expect(queued(engine)).toBe('atbc');
+  await engine.next();
+  expect(engine.snapshot().player.song?.id).toBe('b');
 });
 
 test('radio from the song that plays does not start it again', async () => {
