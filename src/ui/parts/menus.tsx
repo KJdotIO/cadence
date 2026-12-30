@@ -9,6 +9,7 @@ import {
   Show,
 } from 'solid-js';
 
+import { matchesArtist } from '@/engine/blocked';
 import { isLocal } from '@/engine/local';
 
 import { setAdding } from './add-songs';
@@ -20,6 +21,7 @@ import { setDeleting, setForming } from './playlist-form';
 
 import {
   arrange,
+  blocked,
   downloads,
   isLiked,
   isOwn,
@@ -289,6 +291,27 @@ type From = {
   onGo?: () => void;
 };
 
+const blockItem = (id: string | null, name: string, multiple = false): Item => {
+  const on = blocked().some((block) => matchesArtist(block, id, name));
+  const action = on ? 'Unblock artist' : 'Don’t play this artist';
+  return {
+    icon: on ? 'plus' : 'minus',
+    name: multiple ? (on ? `Unblock ${name}` : name) : action,
+    run: () => void send('blockArtist', id, name, !on),
+  };
+};
+
+const blocking = (song: Song): Item[] => {
+  const items = song.artists.flatMap((name, i) =>
+    name.trim()
+      ? [blockItem(song.artistIds?.[i] ?? null, name, song.artists.length > 1)]
+      : [],
+  );
+  return items.length > 1
+    ? [{ icon: 'minus', name: 'Don’t play this artist', items }]
+    : items;
+};
+
 export const songMenu = (
   event: MouseEvent,
   song: Song & Partial<Pick<Row, 'key' | 'playable'>>,
@@ -302,6 +325,7 @@ export const songMenu = (
       event,
       tidy([
         ...localItems(song, mac),
+        ...blocking(song),
         ...sleeping(song.id),
         ...(uid !== undefined && uid !== player().uid
           ? ([
@@ -330,6 +354,7 @@ export const songMenu = (
         addingToMac(song),
         ...(mac ? [removingFromMac(mac, song)] : []),
         ...(file ? downloading(song) : []),
+        ...blocking(song),
         'line',
         copy(`watch?v=${song.id}`),
         ...copyHere(song.id),
@@ -369,6 +394,7 @@ export const songMenu = (
       ...(song.playable === false ? [] : downloading(song)),
       'line',
       ...goTo(song, onGo),
+      ...blocking(song),
       'line',
       {
         icon: liked ? 'heartFull' : 'heart',
@@ -678,6 +704,7 @@ export const cardMenu = (
     ask(event, [
       { icon: 'person', name: 'Go to artist', run: () => show(id) },
       ...saving(card),
+      blockItem(id, card.title),
       ...pinning(card),
       copy(`channel/${id}`),
       ...last,
@@ -735,7 +762,9 @@ export const cardMenu = (
           ]
         : []),
       'line',
-      ...(song ? [adding(song), 'line' as const, ...goTo(song)] : []),
+      ...(song
+        ? [adding(song), 'line' as const, ...goTo(song), ...blocking(song)]
+        : []),
       ...owning(card),
       ...saving(card),
       ...pinning(card),

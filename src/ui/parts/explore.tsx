@@ -6,7 +6,7 @@ import { Art } from './art';
 import { Swap } from './icons';
 import { cardMenu } from './menus';
 import { Page } from './page';
-import { isOn, playCard, ShelfRow, Waiting } from './shelf';
+import { isOn, playCard, recommended, Recommendations, Waiting } from './shelf';
 
 import { details, openDetail, player, show, showCard } from '../client';
 
@@ -118,24 +118,24 @@ export function ExplorePage(): JSX.Element {
       >
         {(found) => (
           <>
-            <Show when={found().first.length > 0}>
+            <Show when={found().first.some(recommended)}>
               <div class="firsts">
-                <For each={found().first.slice(0, 2)}>
+                <For each={found().first.filter(recommended).slice(0, 2)}>
                   {(card) => <First card={card} />}
                 </For>
               </div>
             </Show>
             <Show when={found().albums}>
-              {(shelf) => <ShelfRow shelf={shelf()} />}
+              {(shelf) => <Recommendations shelf={shelf()} />}
             </Show>
             <For each={found().charts}>
-              {(shelf) => <ShelfRow shelf={shelf} />}
+              {(shelf) => <Recommendations shelf={shelf} />}
             </For>
             <For each={found().moods.slice(0, 1)}>
               {(group) => <Moods moods={group.moods} title={group.title} />}
             </For>
             <Show when={artists()}>
-              {(shelf) => <ShelfRow shelf={shelf()} />}
+              {(shelf) => <Recommendations shelf={shelf()} />}
             </Show>
             <For each={found().moods.slice(1)}>
               {(group) => <Moods moods={group.moods} title={group.title} />}
@@ -160,7 +160,9 @@ export function MoodPage(props: { id: string }): JSX.Element {
       <h1 class="page-title">{title}</h1>
       <Switch>
         <Match when={shelves().length > 0}>
-          <For each={shelves()}>{(shelf) => <ShelfRow shelf={shelf} />}</For>
+          <For each={shelves()}>
+            {(shelf) => <Recommendations shelf={shelf} />}
+          </For>
         </Match>
         <Match when={true}>
           <Waiting id={id} what={title} />

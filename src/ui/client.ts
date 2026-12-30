@@ -47,6 +47,7 @@ export type Bridge = {
 let bridge: Bridge;
 
 const empty: Snapshot = {
+  blocked: [],
   settings: readSettings(null),
   session: 'starting',
   player: {
@@ -84,6 +85,8 @@ const [notice, setNotice] = createSignal<{
   text: string;
   undo: boolean;
 } | null>(null);
+const [blocked, setBlocked] = createSignal(empty.blocked);
+export { blocked };
 const [settings, setSettings] = createSignal(empty.settings);
 const [version, setVersion] = createSignal('');
 const [update, setUpdate] = createSignal<Update | null>(null);
@@ -504,6 +507,7 @@ export const onShell = (hear: Listener) => {
 
 const take = (snapshot: Snapshot) =>
   batch(() => {
+    setBlocked(snapshot.blocked);
     setSettings(snapshot.settings);
     setSleep(snapshot.sleep ?? null);
     setVersion(snapshot.version ?? '');
@@ -559,6 +563,9 @@ export const connect = async (to: Bridge): Promise<void> => {
           for (const id of Object.keys(details())) void openDetail(id);
         }
         break;
+      case 'blocked':
+        setBlocked(event.blocked);
+        break;
       case 'settings':
         setSettings(event.settings);
         break;
@@ -585,6 +592,7 @@ export const connect = async (to: Bridge): Promise<void> => {
         break;
       case 'forgotten':
         batch(() => {
+          setBlocked([]);
           setGeneration((count) => count + 1);
           setPath({ steps: [], at: -1 });
           showPanel(null);

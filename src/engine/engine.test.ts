@@ -957,3 +957,48 @@ test('a stalled song retries where it stopped and waits for Retry or Skip', asyn
   await engine.next();
   expect(calls.at(-1)).toBe('play b');
 });
+
+test('a block follows the account, preserves manual picks and filters radio by credit', async () => {
+  const pick = { ...song('a'), artists: ['Oda'], artistIds: ['UC1'] };
+  const other = { ...pick, id: 'b', artistIds: ['UC2'] };
+  const duet = {
+    ...pick,
+    id: 'c',
+    artists: ['Z', 'New name'],
+    artistIds: [null, 'UC1'],
+  };
+  const unlinked = { ...song('d'), artists: ['oda'] };
+  const { engine, store } = await playing({
+    catalogue: { radio: async () => [duet, other, unlinked] },
+  });
+  engine.blockArtist('UC1', 'Oda', true);
+  expect(queued(engine)).toBe('abd');
+  await engine.playSong(pick);
+  expect(queued(engine)).toBe('ab');
+  engine.add([duet], true);
+  engine.blockArtist('UC2', 'Oda', true);
+  expect(queued(engine)).toBe('ac');
+  const second = setUp().store;
+  engine.switchStore(second);
+  expect(engine.snapshot().blocked).toEqual([]);
+  engine.switchStore(store);
+  expect(engine.snapshot().blocked).toHaveLength(2);
+  engine.blockArtist('UC1', 'Oda', false);
+  await engine.playSong(pick);
+  expect(queued(engine)).toBe('ac');
+});
+
+test('playlist suggestions leave out blocked artists', async () => {
+  const { engine } = await playing({
+    catalogue: {
+      playlistRadio: async () => [
+        { ...song('x'), artists: ['Oda'] },
+        song('y'),
+      ],
+    },
+  });
+  engine.blockArtist(null, 'Oda', true);
+  expect((await engine.pages.offers('p')).songs.map((item) => item.id)).toEqual(
+    ['y'],
+  );
+});

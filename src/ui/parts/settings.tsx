@@ -23,6 +23,7 @@ import betaIcon from '../../../assets/icon/beta.png';
 import {
   accounts,
   accountsFocus,
+  blocked,
   choose,
   player,
   say,
@@ -44,6 +45,28 @@ export function SettingsPage(): JSX.Element {
       <div class="settings">
         <Look />
         <Listening />
+        <Show when={blocked().length}>
+          <Group title="Blocked artists">
+            <For each={blocked()}>
+              {(artist) => (
+                <div class="settings-row">
+                  <Words title={artist.name} />
+                  <button
+                    aria-label={`Unblock ${artist.name}`}
+                    class="button settings-button"
+                    data-plain
+                    onClick={() =>
+                      void send('blockArtist', artist.id, artist.name, false)
+                    }
+                    type="button"
+                  >
+                    Unblock
+                  </button>
+                </div>
+              )}
+            </For>
+          </Group>
+        </Show>
         <Lyrics />
         <Downloading />
         <Discord />
@@ -389,7 +412,7 @@ function Accounts(): JSX.Element {
         </For>
         <div class="settings-row">
           <Words
-            about="Each account keeps its own queue, history and saved pages. Settings are shared."
+            about="Each account keeps its own queue, history, blocked artists and saved pages. Other settings are shared."
             title="Add another account"
           />
           <button

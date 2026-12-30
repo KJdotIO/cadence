@@ -500,6 +500,7 @@ function run() {
     playList: (id, key, shuffle) => engine.playList(id, key, shuffle),
     playSong: (song) => engine.playSong(song),
     hear: (song) => engine.hear(song),
+    blockArtist: (id, name, on) => engine.blockArtist(id, name, on),
     startRadio: (song) => engine.startRadio(song),
     playCard: (card, shuffle) => engine.playCard(card, shuffle),
     jump: (uid) => engine.jump(uid),

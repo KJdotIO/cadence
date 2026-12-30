@@ -1,3 +1,4 @@
+import type { Block } from './blocked';
 import type { Only } from './places';
 import type { Settings } from './settings';
 
@@ -51,6 +52,7 @@ export type Card = {
   explicit?: boolean;
   /** What to play, when it is not a page of its own. */
   song?: Row;
+  credits?: Pick<Song, 'artists' | 'artistIds'>;
   /** YouTube saves an album as a playlist, under this other name. */
   playlistId?: string;
   /** A playlist of the account itself, which can be changed. */
@@ -371,6 +373,7 @@ export type LocalView = {
 };
 
 export type Snapshot = {
+  blocked: Block[];
   local?: LocalView;
   downloads?: Downloads;
   /** By playlist. A list that is not here has its own order. */
@@ -397,6 +400,7 @@ export type Snapshot = {
 export type Kept = { heard: number; played: number; searches: number };
 
 export type EngineEvent =
+  | { type: 'blocked'; blocked: Block[] }
   | { type: 'session'; session: Session }
   | { type: 'settings'; settings: Settings }
   | { type: 'player'; player: PlayerState }

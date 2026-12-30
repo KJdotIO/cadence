@@ -1,7 +1,7 @@
 import { type JSX, Show } from 'solid-js';
 
 import { Page } from './page';
-import { Tiles, Waiting } from './shelf';
+import { recommended, Tiles, Waiting } from './shelf';
 
 import { details, openDetail } from '../client';
 
@@ -16,7 +16,7 @@ export function GridPage(props: { id: string; title: string }): JSX.Element {
     <Page after={70} id={id} ready={grid() !== null} title={props.title}>
       <h1 class="page-title">{props.title}</h1>
       <Show fallback={<Waiting id={id} what="This page" />} when={grid()}>
-        {(found) => <Tiles cards={found().cards} />}
+        {(found) => <Tiles cards={found().cards.filter(recommended)} />}
       </Show>
     </Page>
   );

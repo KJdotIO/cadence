@@ -16,7 +16,7 @@ import { Art } from './art';
 import { Swap } from './icons';
 import { cardMenu } from './menus';
 import { Page, PageError } from './page';
-import { isOn, playCard, ShelfRow, TileBones } from './shelf';
+import { isOn, playCard, Recommendations, TileBones } from './shelf';
 
 import {
   details,
@@ -126,7 +126,7 @@ export function HomePage(): JSX.Element {
             <Switch>
               <Match when={shelves().length > 0}>
                 <For each={shelves()}>
-                  {(shelf) => <ShelfRow shelf={shelf} />}
+                  {(shelf) => <Recommendations shelf={shelf} />}
                 </For>
               </Match>
               <Match

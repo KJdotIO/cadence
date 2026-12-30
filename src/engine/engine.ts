@@ -1,3 +1,4 @@
+import { allows, type Block, matchesArtist } from './blocked';
 import { songCard } from './cards';
 import { isLocal } from './local';
 import { parseLrc } from './lyrics';
@@ -114,6 +115,7 @@ export class Engine {
   private lastSaved = 0;
   private savedQueue: QueueState | null = null;
   private settings: Settings;
+  private blocked: Block[] = [];
   private sleep: Sleep = null;
   private sleepTimer?: ReturnType<typeof setTimeout>;
   /** Takes back the last change, however long ago its message left. */
@@ -144,6 +146,7 @@ export class Engine {
 
   private restoreAccount(): void {
     const { store } = this.ports;
+    this.blocked = store.read<Block[]>('blocked')?.value ?? [];
     this.queue = Q.emptyQueue;
     this.savedQueue = null;
     this.cold = false;
@@ -218,6 +221,7 @@ export class Engine {
     const ports = { catalogue, store, emit, now: this.now };
     this.pages = new Pages(ports, this.search, {
       ready,
+      allows: (song) => allows(this.blocked, song),
       notice: (text, undo) => this.notice(text, undo),
       songs: () => {
         const waiting = this.queue.entries.map((entry) => entry.song);
@@ -236,6 +240,7 @@ export class Engine {
     const { session, player, queue, lyrics, settings, sleep } = this;
     const { library, sorts } = this.pages;
     return {
+      blocked: this.blocked,
       session,
       player,
       queue,
@@ -259,6 +264,39 @@ export class Engine {
     if (song && before.lyricsFrom !== this.settings.lyricsFrom) {
       void this.loadLyrics(song);
     }
+  }
+
+  blockArtist(id: string | null, name: string, on: boolean): void {
+    if (!name.trim()) return;
+    const others = this.blocked.filter(
+      (block) => !matchesArtist(block, id, name),
+    );
+    this.blocked = on ? [...others, { id, name }] : others;
+    this.ports.store.write('blocked', this.blocked);
+    this.ports.emit({ type: 'blocked', blocked: this.blocked });
+    if (!on) return;
+    this.notice(`${name} blocked on this Mac`);
+    // A radio can already be playing. Keep the current song and manual additions.
+    if (!this.queue.source?.id.startsWith('radio/')) return;
+    const waiting = this.queue.entries.slice(this.queue.index + 1);
+    const queue = waiting.reduce(
+      (list, entry) =>
+        entry.added || allows(this.blocked, entry.song)
+          ? list
+          : Q.remove(list, entry.uid),
+      this.queue,
+    );
+    if (queue !== this.queue) {
+      this.undoing = null;
+      this.setQueue(queue);
+      this.lineUp(0);
+      this.remember();
+    }
+  }
+
+  private async radio(id: string): Promise<Song[]> {
+    const songs = await this.ports.catalogue.radio(id).catch(() => []);
+    return songs.filter((song) => allows(this.blocked, song));
   }
 
   kept(): Kept {
@@ -355,6 +393,7 @@ export class Engine {
     this.setSleep(0);
     this.ports.player.pause();
     this.ports.store.clear();
+    this.blocked = [];
     // These belong to the computer, not to the account.
     this.ports.store.write('settings', this.settings);
     this.ports.store.write('volume', this.player.volume);
@@ -506,7 +545,7 @@ export class Engine {
     const { pages } = this;
     const started = this.start(from);
     // The song matters more than what follows it.
-    const songs = await this.ports.catalogue.radio(song.id).catch(() => []);
+    const songs = await this.radio(song.id);
     if (pages === this.pages && this.filling === filling) {
       this.filling = null;
       this.setQueue(Q.extend(this.queue, songs, Math.random, this.heard()));
@@ -541,7 +580,7 @@ export class Engine {
     void this.resume();
     const { nextUid } = this.queue;
     // The old queue stays until there is something to put in its place.
-    const songs = await this.ports.catalogue.radio(song.id).catch(() => []);
+    const songs = await this.radio(song.id);
     if (pages !== this.pages || uid !== this.player.uid) return;
     if (songs.length === 0) {
       this.notice('The radio didn’t load. Try again.');

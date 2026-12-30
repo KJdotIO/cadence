@@ -251,6 +251,10 @@ const card = (from: Json, labelled = false): Card | null => {
         id: page.replace(/^VL/, ''),
         ...shared,
         ...(playlistId && { playlistId }),
+        ...(kind === 'album' &&
+          line.artists.length && {
+            credits: { artists: line.artists, artistIds: line.artistIds },
+          }),
         // Nobody can edit what is not theirs.
         ...(kind === 'playlist' &&
           findAll(get(item, 'menu'), 'playlistEditorEndpoint').length > 0 && {

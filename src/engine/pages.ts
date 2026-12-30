@@ -39,6 +39,7 @@ type Ports = {
 
 /** What the pages need from the engine around them. */
 type Around = {
+  allows: (song: Song) => boolean;
   /** YouTube can be asked. */
   ready: () => boolean;
   /** Says something on screen, with a way back where there is one. */
@@ -818,7 +819,12 @@ export class Pages {
         found = await catalogue.radio(rows.at(-1)!.id).catch(() => []);
       }
       const before = this.offered.get(id) ?? new Set();
-      const songs = pickOffers(rows, found, before, MOST_OFFERED);
+      const songs = pickOffers(
+        rows,
+        found.filter(this.around.allows),
+        before,
+        MOST_OFFERED,
+      );
       if (songs.length > 0) {
         this.offered.set(
           id,
@@ -834,7 +840,12 @@ export class Pages {
     const songs = liked ? this.playable(liked) : [];
     return {
       from: 'liked',
-      songs: pickOffers(rows, songs, new Set(), MOST_OFFERED),
+      songs: pickOffers(
+        rows,
+        songs.filter(this.around.allows),
+        new Set(),
+        MOST_OFFERED,
+      ),
     };
   }
 

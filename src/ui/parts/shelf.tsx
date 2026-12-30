@@ -11,6 +11,8 @@ import {
   untrack,
 } from 'solid-js';
 
+import { allows, recommends } from '@/engine/blocked';
+
 import { Art } from './art';
 import { Bars } from './bars';
 import { Swap, Icon } from './icons';
@@ -18,6 +20,7 @@ import { cardMenu, songMenu } from './menus';
 import { PageError } from './page';
 
 import {
+  blocked,
   details,
   place,
   player,
@@ -231,6 +234,20 @@ function Pick(props: {
 }
 
 /** A row of covers that goes on to the side, or four rows of songs. */
+export const recommended = (card: Card) => recommends(blocked(), card);
+
+export function Recommendations(props: { shelf: Shelf }): JSX.Element {
+  const shelf = createMemo(() => {
+    if (!blocked().length) return props.shelf;
+    const cards = props.shelf.cards.filter(recommended);
+    const songs = props.shelf.songs?.filter((song) => allows(blocked(), song));
+    return cards.length || songs?.length
+      ? { ...props.shelf, cards, songs }
+      : null;
+  });
+  return <Show when={shelf()}>{(found) => <ShelfRow shelf={found()} />}</Show>;
+}
+
 export function ShelfRow(props: { shelf: Shelf }): JSX.Element {
   let row!: HTMLDivElement;
   const [ends, setEnds] = createSignal({ start: true, end: true });

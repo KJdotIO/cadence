@@ -294,6 +294,11 @@ export const createDemo = (state: string | null): Bridge => {
     });
   }
 
+  if (state === 'blocked')
+    storeFor('default').write('blocked', [
+      { id: artistId('Oda Finch'), name: 'Oda Finch' },
+    ]);
+
   let song = { id: '', from: 0, at: 0, playing: false, length: 200 };
   let next: string | null = null;
   const length = (id: string) =>

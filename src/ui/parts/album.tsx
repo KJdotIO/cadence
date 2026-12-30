@@ -16,7 +16,7 @@ import { Names } from './names';
 import { About, Page, PageError } from './page';
 import { PlayButton, playsFrom } from './play-button';
 import { SaveButton } from './save-button';
-import { ShelfRow } from './shelf';
+import { Recommendations } from './shelf';
 import { RowBones, SongList } from './song-row';
 
 import {
@@ -170,10 +170,10 @@ export function AlbumPage(props: { id: string }): JSX.Element {
                 songs={found().rows}
               />
               <Show when={others()}>
-                {(shelf) => <ShelfRow shelf={shelf()} />}
+                {(shelf) => <Recommendations shelf={shelf()} />}
               </Show>
               <For each={found().shelves}>
-                {(shelf) => <ShelfRow shelf={shelf} />}
+                {(shelf) => <Recommendations shelf={shelf} />}
               </For>
               <Show when={found().description}>
                 {(words) => <About title="About this album" words={words()} />}

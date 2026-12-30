@@ -1053,3 +1053,19 @@ test('Retry restarts the stalled song in the bar', async ({
   await bar.getByRole('button', { name: 'Retry' }).click();
   await expect(bar.getByLabel('Pause')).toBeVisible();
 });
+
+test('a song menu blocks an artist on Home and Settings restores them', async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('.row[id]').first().click({ button: 'right' });
+  await menu(page).getByText('Don’t play this artist').click();
+  await page.locator('.sidebar').getByText('Home', { exact: true }).click();
+  const picks = page.getByRole('region', { name: 'Quick picks' });
+  await expect(picks).toBeVisible();
+  await expect(picks.getByText('Slow Tide')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Unblock Maren Vale' }).click();
+  await page.locator('.sidebar').getByText('Home', { exact: true }).click();
+  await expect(picks.getByText('Slow Tide').first()).toBeVisible();
+});
