@@ -11,6 +11,7 @@ import type {
   Playlist,
   PlaylistHead,
   Results,
+  Podcasts,
   Row,
   Shelf,
   Song,
@@ -557,6 +558,26 @@ export const parseNewEpisodes = (reply: Json): Row[] => {
     findAll(reply, 'musicShelfRenderer')[0];
   return episodeRows(shelf, '').rows;
 };
+
+/** Recommended podcasts. A part holds shows or episodes. */
+export const parsePodcastDiscover = (reply: Json): Podcasts['discover'] =>
+  findAll(reply, 'musicCarouselShelfRenderer')
+    .flatMap((shelf) => {
+      const title = text(
+        get(shelf, 'header.musicCarouselShelfBasicHeaderRenderer.title'),
+      );
+      const contents = get(shelf, 'contents');
+      const found = cards(contents)
+        .filter(({ kind }) => kind === 'podcast')
+        .slice(0, 20);
+      const episodes = list(contents).filter((entry) =>
+        get(entry, 'musicMultiRowListItemRenderer'),
+      );
+      const songs = episodeRows({ contents: episodes }, '').rows.slice(0, 6);
+      if (!title || found.length + songs.length === 0) return [];
+      return [{ title, cards: found, songs }];
+    })
+    .slice(0, 6);
 
 export const parsePlaylist = (id: string, reply: Json): Page => {
   checkSignedIn(reply);

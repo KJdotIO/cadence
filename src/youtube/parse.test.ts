@@ -20,6 +20,7 @@ import {
   parsePlaylist,
   parseShow,
   parseNewEpisodes,
+  parsePodcastDiscover,
   parseRadio,
   parseSearch,
   parseSuggestions,
@@ -1057,4 +1058,44 @@ test('shows open by browse ID and play episodes by video ID across pages', () =>
     artists: ['Weather'],
     duration: 45,
   });
+});
+
+test('keeps recommended shows and episodes, and leaves other parts out', () => {
+  const runs = (text: string) => ({ runs: [{ text }] });
+  const part = (title: string, contents: unknown[]) => ({
+    musicCarouselShelfRenderer: {
+      header: {
+        musicCarouselShelfBasicHeaderRenderer: { title: runs(title) },
+      },
+      contents,
+    },
+  });
+  const found = parsePodcastDiscover({
+    contents: [
+      part('Popular shows', [
+        {
+          musicTwoRowItemRenderer: {
+            title: runs('Weather'),
+            navigationEndpoint: { browseEndpoint: { browseId: 'MPSPcloud' } },
+          },
+        },
+      ]),
+      part('Popular episodes', [
+        {
+          musicMultiRowListItemRenderer: {
+            title: runs('Rain'),
+            secondTitle: runs('Weather'),
+            onTap: { watchEndpoint: { videoId: 'rain' } },
+          },
+        },
+      ]),
+      part('Nothing to show', []),
+    ],
+  });
+  expect(found.map(({ title }) => title)).toEqual([
+    'Popular shows',
+    'Popular episodes',
+  ]);
+  expect(found[0].cards[0]).toMatchObject({ kind: 'podcast', id: 'MPSPcloud' });
+  expect(found[1].songs[0]).toMatchObject({ id: 'rain', artists: ['Weather'] });
 });

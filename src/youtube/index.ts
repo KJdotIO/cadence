@@ -25,6 +25,7 @@ import {
   parseMood,
   parseMore,
   parseNewEpisodes,
+  parsePodcastDiscover,
   parseShow,
   parsePlaylist,
   parseRadio,
@@ -378,16 +379,18 @@ export const createYouTube = (events: Events, options: Options) => {
   const catalogue: Catalogue = {
     library,
     podcasts: async () => {
-      const [shows, songs] = await Promise.all([
+      // Your own shows must load. The rest is left out if it fails.
+      const extra = <T>(browseId: string, parse: (reply: unknown) => T[]) =>
+        ask('/browse', { browseId }, parse).catch((error: unknown) => {
+          if (error instanceof SignInNeeded) throw error;
+          return [];
+        });
+      const [shows, songs, discover] = await Promise.all([
         library('podcasts'),
-        ask('/browse', { browseId: 'VLRDPN' }, parseNewEpisodes).catch(
-          (error: unknown) => {
-            if (error instanceof SignInNeeded) throw error;
-            return [];
-          },
-        ),
+        extra('VLRDPN', parseNewEpisodes),
+        extra('FEmusic_non_music_audio', parsePodcastDiscover),
       ]);
-      return { kind: 'podcasts', shows, songs };
+      return { kind: 'podcasts', shows, songs, discover };
     },
     save: async ({ kind, id, playlistId = id }, on) => {
       if (kind === 'artist') {

@@ -1171,14 +1171,17 @@ test('opens a saved show, plays an episode and finds shows from both searches', 
   await page.locator('.row[id]').first().click();
   await expect(page.locator('.podcast-speed').first()).toBeVisible();
   await podcasts.click();
-  await page.getByRole('button', { name: 'Search podcasts' }).click();
+  await page.locator('.sidebar').getByText('Search', { exact: true }).click();
   const field = page.getByRole('combobox');
   await field.fill('Slow Talk');
+  await expect(
+    page.getByRole('option').filter({ hasText: 'The Slow Talk' }),
+  ).toBeVisible();
   await field.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Podcasts' })).toBeVisible();
+  await page.locator('.chip').getByText('Podcasts', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Shows' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Episodes' })).toBeVisible();
-  await page.locator('.chip').getByText('All', { exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Podcasts' })).toBeVisible();
   await show.click();
   await expect(page.locator('h1')).toHaveText('The Slow Talk');
 });

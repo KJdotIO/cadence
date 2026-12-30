@@ -49,6 +49,7 @@ export type Commands = {
   find: (typed: string) => void;
   suggest: (typed: string) => void;
   match: (typed: string) => void;
+  shows: (typed: string) => void;
   searches: () => void;
   /** What was played lately. */
   played: () => void;
@@ -290,6 +291,7 @@ const checks: Record<keyof Commands, Check[]> = {
   find: [text],
   suggest: [text],
   match: [text],
+  shows: [text],
   searches: [],
   played: [],
   noteSearch: [text],

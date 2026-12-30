@@ -10,10 +10,10 @@ import {
   Switch,
 } from 'solid-js';
 
-import { homePlace, podcastsPlace, searchPlace } from '@/engine/places';
+import { homePlace, podcastsPlace } from '@/engine/places';
 
 import { Art } from './art';
-import { Swap, Icon } from './icons';
+import { Swap } from './icons';
 import { cardMenu } from './menus';
 import { Page, PageError } from './page';
 import {
@@ -34,11 +34,10 @@ import {
   send,
   session,
   showCard,
-  show,
 } from '../client';
 import { time } from '../words';
 
-import type { Card, Home, Podcasts } from '@/engine/types';
+import type { Card, Home, Podcasts, Row } from '@/engine/types';
 
 const names: Partial<Record<Card['kind'], string>> = {
   album: 'Album',
@@ -200,26 +199,28 @@ function ContinueListening(): JSX.Element {
   );
 }
 
+function Episodes(props: { songs: Row[]; title: string }): JSX.Element {
+  return (
+    <section aria-label={props.title} class="shelf">
+      <header>
+        <h2>{props.title}</h2>
+      </header>
+      <div class="episodes">
+        <For each={props.songs}>
+          {(song) => (
+            <Pick onPlay={() => void send('playSong', song)} song={song} />
+          )}
+        </For>
+      </div>
+    </section>
+  );
+}
+
 export function PodcastsPage(): JSX.Element {
   void openDetail(podcastsPlace);
   const view = () => details()[podcastsPlace]?.detail as Podcasts | undefined;
   return (
-    <Page
-      after={70}
-      id={podcastsPlace}
-      ready={!!view()}
-      title="Podcasts"
-      tools={
-        <button
-          class="button"
-          onClick={() => show(searchPlace('', 'podcasts'))}
-          type="button"
-        >
-          <Icon name="search" size={16} />
-          Search podcasts
-        </button>
-      }
-    >
+    <Page after={70} id={podcastsPlace} ready={!!view()} title="Podcasts">
       <h1 class="page-title">Podcasts</h1>
       <ContinueListening />
       <Show
@@ -238,26 +239,23 @@ export function PodcastsPage(): JSX.Element {
             >
               <ShelfRow shelf={{ title: 'Your shows', cards: data().shows }} />
             </Show>
-            <section aria-label="New episodes" class="shelf">
-              <header>
-                <h2>New episodes</h2>
-              </header>
-              <Show
-                fallback={<p class="podcast-empty">No new episodes</p>}
-                when={data().songs.length}
-              >
-                <div class="episodes">
-                  <For each={data().songs}>
-                    {(song) => (
-                      <Pick
-                        onPlay={() => void send('playSong', song)}
-                        song={song}
-                      />
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </section>
+            <Show when={data().songs.length}>
+              <Episodes songs={data().songs} title="New episodes" />
+            </Show>
+            <For each={data().discover}>
+              {(part) => (
+                <>
+                  <Show when={part.cards.length}>
+                    <ShelfRow
+                      shelf={{ title: part.title, cards: part.cards }}
+                    />
+                  </Show>
+                  <Show when={part.songs.length}>
+                    <Episodes songs={part.songs} title={part.title} />
+                  </Show>
+                </>
+              )}
+            </For>
           </>
         )}
       </Show>

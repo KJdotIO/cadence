@@ -178,7 +178,13 @@ export type Explore = {
 
 export type Mood = { title: string; params: string };
 
-export type Podcasts = { kind: 'podcasts'; shows: Card[]; songs: Row[] };
+export type Podcasts = {
+  kind: 'podcasts';
+  shows: Card[];
+  songs: Row[];
+  /** What YouTube Music recommends, a titled part at a time. */
+  discover: { title: string; cards: Card[]; songs: Row[] }[];
+};
 export type Detail = Podcasts | Artist | Results | Grid | Home | Explore;
 
 export type DetailView = {

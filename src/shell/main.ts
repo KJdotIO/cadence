@@ -474,6 +474,7 @@ function run() {
     find: (typed) => engine.search.find(typed),
     suggest: (typed) => engine.search.suggest(typed),
     match: (typed) => engine.search.match(typed),
+    shows: (typed) => engine.search.shows(typed),
     searches: () => engine.search.searches(),
     played: () => engine.played(),
     noteSearch: (words) => engine.search.noteSearch(words),

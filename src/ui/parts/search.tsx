@@ -115,7 +115,7 @@ export function SearchPage(props: { id: string }): JSX.Element {
     field.blur();
     setTyped(wanted);
     void send('noteSearch', wanted);
-    show(searchPlace(wanted, place().only === 'podcasts' ? 'podcasts' : 'all'));
+    show(searchPlace(wanted));
   };
   const choose = (option: Option, line?: Element | null) => {
     if (option.kind === 'text') {
@@ -189,11 +189,7 @@ export function SearchPage(props: { id: string }): JSX.Element {
             autocomplete="off"
             onInput={(event) => setTyped(event.currentTarget.value)}
             onKeyDown={keys}
-            placeholder={
-              place().only === 'podcasts'
-                ? 'Search podcasts'
-                : 'Songs, artists, albums and more'
-            }
+            placeholder="Songs, artists, podcasts and more"
             ref={field}
             role="combobox"
             spellcheck={false}

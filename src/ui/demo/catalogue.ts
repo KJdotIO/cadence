@@ -303,6 +303,14 @@ export const createCatalogue = (
     kind: 'podcasts',
     shows,
     songs: shows.map((show, i) => podcastShow(show.id).rows[(i + 1) % 6]),
+    discover: [
+      { title: 'Popular shows', cards: shows.toReversed(), songs: [] },
+      {
+        title: 'Popular episodes',
+        cards: [],
+        songs: shows.slice(0, 4).map((show) => podcastShow(show.id).rows[0]),
+      },
+    ],
   }),
   explore: async () => {
     await wait(300);

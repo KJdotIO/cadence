@@ -63,6 +63,7 @@ export function createOffers(typed: () => string) {
   const words = createMemo(typed);
   const [found, setFound] = createSignal(nothing.found);
   const [offered, setOffered] = createSignal(nothing.offered);
+  const [shows, setShows] = createSignal<Card[]>([]);
   /** YouTube has answered. Until then nobody knows the best match. */
   const [answered, setAnswered] = createSignal(false);
   /** It has, or it has had long enough. */
@@ -78,6 +79,7 @@ export function createOffers(typed: () => string) {
       if (!wanted) {
         setFound(nothing.found);
         setOffered(nothing.offered);
+        setShows([]);
         setSettled(false);
         setAnswered(false);
         clearTimeout(patience);
@@ -89,7 +91,11 @@ export function createOffers(typed: () => string) {
         (all) =>
           still() && setFound((all as Found | undefined) ?? nothing.found),
       );
+      setShows([]);
       timer = setTimeout(() => {
+        void send('shows', wanted).then(
+          (all) => still() && setShows((all as Card[] | undefined) ?? []),
+        );
         void send('suggest', wanted).then(async (all) => {
           if (!still()) return;
           const offer = (all as Suggestions | undefined) ?? nothing.offered;
@@ -138,9 +144,14 @@ export function createOffers(typed: () => string) {
         const id = idOf(option);
         return !seen.has(id) && seen.add(id);
       });
+    const podcasts: Option[] = shows().map((card) => ({
+      kind: 'card' as const,
+      card,
+    }));
     return [
       { title: BEST, options: best ? [best] : [] },
       { title: 'In your music', options: rest(mine) },
+      { title: 'Podcasts', options: rest(podcasts) },
       { title: 'On YouTube Music', options: rest(theirs) },
     ].filter(
       (group) => group.options.length > 0 || (group.title === BEST && !known),
