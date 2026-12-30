@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request stops the run for the older one.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: macos-latest
@@ -22,7 +27,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: pnpm test:app
+      # The runner has 3 cores, and Playwright would use one of them.
+      - run: pnpm test:app --workers=3
 
   # Refuses a pull request that adds a package with a known security problem.
   dependency-review:

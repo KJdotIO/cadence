@@ -36,7 +36,7 @@ CI runs `pnpm check` and `pnpm test:app` on `macos-latest` for every pull reques
 
 ## Releases
 
-A version change in `package.json` that merges into `main` publishes a release. See [AGENTS.md](AGENTS.md#releases) for how to number it.
+A version change in `package.json` publishes a release when it reaches `main`. A beta version also publishes from the `beta` branch. See [AGENTS.md](AGENTS.md#releases) for how to number it.
 
 ## How the code is arranged
 
