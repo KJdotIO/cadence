@@ -228,7 +228,11 @@ function run() {
       signedIn: (hash, partition) => void accounts.onSignedIn(hash, partition),
       profile: (hash, profile, partition) =>
         void accounts.onProfile(hash, profile, partition),
-      signedOut: (partition) => void accounts.onSignedOut(partition),
+      signedOut: (partition) => {
+        // Whoever signs in next has agreed to nothing.
+        if (partition === accounts.activePartition()) forgetConsent();
+        void accounts.onSignedOut(partition);
+      },
       starting: () => {
         if (!accounts.isPending()) engine.setSession('starting');
       },
@@ -405,6 +409,7 @@ function run() {
       const partition = options.owner;
       const agreed = () =>
         engine.snapshot().settings.downloadCookies &&
+        engine.snapshot().session === 'ready' &&
         accounts.activePartition() === partition;
       const cookies = agreed()
         ? async () => {
