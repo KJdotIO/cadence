@@ -118,13 +118,18 @@ const solid = new Set<IconName>([
   'previous',
 ]);
 
-export function Icon(props: { name: IconName; size?: number }): JSX.Element {
+export function Icon(props: {
+  name: IconName;
+  size?: number;
+  weight?: number;
+}): JSX.Element {
   const weight = () =>
-    props.name === 'grip' || props.name.startsWith('more')
+    props.weight ??
+    (props.name === 'grip' || props.name.startsWith('more')
       ? 2.6
       : solid.has(props.name)
         ? 2
-        : 1.75;
+        : 1.75);
   return (
     <svg
       aria-hidden="true"

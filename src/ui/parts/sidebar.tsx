@@ -22,6 +22,7 @@ import { Art } from './art';
 import { Bars } from './bars';
 import { Icon, type IconName } from './icons';
 import { cardMenu, pageMenu, placeMenu, sidebarMenu } from './menus';
+import { PlaceIcon } from './place-icon';
 import { setForming } from './playlist-form';
 import { createReorder, type Reorder } from './reorder';
 import { takes, toMac, toYouTube } from './song-drag';
@@ -95,7 +96,7 @@ function Place(props: {
       type="button"
     >
       <span class="place-icon" data-icon={props.icon}>
-        <Icon name={props.icon} size={18} />
+        <PlaceIcon name={props.icon} />
       </span>
       <span class="clip">{props.name}</span>
     </button>
@@ -491,7 +492,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
             >
               <span class="place">
                 <span class="place-icon">
-                  <Icon name={ICONS[page.id]} size={18} />
+                  <PlaceIcon name={ICONS[page.id]} />
                 </span>
                 <span class="clip">{page.title}</span>
               </span>
@@ -653,7 +654,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
             type="button"
           >
             <span class="place-icon" data-icon="settings">
-              <Icon name="settings" size={18} />
+              <Icon name="settings" size={18} weight={2.2} />
             </span>
             <span class="unseen">Settings</span>
           </button>
