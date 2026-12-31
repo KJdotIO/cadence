@@ -57,6 +57,17 @@ const LEAD = 0.2;
 
 type Word = NonNullable<LyricLine['words']>[number];
 const HOLD = 1.2;
+/** A word this long gets all of the lift. A shorter one gets less of it. */
+const FULL = 2.8;
+/** However short the word, the lift is never quicker than this. */
+const SLOWEST = 1.8;
+/** How much of the lift a word gets, from a quarter to all of it. The last
+ *  word of a line is where a voice most often lingers, so it gets more. */
+const strength = (seconds: number, last: boolean) => {
+  const x = Math.min(1, Math.max(0, (seconds - 1) / (FULL - 1)));
+  const eased = x * x * (3 - 2 * x);
+  return Math.min(1, Math.max(0.25, eased) * (last ? 1.3 : 1));
+};
 const SETTLE = 0.8;
 
 /** Scripts whose letters can stand apart. Others join, so they lift whole. */
@@ -80,6 +91,8 @@ const chance = (seed: number) => Math.abs(Math.sin(seed * 91.7) * 4375.85) % 1;
 function Held(props: {
   word: Word;
   until: number;
+  /** Whether it ends its line. */
+  last: boolean;
   /** The fill of one letter, which has its share of the word's time. */
   fill: (text: string, time: number, length: number) => JSX.Element;
 }): JSX.Element {
@@ -95,25 +108,28 @@ function Held(props: {
     if (calm() || lighter()) return;
     const { time, end } = props.word;
     const count = parts().length;
-    const release = props.until - time;
+    const sung = props.until - time;
+    // A short note goes on rising after its word, so as not to be hurried.
+    const span = Math.max(SLOWEST, Math.min(end - time, sung));
+    const release = Math.max(sung, span);
     const length = release + SETTLE;
     // The keyed parent handles seeks and transport changes. Unrelated
     // player reports must not restart a hold.
     const elapsed = untrack(() => exact() - delay()) - time;
     const transport = untrack(player);
-    if (release <= 0 || elapsed >= length) return;
+    if (sung <= 0 || elapsed >= length) return;
     // The word lifts as one thing: every letter leaves the ground at once,
     // those on the left sooner to the top. They then sink a little while the
     // rest still climb, and no two go quite the same way.
-    const hold = Math.min(end - time, release);
+    const much = strength(end - time, props.last);
     for (let i = 0; i < count; i++) {
       const share = count > 1 ? i / (count - 1) : 1;
       const one = chance(time + i);
       const other = chance(time + i + 0.5);
       // The last letter gets there as the word ends.
       const sway = (one - 0.5) * 0.16 * (1 - share);
-      const top = hold * (FIRST + (1 - FIRST) * share + sway);
-      const height = 0.085 + 0.035 * other;
+      const top = span * (FIRST + (1 - FIRST) * share + sway);
+      const height = (0.085 + 0.035 * other) * (0.35 + 0.65 * much);
       const sunk = height * (1 - (0.3 + 0.3 * one) * (1 - share));
       const frames = [0, top, release, length];
       const animate = (element: Element, values: Keyframe[]) => {
@@ -133,7 +149,8 @@ function Held(props: {
       const up = (by: number) => ({ transform: `translateY(${-by}em)` });
       animate(lifts[i], [up(0), up(height), up(sunk), up(0)]);
       const glow = (opacity: number) => ({ opacity });
-      animate(glows[i], [glow(0), glow(0.65), glow(0.55), glow(0)]);
+      const bright = 0.2 + 0.5 * much;
+      animate(glows[i], [glow(0), glow(bright), glow(bright * 0.85), glow(0)]);
     }
   });
   return (
@@ -161,7 +178,7 @@ function Sung(props: { words: Word[]; until: number }): JSX.Element {
   const speed = untrack(() => player().speed ?? 1);
   return (
     <For each={props.words}>
-      {(word) => {
+      {(word, index) => {
         const fill = (text: string, time: number, length: number) => (
           <span
             class="lyrics-word"
@@ -184,7 +201,12 @@ function Sung(props: { words: Word[]; until: number }): JSX.Element {
         return (
           <>
             {word.text.startsWith(' ') ? ' ' : ''}
-            <Held fill={fill} until={props.until} word={word} />
+            <Held
+              fill={fill}
+              last={index() === props.words.length - 1}
+              until={props.until}
+              word={word}
+            />
             {word.text.endsWith(' ') ? ' ' : ''}
           </>
         );
