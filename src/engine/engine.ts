@@ -1249,6 +1249,7 @@ export class Engine {
       else await this.ports.player.play(entry.song.id, at);
       if (turn !== this.turn) return;
       this.failures = 0;
+      this.noteSounding(entry.song);
       const duration = this.early || this.player.duration;
       if (entry.song.kind === 'episode')
         this.ports.player.speed(this.podcastSpeed);
@@ -1406,6 +1407,17 @@ export class Engine {
   private notePlayed(card: Card): void {
     const others = this.played().filter(({ id }) => id !== card.id);
     this.ports.store.write('played', [card, ...others].slice(0, MOST_PLAYED));
+  }
+
+  /** The song now playing leads what was played, with the list it came from
+   *  behind it, so that a long list does not push itself out. */
+  private noteSounding(song: Song): void {
+    const source = this.queue.source?.id;
+    const list = this.played().find(
+      (card) => card.id === source && card.kind !== 'song',
+    );
+    if (list) this.notePlayed(list);
+    this.notePlayedSong(song);
   }
 
   private notePlayedSong(song: Song): void {

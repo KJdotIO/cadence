@@ -406,17 +406,27 @@ test('counts a song as heard after thirty seconds, for a fresh shuffle', async (
   expect(engine.kept().heard).toBe(0);
 });
 
-test('remembers what was chosen to play, the last one first', async () => {
+test('remembers what was played, the song now playing first', async () => {
   const { engine } = await playing();
   await engine.playSong(song('x'));
   await engine.playList('p', null, false);
-  const played = engine.played();
-  expect(played.map(({ kind, id }) => [kind, id])).toEqual([
+  const kinds = () => engine.played().map(({ kind, id }) => [kind, id]);
+  expect(kinds()).toEqual([
+    ['song', 'a'],
     ['playlist', 'p'],
     ['song', 'x'],
   ]);
-  expect(played[1].song).toMatchObject({ id: 'x', playable: true });
-  expect(engine.kept().played).toBe(2);
+  expect(engine.played()[2].song).toMatchObject({ id: 'x', playable: true });
+
+  // The next song of a list leads, and the list stays right behind it.
+  await engine.next();
+  expect(kinds()).toEqual([
+    ['song', 'b'],
+    ['playlist', 'p'],
+    ['song', 'a'],
+    ['song', 'x'],
+  ]);
+  expect(engine.kept().played).toBe(4);
   engine.forgetHeard();
   expect(engine.played()).toEqual([]);
 });
