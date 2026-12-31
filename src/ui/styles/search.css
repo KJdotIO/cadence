@@ -163,10 +163,6 @@
   color: var(--ink-3);
 }
 
-.option-art[data-round] .art {
-  border-radius: 50%;
-}
-
 .option-words {
   font-size: 14px;
   color: var(--ink-2);

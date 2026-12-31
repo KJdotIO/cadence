@@ -304,10 +304,6 @@
   border-radius: 6px;
 }
 
-.place[data-round] .art {
-  border-radius: 50%;
-}
-
 .place > .clip,
 .place-words {
   flex: 1;
