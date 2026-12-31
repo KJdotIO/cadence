@@ -59,19 +59,38 @@ type Word = NonNullable<LyricLine['words']>[number];
 const HOLD = 1.2;
 const SETTLE = 0.55;
 
+/** Scripts whose letters can stand apart. Others join, so they lift whole. */
+const APART =
+  /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\p{N}\p{P}]+$/u;
+const graphemes = new Intl.Segmenter();
+const letters = (text: string) =>
+  APART.test(text)
+    ? Array.from(graphemes.segment(text), (part) => part.segment)
+    : [text];
+
+/** How much of the word's time the first letter takes to get to the top. */
+const FIRST = 0.4;
+
 // The rise and release share the song clock. The previous line stays
 // mounted through the release, even after its normal fill has finished.
 function Held(props: {
   word: Word;
   until: number;
-  children: JSX.Element;
+  /** The fill of one letter, which has its share of the word's time. */
+  fill: (text: string, time: number, length: number) => JSX.Element;
 }): JSX.Element {
   const lighter = createMemo(() => settings().lighter);
-  let lift!: HTMLSpanElement;
-  let glow!: HTMLSpanElement;
+  const text = () => props.word.text.trim();
+  const parts = createMemo(() =>
+    calm() || lighter() ? [text()] : letters(text()),
+  );
+  const each = () => (props.word.end - props.word.time) / parts().length;
+  const lifts: HTMLSpanElement[] = [];
+  const glows: HTMLSpanElement[] = [];
   createEffect(() => {
     if (calm() || lighter()) return;
     const { time, end } = props.word;
+    const count = parts().length;
     const release = props.until - time;
     const length = release + SETTLE;
     // The keyed parent handles seeks and transport changes. Unrelated
@@ -79,38 +98,50 @@ function Held(props: {
     const elapsed = untrack(() => exact() - delay()) - time;
     const transport = untrack(player);
     if (release <= 0 || elapsed >= length) return;
-    const peak = Math.min(end - time, release) / length;
-    const frames = [0, peak, release / length, 1];
-    const animate = (element: HTMLElement, rest: Keyframe, high: Keyframe) => {
-      const motion = element.animate(
-        frames.map((offset, i) => ({
-          ...(i === 1 || i === 2 ? high : rest),
-          offset,
-          easing: 'ease-in-out',
-        })),
-        { duration: length * 1000, fill: 'both' },
+    // The word lifts as one thing: every letter leaves the ground at once,
+    // those on the left faster, and the last is at the top as the word ends.
+    const hold = Math.min(end - time, release);
+    for (let i = 0; i < count; i++) {
+      const share = count > 1 ? i / (count - 1) : 1;
+      const top = hold * (FIRST + (1 - FIRST) * share);
+      const frames = [0, top, release, length];
+      const animate = (element: Element, low: Keyframe, high: Keyframe) => {
+        const motion = element.animate(
+          frames.map((at, frame) => ({
+            ...(frame === 1 || frame === 2 ? high : low),
+            offset: Math.min(1, at / length),
+            easing: 'ease-in-out',
+          })),
+          { duration: length * 1000, fill: 'both' },
+        );
+        motion.playbackRate = transport.speed ?? 1;
+        if (transport.status !== 'playing') motion.pause();
+        motion.currentTime = elapsed * 1000;
+        onCleanup(() => motion.cancel());
+      };
+      animate(
+        lifts[i],
+        { transform: 'translateY(0)' },
+        { transform: 'translateY(-0.1em)' },
       );
-      motion.playbackRate = transport.speed ?? 1;
-      if (transport.status !== 'playing') motion.pause();
-      motion.currentTime = elapsed * 1000;
-      onCleanup(() => motion.cancel());
-    };
-    animate(
-      lift,
-      { transform: 'translateY(0)' },
-      { transform: 'translateY(-0.1em)' },
-    );
-    animate(glow, { opacity: 0 }, { opacity: 0.65 });
+      animate(glows[i], { opacity: 0 }, { opacity: 0.65 });
+    }
   });
   return (
-    <span class="lyrics-hold" ref={lift}>
-      {props.children}
-      <span
-        aria-hidden="true"
-        class="lyrics-glow"
-        data-word={props.word.text.trim()}
-        ref={glow}
-      />
+    <span class="lyrics-hold">
+      <For each={parts()}>
+        {(letter, i) => (
+          <span class="lyrics-letter" ref={(element) => (lifts[i()] = element)}>
+            {props.fill(letter, props.word.time + i() * each(), each())}
+            <span
+              aria-hidden="true"
+              class="lyrics-glow"
+              data-word={letter}
+              ref={(element) => (glows[i()] = element)}
+            />
+          </span>
+        )}
+      </For>
     </span>
   );
 }
@@ -122,12 +153,12 @@ function Sung(props: { words: Word[]; until: number }): JSX.Element {
   return (
     <For each={props.words}>
       {(word) => {
-        const fill = (text: string) => (
+        const fill = (text: string, time: number, length: number) => (
           <span
             class="lyrics-word"
             style={{
-              'animation-delay': `${(word.time - now) / speed}s`,
-              'animation-duration': `${Math.max(0.05, word.end - word.time) / speed}s`,
+              'animation-delay': `${(time - now) / speed}s`,
+              'animation-duration': `${Math.max(0.05, length) / speed}s`,
               'animation-play-state': still ? 'paused' : 'running',
             }}
           >
@@ -139,14 +170,12 @@ function Sung(props: { words: Word[]; until: number }): JSX.Element {
           !word.text.trim() ||
           /\s/.test(word.text.trim())
         )
-          return fill(word.text);
+          return fill(word.text, word.time, word.end - word.time);
         // Spaces stay outside the transformed box so the line can wrap there.
         return (
           <>
             {word.text.startsWith(' ') ? ' ' : ''}
-            <Held until={props.until} word={word}>
-              {fill(word.text.trim())}
-            </Held>
+            <Held fill={fill} until={props.until} word={word} />
             {word.text.endsWith(' ') ? ' ' : ''}
           </>
         );
@@ -306,6 +335,8 @@ function Timed(props: {
               item.kind === 'line' ? (
                 <button
                   aria-current={i() === current() ? 'true' : undefined}
+                  // A word in separate letters would be read letter by letter.
+                  aria-label={item.text}
                   class="lyrics-line"
                   onClick={() => {
                     // Together, so that the page goes straight to this line.

@@ -477,6 +477,9 @@
    never wrap differently. */
 .lyrics-line > span {
   display: block;
+  /* A held word is set in separate letters, and may not change width. */
+  font-kerning: none;
+  font-variant-ligatures: none;
   opacity: 0.4;
   transform: scale(0.94);
   transform-origin: 0 50%;
@@ -499,9 +502,13 @@
 
 /* Only the transparent copy glows. Its shadow is painted once. */
 .lyrics-hold {
-  position: relative;
   display: inline-block;
   vertical-align: baseline;
+}
+
+.lyrics-letter {
+  position: relative;
+  display: inline-block;
 }
 .lyrics-glow {
   position: absolute;

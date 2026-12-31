@@ -1222,6 +1222,7 @@ test('a held word follows paused seeks and respects reduced motion', async ({
   const state = () =>
     held.evaluate((el) =>
       el
+        .querySelector('.lyrics-letter')!
         .getAnimations()
         .map((a) => [a.playState, Math.round(Number(a.currentTime))]),
     );
@@ -1234,11 +1235,20 @@ test('a held word follows paused seeks and respects reduced motion', async ({
   await expect
     .poll(() =>
       previous.evaluate(
-        (el) => el.getAnimations()[0]?.effect?.getComputedTiming().progress,
+        (el) =>
+          el
+            .querySelector('.lyrics-letter')!
+            .getAnimations()[0]
+            ?.effect?.getComputedTiming().progress,
       ),
     )
     .toBeGreaterThan(0.8);
   await expect(held).toHaveText('One');
+  // Each letter has its own lift, and the line is still read as words.
+  await expect(held.locator('.lyrics-letter')).toHaveCount(3);
+  await expect(page.locator('.lyrics-line').nth(1)).toHaveAccessibleName(
+    /^One window/,
+  );
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(state).toEqual([]);
 });
