@@ -1242,7 +1242,7 @@ test('a held word follows paused seeks and respects reduced motion', async ({
             ?.effect?.getComputedTiming().progress,
       ),
     )
-    .toBeGreaterThan(0.8);
+    .toBeGreaterThan(0.75);
   await expect(held).toHaveText('One');
   // Each letter has its own lift, and the line is still read as words.
   await expect(held.locator('.lyrics-letter')).toHaveCount(3);

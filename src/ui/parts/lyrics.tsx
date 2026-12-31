@@ -57,7 +57,7 @@ const LEAD = 0.2;
 
 type Word = NonNullable<LyricLine['words']>[number];
 const HOLD = 1.2;
-const SETTLE = 0.55;
+const SETTLE = 0.8;
 
 /** Scripts whose letters can stand apart. Others join, so they lift whole. */
 const APART =
@@ -69,7 +69,11 @@ const letters = (text: string) =>
     : [text];
 
 /** How much of the word's time the first letter takes to get to the top. */
-const FIRST = 0.4;
+const FIRST = 0.65;
+/** Slow to leave and slow to arrive, as something that floats is. */
+const DRIFT = 'cubic-bezier(0.45, 0, 0.55, 1)';
+/** A number from 0 to 1 that looks like chance, and is the same after a seek. */
+const chance = (seed: number) => Math.abs(Math.sin(seed * 91.7) * 4375.85) % 1;
 
 // The rise and release share the song clock. The previous line stays
 // mounted through the release, even after its normal fill has finished.
@@ -99,18 +103,25 @@ function Held(props: {
     const transport = untrack(player);
     if (release <= 0 || elapsed >= length) return;
     // The word lifts as one thing: every letter leaves the ground at once,
-    // those on the left faster, and the last is at the top as the word ends.
+    // those on the left sooner to the top. They then sink a little while the
+    // rest still climb, and no two go quite the same way.
     const hold = Math.min(end - time, release);
     for (let i = 0; i < count; i++) {
       const share = count > 1 ? i / (count - 1) : 1;
-      const top = hold * (FIRST + (1 - FIRST) * share);
+      const one = chance(time + i);
+      const other = chance(time + i + 0.5);
+      // The last letter gets there as the word ends.
+      const sway = (one - 0.5) * 0.16 * (1 - share);
+      const top = hold * (FIRST + (1 - FIRST) * share + sway);
+      const height = 0.085 + 0.035 * other;
+      const sunk = height * (1 - (0.3 + 0.3 * one) * (1 - share));
       const frames = [0, top, release, length];
-      const animate = (element: Element, low: Keyframe, high: Keyframe) => {
+      const animate = (element: Element, values: Keyframe[]) => {
         const motion = element.animate(
-          frames.map((at, frame) => ({
-            ...(frame === 1 || frame === 2 ? high : low),
-            offset: Math.min(1, at / length),
-            easing: 'ease-in-out',
+          values.map((value, frame) => ({
+            ...value,
+            offset: frames[frame] / length,
+            easing: DRIFT,
           })),
           { duration: length * 1000, fill: 'both' },
         );
@@ -119,12 +130,10 @@ function Held(props: {
         motion.currentTime = elapsed * 1000;
         onCleanup(() => motion.cancel());
       };
-      animate(
-        lifts[i],
-        { transform: 'translateY(0)' },
-        { transform: 'translateY(-0.1em)' },
-      );
-      animate(glows[i], { opacity: 0 }, { opacity: 0.65 });
+      const up = (by: number) => ({ transform: `translateY(${-by}em)` });
+      animate(lifts[i], [up(0), up(height), up(sunk), up(0)]);
+      const glow = (opacity: number) => ({ opacity });
+      animate(glows[i], [glow(0), glow(0.65), glow(0.55), glow(0)]);
     }
   });
   return (
