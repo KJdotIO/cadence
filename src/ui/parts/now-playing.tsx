@@ -166,6 +166,16 @@ const createArrival = (
 export function NowPlaying(props: RoomProps): JSX.Element {
   let room!: HTMLElement;
   let art!: HTMLDivElement;
+  let stage!: HTMLDivElement;
+
+  // The lyrics line up with this column, and its height changes with the song.
+  onMount(() => {
+    const sizes = new ResizeObserver(() =>
+      room.style.setProperty('--stage', `${stage.offsetHeight}px`),
+    );
+    sizes.observe(stage);
+    onCleanup(() => sizes.disconnect());
+  });
   const cover = createCover();
   const settled = createArrival(props, {
     room: () => room,
@@ -263,7 +273,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
         </div>
       </header>
 
-      <div class="room-stage">
+      <div class="room-stage" ref={stage}>
         <div
           class="room-art"
           data-paused={

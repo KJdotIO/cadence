@@ -437,6 +437,28 @@
   }
 }
 
+/* The words start level with the top of the artwork and stop level with the
+   foot of the controls under it. */
+@media (width >= 760px) and (height >= 460px) {
+  .room-panel {
+    --words-above: calc(
+      50vh + 10px - var(--stage, 100vh - 160px) / 2 - var(--toolbar)
+    );
+    --words-below: calc(50vh - 10px - var(--stage, 100vh - 160px) / 2);
+  }
+
+  /* A video's picture is lower in its box, and the box sits higher. */
+  .room[data-wide] .room-panel {
+    --words-above: calc(
+      50vh + 10px - var(--stage, 100vh - 160px) / 2 - var(--toolbar) +
+        var(--art) * 0.22
+    );
+    --words-below: calc(
+      50vh - 10px - var(--stage, 100vh - 160px) / 2 + var(--art) * 0.22
+    );
+  }
+}
+
 /* Lyrics */
 
 .lyrics {
@@ -445,9 +467,10 @@
 }
 
 .lyrics-view {
-  height: 100%;
+  height: calc(100% - var(--words-above, 0px) - var(--words-below, 0px));
+  margin-top: var(--words-above, 0);
   overflow: clip;
-  mask-image: linear-gradient(transparent, #000 14%, #000 78%, transparent 98%);
+  mask-image: linear-gradient(transparent, #000 14%, #000 80%, transparent);
 }
 
 .lyrics-column {
@@ -648,7 +671,7 @@
 
 .lyrics-back {
   position: absolute;
-  bottom: 16px;
+  bottom: calc(var(--words-below, 0px) + 16px);
   left: 16px;
   height: 32px;
   font-size: 12px;
@@ -671,7 +694,8 @@
 }
 
 .lyrics-plain {
-  height: 100%;
+  height: calc(100% - var(--words-above, 0px) - var(--words-below, 0px));
+  margin-top: var(--words-above, 0);
   padding: 24px 16px 96px;
   font-size: 17px;
   font-weight: 500;
