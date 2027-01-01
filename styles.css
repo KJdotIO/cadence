@@ -141,7 +141,7 @@ header { align-items: center; }
   pointer-events: none;
 }
 
-.artist { display: block; margin-top: var(--space); }
+.artist, .lyrics { display: block; margin-top: var(--space); }
 
 picture img { border-radius: clamp(10px, 1.2vw, 18px); }
 figcaption { margin-top: 1rem; text-align: center; text-wrap: balance; }
@@ -159,6 +159,7 @@ h2 {
 
 .steps { max-width: 52ch; text-wrap: pretty; }
 ol { margin-block: 1.5rem; padding-left: 1.4em; }
+ul { margin: 0; padding-left: 1.4em; }
 li { padding-left: .35em; }
 li + li { margin-top: .4rem; }
 li::marker { color: var(--muted); }
