@@ -17,9 +17,7 @@ Cadence is a free, open-source YouTube Music player for the Mac. Close the windo
 - Block an artist from your radio and recommendations.
 - Set a sleep timer, use light or dark, and show what you're playing on Discord.
 
-![Timed lyrics in Cadence, with the line being sung lit](assets/lyrics.jpg)
-
-The lyrics picture uses the made-up music from the demo.
+![Timed lyrics in Cadence beside the album cover, with the line being sung lit](assets/lyrics.jpg)
 
 ## Install
 
