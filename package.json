@@ -1,7 +1,7 @@
 {
   "name": "cadence",
   "productName": "Cadence",
-  "version": "1.1.0-beta.4",
+  "version": "1.1.0",
   "description": "A YouTube Music player for the Mac",
   "main": "./dist/main/main.js",
   "type": "module",
