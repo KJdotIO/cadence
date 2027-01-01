@@ -579,7 +579,11 @@ function About(): JSX.Element {
       </div>
       <Show when={update()}>{(found) => <UpdateRow update={found()} />}</Show>
       <Toggle
-        about="Asks GitHub once a day."
+        about={
+          version().includes('-')
+            ? 'Asks GitHub once an hour.'
+            : 'Asks GitHub once a day.'
+        }
         name="checkUpdates"
         title="Check for updates"
       />

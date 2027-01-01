@@ -81,7 +81,7 @@ const playlist = (
   owner: 'You',
   about: 'Private, 2026',
   ...(id !== 'LM' && { visibility: 'private' }),
-  size: `${count.toLocaleString('en-GB')} songs`,
+  size: `${count.toLocaleString('en-GB')} ${count === 1 ? 'song' : 'songs'}`,
   rows: Array.from({ length: count }, (_, i) => row(i)),
   partial: false,
   ...extra,
@@ -390,7 +390,10 @@ export const createDemo = (state: string | null): Bridge => {
           kind: 'playlist',
           id,
           title,
-          about: id === 'LM' ? 'Auto playlist' : `You · ${rows.length} songs`,
+          about:
+            id === 'LM'
+              ? 'Auto playlist'
+              : `You · ${rows.length} ${rows.length === 1 ? 'song' : 'songs'}`,
           own: id !== 'LM',
           ...(art && { art }),
         }));

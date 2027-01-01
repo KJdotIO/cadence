@@ -34,7 +34,7 @@ export type Settings = {
   discordGet: boolean;
   /** It stays while the song is paused. */
   discordPaused: boolean;
-  /** Checks GitHub for newer releases, once a day. */
+  /** Checks GitHub for newer releases. */
   checkUpdates: boolean;
   /** Downloaded songs play from their files, with a connection too. */
   playDownloads: boolean;
