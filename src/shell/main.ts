@@ -64,10 +64,9 @@ const rehearse = process.argv.includes('--rehearse');
 /** How long a pause lasts before YouTube's page is opened afresh. */
 const LONG_PAUSE = 5 * 60_000;
 
-// A beta is a second app, with data of its own. So is this trial of playing
-// without YouTube's page.
+// A beta is a second app, with data of its own.
 const beta = version.includes('-');
-const name = 'Cadence Direct';
+const name = beta ? 'Cadence Beta' : 'Cadence';
 const dockIcons = beta
   ? { dark: betaIcon, light: betaLightIcon }
   : { dark: darkIcon, light: lightIcon };
