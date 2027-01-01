@@ -41,6 +41,21 @@ test('puts it right when the player chooses its own song', async () => {
   expect(engine.snapshot().player.song?.id).toBe('b');
 });
 
+test('learns from the player whether its song has a picture', async () => {
+  const { engine } = await playing();
+  expect(engine.snapshot().player.hasVideo).toBe(false);
+  engine.report({
+    id: 'a',
+    playing: true,
+    position: 1,
+    duration: 100,
+    video: true,
+  });
+  expect(engine.snapshot().player.hasVideo).toBe(true);
+  await engine.next();
+  expect(engine.snapshot().player.hasVideo).toBe(false);
+});
+
 test('stops at the end instead of playing a suggestion', async () => {
   const { engine, report, calls } = await playing();
   await engine.playList('p', 'key-d', false);

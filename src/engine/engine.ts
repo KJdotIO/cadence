@@ -152,6 +152,7 @@ export class Engine {
       status: 'idle',
       uid: null,
       song: null,
+      hasVideo: false,
       position: 0,
       at: this.now(),
       duration: 0,
@@ -178,6 +179,7 @@ export class Engine {
       status: 'idle',
       uid: null,
       song: null,
+      hasVideo: false,
       position: 0,
       at: this.now(),
       duration: 0,
@@ -443,6 +445,7 @@ export class Engine {
       status: 'idle',
       uid: null,
       song: null,
+      hasVideo: false,
       position: 0,
       duration: 0,
     });
@@ -996,13 +999,21 @@ export class Engine {
     const drift = Math.abs(report.position - this.position());
     const status = report.playing ? 'playing' : 'paused';
     const duration = report.duration || player.duration;
+    const hasVideo = report.video === true;
     if (
       speed !== player.speed ||
       status !== player.status ||
+      hasVideo !== player.hasVideo ||
       drift > 0.25 ||
       Math.abs(duration - player.duration) > 0.5
     ) {
-      this.setPlayer({ status, position: report.position, duration, speed });
+      this.setPlayer({
+        status,
+        position: report.position,
+        duration,
+        speed,
+        hasVideo,
+      });
     }
     this.learnLength(report.duration);
     this.count();
@@ -1330,6 +1341,7 @@ export class Engine {
       status,
       uid: entry.uid,
       song: entry.song,
+      hasVideo: false,
       speed: this.speedFor(entry.song),
       position,
       duration: duration || entry.song.duration,

@@ -246,6 +246,8 @@ export type PlayerState = {
   speed?: number;
   uid: number | null;
   song: Song | null;
+  /** The current item has a picture that can play alongside its sound. */
+  hasVideo: boolean;
   /** Seconds into the song at the moment `at`. */
   position: number;
   /** Clock time in milliseconds when `position` was true. */
@@ -463,6 +465,8 @@ export type Player = {
 export type Report = {
   speed?: number;
   stalled?: boolean;
+  /** The current item has a video track that may be shown. */
+  video?: boolean;
   id: string;
   playing: boolean;
   position: number;

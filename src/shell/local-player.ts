@@ -41,6 +41,7 @@ let id = null;
 let level = 1;
 let gain = 1;
 let looping = false;
+let hasVideo = false;
 /** What is lined up. It is only fetched once this song has a listener. */
 let next = '';
 /** When the position last moved, to tell a frozen song from a paused one. */
@@ -70,9 +71,10 @@ for (const action of ['play', 'pause', 'nexttrack', 'previoustrack']) {
 }
 media.setActionHandler('seekto', (e) => say('media:seekto:' + e.seekTime));
 window.player = {
-  load: async (song, src, from, about, quieter) => {
+  load: async (song, src, from, about, quieter, video) => {
     id = song;
     gain = quieter;
+    hasVideo = video === true;
     next = '';
     at = from;
     since = performance.now();
@@ -121,6 +123,7 @@ window.player = {
       speed: audio.playbackRate,
       duration: Number.isFinite(audio.duration) ? audio.duration : 0,
       stalled: !!audio.error || now - since > 12000,
+      video: hasVideo,
     };
   },
 };
@@ -136,6 +139,7 @@ export const registerMediaScheme = () =>
         secure: true,
         stream: true,
         corsEnabled: true,
+        supportFetchAPI: true,
       },
     },
   ]);
@@ -169,8 +173,8 @@ const serveFile = async (path: string, range: string | null) => {
 /** Only songs that the library has can be read, by their ids. */
 export const serveMedia = (library: Library, streams: Streams) =>
   protocol.handle(SCHEME, async (request) => {
-    // "/player", "/stream/<id>", "/file/<id>" or "/art/<id>".
-    const [, kind, name] = new URL(request.url).pathname.split('/');
+    // "/player", "/stream/<id>", "/video/<id>[/<itag>]", "/file/<id>" or "/art/<id>".
+    const [, kind, name, extra] = new URL(request.url).pathname.split('/');
     if (kind === 'player') {
       return new Response(HTML, { headers: { 'content-type': 'text/html' } });
     }
@@ -184,6 +188,37 @@ export const serveMedia = (library: Library, streams: Streams) =>
         .then(({ file }) =>
           file ? serveFile(file, range) : streams.serve(name ?? '', range),
         )
+        .catch(() => new Response(null, { status: 502 }));
+    }
+    if (kind === 'video') {
+      if (!/^[\w-]{11}$/.test(name ?? '')) {
+        return new Response(null, { status: 404 });
+      }
+      const allow = (answer: Response) => {
+        answer.headers.set('access-control-allow-origin', '*');
+        return answer;
+      };
+      if (!extra) {
+        return streams
+          .manifest(name ?? '')
+          .then(
+            (text) =>
+              new Response(text, {
+                headers: {
+                  'content-type': 'application/dash+xml',
+                  'cache-control': 'no-store',
+                },
+              }),
+          )
+          .then(allow)
+          .catch(() => new Response(null, { status: 404 }));
+      }
+      if (!/^\d+$/.test(extra)) {
+        return new Response(null, { status: 404 });
+      }
+      return streams
+        .serveVideo(name ?? '', Number(extra), request.headers.get('range'))
+        .then(allow)
         .catch(() => new Response(null, { status: 502 }));
     }
     if (kind === 'cover') {
@@ -316,10 +351,17 @@ export const createLocalPlayer = (
           : [],
       };
       // YouTube turns loud songs down, and never quiet ones up.
-      const loudness = isLocal(id) ? 0 : (await streams.address(id)).loudness;
+      let loudness = 0;
+      let video = false;
+      if (!isLocal(id)) {
+        const stream = await streams.address(id);
+        loudness = stream.loudness;
+        // A normal song can have a still-image video stream. That is not a video.
+        video = Boolean(song?.kind) && Boolean(stream.videos?.length);
+      }
       check();
       const quieter = Math.min(1, 10 ** (-loudness / 20));
-      const args = [id, source(id), at, metadata, quieter].map((one) =>
+      const args = [id, source(id), at, metadata, quieter, video].map((one) =>
         JSON.stringify(one),
       );
       const began = run(`player.load(${args.join(', ')})`);

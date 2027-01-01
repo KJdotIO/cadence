@@ -191,3 +191,89 @@ test('stops fetching when the player drops the stream', async () => {
   await reply.body!.cancel();
   expect(signal?.aborted).toBe(true);
 });
+
+const video = (
+  itag: number,
+  height: number,
+  size: number,
+  mimeType = 'video/mp4; codecs="avc1.640028"',
+) => ({
+  itag,
+  url: `https://media.test/${itag}?expire=9999999999`,
+  mimeType,
+  contentLength: String(size),
+  width: Math.round((height * 16) / 9),
+  height,
+  fps: 30,
+  bitrate: 1_000_000,
+  approxDurationMs: '10000',
+  initRange: { start: '0', end: '99' },
+  indexRange: { start: '100', end: '199' },
+});
+
+const withVideo = (size = 1000) => {
+  const reply = playable(size);
+  return {
+    ...reply,
+    streamingData: {
+      adaptiveFormats: [
+        ...reply.streamingData.adaptiveFormats,
+        video(401, 2160, 4000),
+        video(137, 1080, 3000),
+        video(136, 720, 2000),
+        video(247, 720, 2000, 'video/webm; codecs="vp9"'),
+        video(399, 1080, 3000, 'video/mp4; codecs="av01.0.08M.08"'),
+      ],
+    },
+  };
+};
+
+test('keeps only H.264 picture tracks up to 1080p, in size order', () => {
+  const address = readAddress(withVideo(), 0);
+  expect(address?.videos?.map((one) => one.itag)).toEqual([136, 137]);
+  expect(address?.videos?.[1]).toMatchObject({
+    width: 1920,
+    height: 1080,
+    initStart: 0,
+    initEnd: 99,
+    indexStart: 100,
+    indexEnd: 199,
+    duration: 10_000,
+  });
+});
+
+test('describes the picture tracks for Shaka and serves one of them', async () => {
+  const ranges: string[] = [];
+  const links: string[] = [];
+  const streams = createStreams({
+    fetch: async (url, init) => {
+      if (url.endsWith('sw.js_data')) {
+        const row = [];
+        row[13] = 'visitor';
+        return new Response(`)]}'\n${JSON.stringify([[0, 0, [[row]]]])}`);
+      }
+      if (url.includes('/player')) return Response.json(withVideo());
+      links.push(url);
+      const range = new Headers(init?.headers).get('range')!;
+      ranges.push(range);
+      const [from = 0, to = 0] = range.slice(6).split('-').map(Number);
+      return new Response(new Uint8Array(to - from + 1), { status: 206 });
+    },
+  });
+  const manifest = await streams.manifest('abcdefghijk');
+  expect(manifest).toContain('mediaPresentationDuration="PT10S"');
+  expect(manifest).toContain(
+    '<BaseURL>cadence-media://local/video/abcdefghijk/137</BaseURL>',
+  );
+  expect(manifest).toContain(
+    '<SegmentBase indexRange="100-199" timescale="1000">',
+  );
+  expect(manifest).not.toContain('id="401"');
+  expect(manifest).not.toContain('id="247"');
+  const reply = await streams.serveVideo('abcdefghijk', 137, 'bytes=100-199');
+  expect(reply.status).toBe(206);
+  expect(reply.headers.get('content-range')).toBe('bytes 100-199/3000');
+  expect(await reply.arrayBuffer()).toHaveProperty('byteLength', 100);
+  expect(links).toEqual(['https://media.test/137?expire=9999999999']);
+  expect(ranges).toEqual(['bytes=100-199']);
+});

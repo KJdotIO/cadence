@@ -18,6 +18,7 @@ const player: PlayerState = {
     duration: 200,
     art: 'https://covers/{size}',
   },
+  hasVideo: false,
   position: 60,
   at: 1_000_000,
   duration: 200,

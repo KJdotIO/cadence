@@ -58,6 +58,7 @@ const empty: Snapshot = {
     status: 'idle',
     uid: null,
     song: null,
+    hasVideo: false,
     position: 0,
     at: 0,
     duration: 0,

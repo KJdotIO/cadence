@@ -10,6 +10,27 @@ export type Address = {
   expires: number;
   /** The whole song, when it was fetched as a file instead. */
   file?: string;
+  /** The picture tracks that came in the same reply. */
+  videos?: Video[];
+};
+
+/** A video-only picture track. Its sound is the song's own track. */
+export type Video = {
+  itag: number;
+  url: string;
+  type: string;
+  codecs: string;
+  size: number;
+  expires: number;
+  width: number;
+  height: number;
+  fps: number;
+  bitrate: number;
+  initStart: number;
+  initEnd: number;
+  indexStart: number;
+  indexEnd: number;
+  duration: number;
 };
 
 type Format = {
@@ -18,6 +39,13 @@ type Format = {
   mimeType: string;
   contentLength?: string;
   loudnessDb?: number;
+  width?: number;
+  height?: number;
+  fps?: number;
+  bitrate?: number;
+  approxDurationMs?: string;
+  initRange?: { start?: string; end?: string };
+  indexRange?: { start?: string; end?: string };
 };
 
 type Reply = {
@@ -39,12 +67,67 @@ const CLIENT = {
 };
 /** Opus first, then AAC: the best of each. */
 const WANTED = [251, 140, 250, 139];
+/** A picture as large as the Room shows it, not four times the pixels. */
+const PICTURE_MAX = 1080;
 /** YouTube slows a long download to a crawl, and not one of this size. */
 const PIECE = 1 << 20;
 /** About one visitor in six is refused, so four in a row is very unlikely. */
 const TRIES = 4;
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+const picture = (format: Format, expires: number): Video | null => {
+  if (
+    !format.url ||
+    !format.width ||
+    !format.height ||
+    format.height > PICTURE_MAX ||
+    !format.initRange ||
+    !format.indexRange
+  ) {
+    return null;
+  }
+  const type = format.mimeType.split(';')[0]?.trim() ?? '';
+  const codecs = /codecs="([^"]+)"/.exec(format.mimeType)?.[1] ?? '';
+  // H.264 plays in hardware on every Mac. Other codecs stay out until needed.
+  if (type !== 'video/mp4' || !codecs.startsWith('avc1.')) return null;
+  const initStart = Number(format.initRange.start);
+  const initEnd = Number(format.initRange.end);
+  const indexStart = Number(format.indexRange.start);
+  const indexEnd = Number(format.indexRange.end);
+  const size = Number(format.contentLength);
+  const bitrate = format.bitrate ?? 0;
+  if (
+    ![initStart, initEnd, indexStart, indexEnd, size, bitrate].every(
+      Number.isFinite,
+    ) ||
+    size <= 0 ||
+    bitrate <= 0 ||
+    initStart < 0 ||
+    initEnd < initStart ||
+    indexStart < 0 ||
+    indexEnd < indexStart
+  ) {
+    return null;
+  }
+  return {
+    itag: format.itag,
+    url: format.url,
+    type,
+    codecs,
+    size,
+    expires,
+    width: format.width,
+    height: format.height,
+    fps: format.fps && format.fps > 0 ? format.fps : 30,
+    bitrate,
+    initStart,
+    initEnd,
+    indexStart,
+    indexEnd,
+    duration: Number(format.approxDurationMs) || 0,
+  };
+};
 
 export const readAddress = (reply: Reply, now: number): Address | null => {
   if (reply.playabilityStatus?.status !== 'OK') return null;
@@ -61,6 +144,10 @@ export const readAddress = (reply: Reply, now: number): Address | null => {
     loudness:
       reply.playerConfig?.audioConfig?.loudnessDb ?? format.loudnessDb ?? 0,
     expires: expires ? expires * 1000 : now + 3_600_000,
+    videos: formats
+      .map((one) => picture(one, expires ? expires * 1000 : now + 3_600_000))
+      .filter((one): one is Video => one !== null)
+      .sort((a, b) => a.height - b.height || a.bitrate - b.bitrate),
   };
 };
 
@@ -158,8 +245,17 @@ export const createStreams = (options: {
     known.clear();
   };
 
+  /** The audio, or a picture track, from one reply. */
+  const chosen = (held: Address, itag: number | null) => {
+    if (itag === null) return held;
+    const found = held.videos?.find((one) => one.itag === itag);
+    if (!found) throw new Error('No such picture');
+    return found;
+  };
+
   const piece = async (
     id: string,
+    itag: number | null,
     from: number,
     to: number,
     /** What the answer has already said it is sending. */
@@ -168,10 +264,12 @@ export const createStreams = (options: {
     gone: AbortSignal,
     tries = 1,
   ): Promise<Uint8Array> => {
-    const { url, file, type, size } = await address(id);
+    const one = chosen(await address(id), itag);
+    const { url, type, size } = one;
+    const file = 'file' in one ? one.file : undefined;
     // A new address can be for something else. The player then starts again.
     if (file || type !== told.type || size !== told.size) {
-      throw new Error('The sound changed partway');
+      throw new Error('The stream changed partway');
     }
     gone.throwIfAborted();
     const reply = await fetch(url, {
@@ -186,13 +284,17 @@ export const createStreams = (options: {
     known.delete(id);
     if (reply.status === 403) visitor = undefined;
     note?.(`YouTube answered ${reply.status} at byte ${from}`);
-    if (tries < TRIES) return piece(id, from, to, told, gone, tries + 1);
+    if (tries < TRIES) return piece(id, itag, from, to, told, gone, tries + 1);
     throw new Error(`YouTube answered ${reply.status}`);
   };
 
-  /** The sound, or the part of it that was asked for, so that seeking works. */
-  const serve = async (id: string, range: string | null): Promise<Response> => {
-    const { size, type } = await address(id);
+  /** A track, or the part of it that was asked for, so seeking works. */
+  const stream = async (
+    id: string,
+    itag: number | null,
+    range: string | null,
+  ): Promise<Response> => {
+    const { size, type } = chosen(await address(id), itag);
     const asked = /^bytes=(\d+)-(\d*)$/.exec(range ?? '');
     const start = asked ? Number(asked[1]) : 0;
     const end = asked?.[2] ? Math.min(size - 1, Number(asked[2])) : size - 1;
@@ -202,7 +304,7 @@ export const createStreams = (options: {
     const body = new ReadableStream<Uint8Array>({
       pull: async (out) => {
         const to = Math.min(end, at + PIECE - 1);
-        const got = await piece(id, at, to, { size, type }, gone.signal);
+        const got = await piece(id, itag, at, to, { size, type }, gone.signal);
         out.enqueue(got);
         at += got.length;
         if (at > end || got.length === 0) out.close();
@@ -221,7 +323,43 @@ export const createStreams = (options: {
     });
   };
 
-  return { address, serve, clear };
+  /** The sound, or the part of it that was asked for, so that seeking works. */
+  const serve = (id: string, range: string | null): Promise<Response> =>
+    stream(id, null, range);
+
+  /** A video-only track, served in the byte ranges Shaka asks for. */
+  const serveVideo = (
+    id: string,
+    itag: number,
+    range: string | null,
+  ): Promise<Response> => stream(id, itag, range);
+
+  /** A DASH description of this video's picture tracks. */
+  const manifest = async (id: string): Promise<string> => {
+    const { videos = [] } = await address(id);
+    if (videos.length === 0) throw new Error('No video for this song');
+    const seconds = Math.max(...videos.map((one) => one.duration)) / 1000;
+    const duration =
+      seconds > 0 ? ` mediaPresentationDuration="PT${seconds}S"` : '';
+    const representations = videos
+      .map(
+        (one) =>
+          `<Representation id="${one.itag}" bandwidth="${one.bitrate}" width="${one.width}" height="${one.height}" frameRate="${one.fps}" codecs="${one.codecs}">` +
+          `<BaseURL>cadence-media://local/video/${id}/${one.itag}</BaseURL>` +
+          `<SegmentBase indexRange="${one.indexStart}-${one.indexEnd}" timescale="1000">` +
+          `<Initialization range="${one.initStart}-${one.initEnd}"/>` +
+          `</SegmentBase></Representation>`,
+      )
+      .join('');
+    return (
+      `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"${duration} minBufferTime="PT2S" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011">` +
+      `<Period><AdaptationSet contentType="video" mimeType="video/mp4" startWithSAP="1" subsegmentAlignment="true" subsegmentStartsWithSAP="1">` +
+      representations +
+      `</AdaptationSet></Period></MPD>`
+    );
+  };
+
+  return { address, serve, serveVideo, manifest, clear };
 };
 
 export type Streams = ReturnType<typeof createStreams>;
