@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
 
-import { BrowserWindow, ipcMain, session as sessions, shell } from 'electron';
+import { BrowserWindow, session as sessions, shell } from 'electron';
 
 import { type Only, readPlace } from '@/engine/places';
 
 import { createGate } from './gate';
-import { install, type PageMessage } from './page';
 import {
   parseAccount,
   type ParsedAccount,
@@ -33,11 +32,10 @@ import {
   parseSuggestions,
   SignInNeeded,
 } from './parse';
-import { type Call, createPlayer } from './player';
+import { createTransport, ORIGIN } from './transport';
 
-import type { Card, Catalogue, LibraryPart, Report } from '@/engine/types';
+import type { Card, Catalogue, LibraryPart } from '@/engine/types';
 
-const ORIGIN = 'https://music.youtube.com';
 const HOME = `${ORIGIN}/`;
 const SIGN_IN = `https://accounts.google.com/ServiceLogin?service=youtube&continue=${encodeURIComponent(HOME)}`;
 const DEFAULT_PARTITION = 'persist:youtube';
@@ -60,26 +58,7 @@ const LIBRARY: Record<LibraryPart, string> = {
   playlists: 'FEmusic_liked_playlists',
 };
 
-/** How long the page may take to answer a command, and to fetch something. A
- *  page that hangs would hold up everything behind it. */
-const ANSWER = 10_000;
-const FETCH = 30_000;
-
-const within = async <T>(ms: number, work: Promise<T>): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, fail) => {
-    timer = setTimeout(() => fail(new Error('YouTube did not answer')), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-};
-
-const amount = (value: unknown): number =>
-  Number.isFinite(value) ? (value as number) : 0;
-
 type Events = {
-  report: (report: Report) => void;
-  ended: () => void;
-  media: (action: string, time?: number) => void;
   /** `account` is a one-way code that changes with the account, or `null`
    *  when YouTube does not say whose it is. */
   signedIn: (account: string | null, partition: string) => void;
@@ -92,24 +71,18 @@ type Events = {
   signedOut: (partition: string) => void;
   starting: () => void;
   offline: (partition: string) => void;
-  lost: () => void;
-  /** Something worth a line in the diary. No names of songs. */
-  note?: (words: string) => void;
 };
 
 type Options = {
-  preload: string;
   /** Protects a real account in tests: silent, and nothing is recorded. */
   rehearse: boolean;
-  /** Asked each time the page's window is made. */
-  blockAds?: () => boolean;
   /** Initial Electron session partition. Defaults to `persist:youtube`. */
   partition?: string;
 };
 
 /**
- * YouTube Music's page, never shown. It makes the sound, keeps the sign-in and
- * answers requests. Nothing outside this folder knows how it works.
+ * YouTube Music, asked directly: no page is kept open. Sign-in still uses a
+ * window of its own. Nothing outside this folder knows how it works.
  */
 export const createYouTube = (events: Events, options: Options) => {
   const prepared = new WeakSet<Electron.Session>();
@@ -144,127 +117,39 @@ export const createYouTube = (events: Events, options: Options) => {
   };
 
   let currentPartition = options.partition ?? DEFAULT_PARTITION;
-  let window: BrowserWindow | null = null;
-  let page: Electron.WebContents | null = null;
+  let transport = createTransport(prepareSession(currentPartition).session);
 
-  // Whoever needs the page waits here, across retries, until it can answer.
+  // Whoever needs YouTube waits here, across retries, until it can answer.
   const gate = createGate();
   let attempt = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  /** Counts pages, so that the one before cannot answer for this one. */
+  /** Counts openings, so that the one before cannot answer for this one. */
   let load = 0;
-
-  const call: Call = (name, ...args) => {
-    const current = page;
-    if (!current || current.isDestroyed()) {
-      return Promise.reject(new Error('YouTube is not open'));
-    }
-    return within(
-      ['request', 'prepare', 'upload'].includes(name) ? FETCH : ANSWER,
-      current.executeJavaScript(
-        `window.cadence.${name}(...${JSON.stringify(args)})`,
-        true,
-      ),
-    );
-  };
 
   const stopRetrying = () => {
     clearTimeout(retry);
     retry = undefined;
   };
 
-  const hear = (event: Electron.IpcMainEvent, message: PageMessage) => {
-    // Only YouTube Music's own page, and not one that it sent us to.
-    if (event.sender !== page || event.senderFrame?.origin !== ORIGIN) return;
-    if (message.type === 'reading') {
-      const { reading } = message;
-      if (typeof reading?.id !== 'string') return;
-      events.report({
-        id: reading.id,
-        playing: reading.playing === true,
-        stalled: reading.stalled === true,
-        speed: amount(reading.speed),
-        position: amount(reading.position),
-        duration: amount(reading.duration),
-      });
-    } else if (message.type === 'ad-played') {
-      events.note?.(
-        `ad got through: ${amount(message.seconds)}s long, gone after ${amount(message.lasted)}ms`,
-      );
-    } else if (message.type === 'ad-removed') {
-      events.note?.(`ad removed: ${String(message.via).slice(0, 12)}`);
-    } else if (message.type === 'ended') events.ended();
-    else if (message.type === 'media') {
-      events.media(String(message.action), amount(message.time));
-    }
-  };
-  ipcMain.on('youtube', hear);
-
   const stop = () => {
     load++;
     gate.drop();
     stopRetrying();
     attempt = 0;
-    const old = window;
-    window = null;
-    page = null;
-    if (old && !old.isDestroyed()) old.destroy();
   };
 
   const mount = (partition: string) => {
     stop();
     currentPartition = partition;
-    const { session } = prepareSession(partition);
-    // Its own window, so that staying awake in the background does not spread
-    // to the interface.
-    const next = new BrowserWindow({
-      show: false,
-      width: 400,
-      height: 300,
-      webPreferences: {
-        session,
-        preload: options.preload,
-        additionalArguments: options.blockAds?.()
-          ? ['--cadence-block-ads']
-          : [],
-        backgroundThrottling: false,
-      },
-    });
-    window = next;
-    const contents = next.webContents;
-    page = contents;
-    contents.setAudioMuted(options.rehearse);
-    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-
-    contents.on('dom-ready', () => {
-      if (contents !== page) return;
-      const mine = ++load;
-      void watch(contents, mine, partition).catch(
-        () => mine === load && fail(partition),
-      );
-    });
-    contents.on('did-fail-load', (_, code, __, ___, main) => {
-      // -3 means that a newer page replaced this one.
-      if (contents === page && main && code !== -3) fail(partition);
-    });
-    contents.on('render-process-gone', () => {
-      if (contents !== page) return;
-      // One that crashes before it is ready waits longer every time.
-      if (gate.isOpen()) open();
-      else fail(partition);
-      events.lost();
-    });
+    transport = createTransport(prepareSession(partition).session);
   };
 
   const open = () => {
-    if (!window || window.isDestroyed()) mount(currentPartition);
-    const current = page;
-    if (!current || current.isDestroyed()) return;
-    load++;
+    const mine = ++load;
+    const partition = currentPartition;
     gate.close();
     stopRetrying();
-    // Failures arrive as events.
-    current.loadURL(HOME).catch(() => undefined);
+    void watch(mine, partition).catch(() => mine === load && fail(partition));
   };
 
   const fail = (partition: string) => {
@@ -273,56 +158,33 @@ export const createYouTube = (events: Events, options: Options) => {
     retry = setTimeout(open, Math.min(60_000, 2000 * 2 ** attempt++));
   };
 
-  const watch = async (
-    contents: Electron.WebContents,
-    mine: number,
-    partition: string,
-  ) => {
-    const { origin, protocol } = new URL(contents.getURL());
-    // Chromium's own error page.
-    if (protocol !== 'https:') return;
-    if (origin !== ORIGIN) {
-      // YouTube sends people without an account to a consent page.
+  const watch = async (mine: number, partition: string) => {
+    const state = await transport.load();
+    if (mine !== load) return;
+    stopRetrying();
+    // YouTube sends people without an account to a consent page.
+    if (!state?.signedIn) {
       events.signedOut(partition);
       return;
     }
-    // Nobody sees this page, so it is not drawn. That halves what it costs.
-    await contents.insertCSS('ytmusic-app { display: none !important }');
-    await contents.executeJavaScript(`(${install.toString()})()`);
-    for (let i = 0; i < 300; i++) {
-      const state = await call('ready');
-      if (mine !== load) return;
-      if (state.ready) {
-        stopRetrying();
-        if (!state.signedIn) {
-          events.signedOut(partition);
-          return;
-        }
-        attempt = 0;
-        const hash = state.account
-          ? createHash('sha256').update(state.account).digest('hex')
-          : null;
-        // Hand identity to the controller first; it drops any stale waiters
-        // and calls `ready()` once the engine is attached to this account.
-        events.signedIn(hash, partition);
-        if (events.profile) {
-          void call('request', '/account/account_menu', {})
-            .then((reply) => {
-              if (mine === load) {
-                events.profile?.(hash, parseAccount(reply), partition);
-              }
-            })
-            .catch(() => undefined);
-        }
-        return;
-      }
-      await new Promise((done) => setTimeout(done, 50));
-      if (mine !== load) return;
+    attempt = 0;
+    const hash = state.account
+      ? createHash('sha256').update(state.account).digest('hex')
+      : null;
+    // Hand identity to the controller first; it drops any stale waiters
+    // and calls `ready()` once the engine is attached to this account.
+    events.signedIn(hash, partition);
+    if (events.profile) {
+      void transport
+        .request('/account/account_menu', {})
+        .then((reply) => {
+          if (mine === load) {
+            events.profile?.(hash, parseAccount(reply), partition);
+          }
+        })
+        .catch(() => undefined);
     }
-    fail(partition);
   };
-
-  mount(currentPartition);
 
   /** Asks YouTube, and notices when the sign-in has run out. */
   const ask = async <T>(
@@ -348,10 +210,12 @@ export const createYouTube = (events: Events, options: Options) => {
       throw new Error('Nothing is changed while rehearsing');
     }
     await gate.ready();
+    // The account can change before the answer comes.
+    const partition = currentPartition;
     try {
-      return read(await call('request', path, body));
+      return read(await transport.request(path, body));
     } catch (error) {
-      if (error instanceof SignInNeeded) events.signedOut(currentPartition);
+      if (error instanceof SignInNeeded) events.signedOut(partition);
       throw error;
     }
   };
@@ -451,7 +315,7 @@ export const createYouTube = (events: Events, options: Options) => {
             type: 'PLAYLIST_IMAGE_TYPE_CUSTOM_THUMBNAIL',
             name: 'studio_square_thumbnail',
           },
-          playlistScottyEncryptedBlobId: await call('upload', jpeg),
+          playlistScottyEncryptedBlobId: await transport.upload(jpeg),
         },
       };
       return ask(
@@ -612,7 +476,7 @@ export const createYouTube = (events: Events, options: Options) => {
     });
     signInWindow.webContents.on('did-navigate', (_, address) => {
       if (mine !== signInGeneration) return;
-      if (new URL(address).origin !== ORIGIN) return;
+      if (URL.parse(address)?.origin !== ORIGIN) return;
       completed = true;
       signInWindow?.close();
       onDone();
@@ -645,20 +509,10 @@ export const createYouTube = (events: Events, options: Options) => {
 
   return {
     catalogue,
-    player: createPlayer({
-      call,
-      ready: () => within(30_000, gate.ready()),
-      reload: open,
-      note: events.note,
-    }),
+    /** The sign-in that is in use now. */
+    transport: () => transport,
     open,
     stop,
-    /** A new window for the same partition: what it is told at its start has
-     *  changed. */
-    remake: () => {
-      mount(currentPartition);
-      open();
-    },
     switchPartition: (partition: string) => {
       mount(partition);
       open();
@@ -686,7 +540,6 @@ export const createYouTube = (events: Events, options: Options) => {
     },
     close: () => {
       stop();
-      ipcMain.off('youtube', hear);
       closeSignIn();
     },
   };

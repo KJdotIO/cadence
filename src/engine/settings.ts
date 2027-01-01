@@ -38,8 +38,6 @@ export type Settings = {
   checkUpdates: boolean;
   /** Downloaded songs play from their files, with a connection too. */
   playDownloads: boolean;
-  /** YouTube's ads are taken out of its page. */
-  blockAds: boolean;
   /** Downloads are fetched as the signed-in account. */
   downloadCookies: boolean;
 };
@@ -75,7 +73,6 @@ const choices: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   // Such a play is not counted by YouTube, so it has to be chosen.
   playDownloads: [false, true],
   // Off until somebody chooses it. A test holds it to that.
-  blockAds: [false, true],
   // Stays off until somebody agrees to the warning. A test holds it to that.
   downloadCookies: [false, true],
 };

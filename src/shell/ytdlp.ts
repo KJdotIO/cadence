@@ -191,6 +191,9 @@ export const createYtdlp = (options: {
       '--js-runtimes',
       `node:${node}`,
       '--no-playlist',
+      // A broadcast never ends, so neither would this.
+      '--match-filter',
+      '!is_live',
       '--no-mtime',
       '--quiet',
       '--progress',

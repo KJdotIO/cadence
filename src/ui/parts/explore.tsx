@@ -1,4 +1,12 @@
-import { createMemo, For, type JSX, Match, Show, Switch } from 'solid-js';
+import {
+  createMemo,
+  For,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+  untrack,
+} from 'solid-js';
 
 import { explorePlace, moodPlace, readPlace } from '@/engine/places';
 
@@ -149,7 +157,7 @@ export function ExplorePage(): JSX.Element {
 
 /** A mood or a genre. Made anew for each. */
 export function MoodPage(props: { id: string }): JSX.Element {
-  const { id } = props;
+  const id = untrack(() => props.id);
   const place = readPlace(id);
   const title = place.kind === 'mood' ? place.title : '';
   void openDetail(id);

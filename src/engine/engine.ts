@@ -1049,10 +1049,12 @@ export class Engine {
     const playing =
       this.player.status === 'playing' || this.player.status === 'loading';
     const position = this.position();
+    const { song } = this.player;
     this.cold = true;
     this.lined = undefined;
     this.setPlayer({ status: 'paused', position });
-    if (playing) void this.resume();
+    // Like a freeze: a song that takes the player down twice is not tried again.
+    if (playing && song) this.recover(song, position);
   }
 
   remember(): void {

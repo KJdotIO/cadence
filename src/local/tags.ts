@@ -6,16 +6,16 @@ import {
   renameSync,
   rmSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 
-import {
-  ByteVector,
-  File as TagFile,
-  Picture,
-  PictureType,
-} from 'node-taglib-sharp';
-
 import type { Details } from '@/engine/types';
+import type { File as TagFile } from 'node-taglib-sharp';
+
+const load = createRequire(import.meta.url);
+/** Large, and only wanted once there is a file of somebody's, so it waits. */
+const taglib = () =>
+  load('node-taglib-sharp') as typeof import('node-taglib-sharp');
 
 export type FileFacts = Pick<Details, 'title' | 'artists' | 'album'> & {
   /** Seconds. */
@@ -24,7 +24,7 @@ export type FileFacts = Pick<Details, 'title' | 'artists' | 'album'> & {
 };
 
 const open = <T>(path: string, work: (file: TagFile) => T): T => {
-  const file = TagFile.createFromPath(path);
+  const file = taglib().File.createFromPath(path);
   try {
     return work(file);
   } finally {
@@ -107,9 +107,13 @@ export const readLyrics = (path: string): string | null => {
 
 /** The picture that stands for the song. A file can carry others, and
  *  attachments that only look like pictures. */
-const frontOf = (pictures: TagFile['tag']['pictures']) =>
-  pictures.find((one) => one.type === PictureType.FrontCover) ??
-  pictures.find((one) => one.type !== PictureType.NotAPicture);
+const frontOf = (pictures: TagFile['tag']['pictures']) => {
+  const { PictureType } = taglib();
+  return (
+    pictures.find((one) => one.type === PictureType.FrontCover) ??
+    pictures.find((one) => one.type !== PictureType.NotAPicture)
+  );
+};
 
 export const readArt = (
   path: string,
@@ -159,6 +163,7 @@ export const writeDetails = (
   const work = mkdtempSync(join(dirname(path), '.cadence-edit-'));
   const copy = join(work, `edit${extname(path)}`);
   try {
+    const { ByteVector, Picture, PictureType } = taglib();
     // Shares the disk's blocks where the disk can, and copies where it can't.
     copyFileSync(path, copy, constants.COPYFILE_FICLONE);
     open(copy, (file) => {

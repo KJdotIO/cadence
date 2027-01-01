@@ -78,13 +78,13 @@ export function Downloading(): JSX.Element {
         </Show>
       </div>
       <Toggle
-        about="They start at once, without ads. YouTube won’t count them in your history or recommendations. Offline, they always play from the file."
+        about="They start at once. YouTube won’t count them in your history or recommendations. Offline, they always play from the file."
         name="playDownloads"
         title="Play downloaded songs from their files"
       />
       <label class="settings-row">
         <Words
-          about="Gets higher quality with Premium. YouTube can restrict accounts that do this."
+          about="Gets higher quality with Premium, and plays songs with an age limit. YouTube can restrict accounts that do this."
           title="Use my account for downloads"
         />
         <input
@@ -142,7 +142,8 @@ function Warning(props: {
               </Dialog.Title>
               <Dialog.Description class="ask-about">
                 Cadence will give your YouTube sign-in to yt-dlp, the program
-                that downloads. You do this at your own risk.
+                that downloads. It does the same to play a song with an age
+                limit. You do this at your own risk.
               </Dialog.Description>
               <figure class="quote">
                 <blockquote>
