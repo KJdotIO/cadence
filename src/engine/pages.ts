@@ -1,4 +1,5 @@
 import { SAVED_IN } from './cards';
+import { isLocal } from './local';
 import { pickOffers } from './offers';
 import { likedPlace, readPlace } from './places';
 import { readSidebar, type SidePage, sidePages } from './sidebar';
@@ -38,6 +39,7 @@ type Ports = {
 
 /** What the pages need from the engine around them. */
 type Around = {
+  allows: (song: Song) => boolean;
   /** YouTube can be asked. */
   ready: () => boolean;
   /** Says something on screen, with a way back where there is one. */
@@ -191,8 +193,13 @@ export class Pages {
   async allSongs(id: string): Promise<Row[] | null> {
     if (!(await this.arrive(id))) return null;
     await this.loading.get(id);
+    // One that stopped partway before is fetched again.
+    if (this.playlists.get(id)?.partial && this.around.ready()) {
+      await this.refreshPlaylist(id);
+    }
     const playlist = this.playlists.get(id);
-    return playlist ? this.playable(playlist) : null;
+    // Part of a list is not the list: the rest failed to load.
+    return playlist && !playlist.partial ? this.playable(playlist) : null;
   }
 
   /** Gives back what is saved, and asks for a newer copy when it is old. */
@@ -288,7 +295,7 @@ export class Pages {
         // The same part twice would go round for ever.
         if (asked.has(more)) throw new Error('YouTube repeats itself');
         asked.add(more);
-        const part = await this.ports.catalogue.more(more);
+        const part = await this.ports.catalogue.more(more, playlist.title);
         if (this.closed) return;
         more = part.more;
         playlist = {
@@ -365,15 +372,17 @@ export class Pages {
       const detail: Detail =
         place.kind === 'search'
           ? await catalogue.search(place.query, place.only)
-          : place.kind === 'grid'
-            ? await catalogue.grid(place.id, place.params)
-            : place.kind === 'home'
-              ? await this.loadHome(id)
-              : place.kind === 'explore'
-                ? await catalogue.explore()
-                : place.kind === 'mood'
-                  ? await catalogue.mood(place.params, place.hue)
-                  : await catalogue.artist(id);
+          : place.kind === 'podcasts'
+            ? await catalogue.podcasts()
+            : place.kind === 'grid'
+              ? await catalogue.grid(place.id, place.params)
+              : place.kind === 'home'
+                ? await this.loadHome(id)
+                : place.kind === 'explore'
+                  ? await catalogue.explore()
+                  : place.kind === 'mood'
+                    ? await catalogue.mood(place.params, place.hue)
+                    : await catalogue.artist(id);
       if (this.closed) return;
       if (detail.kind === 'artist') {
         detail.followed = this.isSaved(id, detail.followed);
@@ -663,29 +672,33 @@ export class Pages {
     return this.library.playlists.find((card) => card.id === id && card.own);
   }
 
-  /** With a song in it, or empty. Gives its id, or `null` when YouTube did not
+  /** With these songs in it, or empty. Gives its id, or `null` when YouTube did not
    *  make it. */
   async newPlaylist(
     words: PlaylistWords,
     cover: string | null,
-    song: Song | null,
+    songs: Song[],
   ): Promise<string | null> {
     const { store, now, catalogue } = this.ports;
     const { title, description, visibility } = words;
     let id: string;
     try {
       id = await this.inOrder(() =>
-        catalogue.newPlaylist(words, song ? [song.id] : []),
+        catalogue.newPlaylist(
+          words,
+          songs.map((song) => song.id),
+        ),
       );
     } catch {
       return null;
     }
     if (this.closed) return null;
+    const [song] = songs;
     const card: Card = {
       kind: 'playlist',
       id,
       title,
-      about: song ? '1 song' : '0 songs',
+      about: songs.length === 1 ? '1 song' : `${songs.length} songs`,
       own: true,
       ...(song?.art && { art: song.art }),
     };
@@ -704,7 +717,13 @@ export class Pages {
       } satisfies Playlist);
     }
     this.markSaved('playlists', card, true, 0);
-    if (song) this.around.notice(`${song.title} added to ${title}`);
+    if (song) {
+      this.around.notice(
+        songs.length === 1
+          ? `${song.title} added to ${title}`
+          : `Saved ${songs.length} songs to ${title}`,
+      );
+    }
     if (cover) void this.setCover(id, cover);
     return id;
   }
@@ -802,7 +821,12 @@ export class Pages {
         found = await catalogue.radio(rows.at(-1)!.id).catch(() => []);
       }
       const before = this.offered.get(id) ?? new Set();
-      const songs = pickOffers(rows, found, before, MOST_OFFERED);
+      const songs = pickOffers(
+        rows,
+        found.filter(this.around.allows),
+        before,
+        MOST_OFFERED,
+      );
       if (songs.length > 0) {
         this.offered.set(
           id,
@@ -818,12 +842,21 @@ export class Pages {
     const songs = liked ? this.playable(liked) : [];
     return {
       from: 'liked',
-      songs: pickOffers(rows, songs, new Set(), MOST_OFFERED),
+      songs: pickOffers(
+        rows,
+        songs.filter(this.around.allows),
+        new Set(),
+        MOST_OFFERED,
+      ),
     };
   }
 
   /** `quiet` is for somebody who sees it happen. Failures are always said. */
   async addTo(id: string, song: Song, quiet = false): Promise<void> {
+    if (isLocal(song.id)) {
+      this.around.notice('A file on this Mac can only go in a Mac playlist.');
+      return;
+    }
     const card = this.ownCard(id);
     if (!card) return;
     const already = `${song.title} is already in ${card.title}`;
@@ -1013,6 +1046,8 @@ export class Pages {
   // Hearts
 
   async like(songId: string, liked: boolean): Promise<void> {
+    // YouTube knows nothing of a file.
+    if (isLocal(songId)) return;
     const before = this.savedList(likedPlace);
     this.markLiked(songId, liked);
     this.noteLike(songId, liked);

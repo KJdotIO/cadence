@@ -1,8 +1,8 @@
 import { net } from 'electron';
 
-import { parseTtml } from '@/engine/lyrics';
+import { masked, parseTtml, restoreWords } from '@/engine/lyrics';
 
-import { lrclib } from './lrclib';
+import { everyLine, lrclib } from './lrclib';
 
 import type { TimedLyrics } from '@/engine/types';
 
@@ -40,8 +40,17 @@ const betterLyrics: TimedLyrics = {
 
 /** Better Lyrics where it may be asked and has the song, otherwise LRCLIB. */
 export const timedLyrics: TimedLyrics = {
-  find: async (song, from) =>
-    (from === 'all'
-      ? await betterLyrics.find(song, from).catch(() => null)
-      : null) ?? lrclib.find(song, from),
+  find: async (song, from) => {
+    const best =
+      from === 'all'
+        ? await betterLyrics.find(song, from).catch(() => null)
+        : null;
+    if (!best) return lrclib.find(song, from);
+    if (!best.lines.some(masked)) return best;
+    const reference = await everyLine(song).catch(() => []);
+    const lines = best.lines.map((line) => restoreWords(line, reference));
+    return lines.some((line, i) => line !== best.lines[i])
+      ? { ...best, lines, source: 'Better Lyrics and LRCLIB' }
+      : best;
+  },
 };

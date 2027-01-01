@@ -8,7 +8,7 @@ You must never wait for something that Cadence could already have known. This pa
 
 **Show, then refresh.** A saved playlist appears with its scroll position. Cadence then asks YouTube for the current version. YouTube sends playlists in pages of about 100, so a 2,000-song playlist takes about 20 requests. We apply the new list once, when it is complete, and keep the song you were looking at in the same place. A failed refresh leaves the saved list alone and says so.
 
-**Prepare the next song.** About two seconds after a song starts, the next one goes into YouTube's queue, so the change between them loses no time. Nothing else is asked for before you want it. YouTube slows down whoever asks too often.
+**Prepare the next song.** As soon as a song has started, the next one goes into YouTube's queue, so the change between them loses no time. Nothing else is asked for before you want it. YouTube slows down whoever asks too often.
 
 **Draw only what is needed.** Song lists keep only nearby rows on the page, and long walls of covers do the same: of 2,000 albums, about 45 are there. Every row is 52 pixels tall, so its place is known without measuring. Every queue entry has its own identity, so removing one song touches one row. Artwork is requested near the size it is shown, and its colours are worked out once for each song.
 

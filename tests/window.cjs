@@ -1,14 +1,8 @@
-/** A window for the tests of the interface. It is never shown, so they do not
- *  get in the way of whoever runs them. */
+/** Holds the windows for the tests of the interface. They are never shown, so
+ *  they do not get in the way of whoever runs them. */
 // oxlint-disable-next-line typescript/no-require-imports
-const { app, BrowserWindow } = require('electron');
+const { app } = require('electron');
 
 app.dock?.hide();
-void app.whenReady().then(() => {
-  const window = new BrowserWindow({
-    show: false,
-    useContentSize: true,
-    webPreferences: { backgroundThrottling: false },
-  });
-  void window.loadURL(process.argv.find((one) => one.startsWith('http')));
-});
+// Each test opens a window and closes it. The app stays for the next one.
+app.on('window-all-closed', () => {});

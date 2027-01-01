@@ -163,10 +163,6 @@
   color: var(--ink-3);
 }
 
-.option-art[data-round] .art {
-  border-radius: 50%;
-}
-
 .option-words {
   font-size: 14px;
   color: var(--ink-2);
@@ -175,6 +171,43 @@
 .option-words b {
   font-weight: 500;
   color: var(--ink);
+}
+
+.option-art {
+  position: relative;
+  flex: none;
+}
+
+.option-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgb(0 0 0 / 0.45);
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.option[aria-selected='true'] .option-play,
+.option-play[data-current] {
+  opacity: 1;
+}
+
+/* The best match has room to show it all the time. */
+[data-best] .option-play {
+  inset: auto 6px 6px auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .option:hover .option-play {
+    opacity: 1;
+  }
 }
 
 .option-text {

@@ -1,4 +1,11 @@
-import { createUniqueId, type JSX, Show } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  type JSX,
+  onCleanup,
+  Show,
+} from 'solid-js';
 
 import { choose, settings } from '../client';
 
@@ -59,5 +66,50 @@ export function Toggle(props: {
       />
       {props.children}
     </label>
+  );
+}
+
+/** Asks once more, in the same place, before something is gone for good. */
+export function Sure(props: {
+  label: string;
+  /** What it is about, where the label alone does not say. */
+  name?: string;
+  again: string;
+  disabled?: boolean;
+  onSure: () => void;
+  /** In place of the look that it has in Settings. */
+  class?: string;
+}): JSX.Element {
+  const [asking, setAsking] = createSignal(false);
+  let button!: HTMLButtonElement;
+  // It asks until there is an answer. Anything else that you do is a no.
+  const elsewhere = (event: Event) => {
+    if (!button.contains(event.target as Node)) setAsking(false);
+  };
+  createEffect(() => {
+    if (!asking()) return;
+    const stop = new AbortController();
+    const { signal } = stop;
+    document.addEventListener('pointerdown', elsewhere, { signal });
+    document.addEventListener('focusin', elsewhere, { signal });
+    onCleanup(() => stop.abort());
+  });
+  return (
+    <button
+      aria-label={asking() ? undefined : props.name}
+      class={props.class ?? 'button settings-button'}
+      data-asking={asking() ? '' : undefined}
+      data-plain
+      disabled={props.disabled}
+      onClick={() => {
+        if (asking()) props.onSure();
+        setAsking(!asking());
+      }}
+      onKeyDown={(event) => event.key === 'Escape' && setAsking(false)}
+      ref={button}
+      type="button"
+    >
+      {asking() ? props.again : props.label}
+    </button>
   );
 }

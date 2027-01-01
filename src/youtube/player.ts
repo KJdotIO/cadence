@@ -19,6 +19,8 @@ type Link = {
   reload: () => void;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** Something worth a line in the diary. */
+  note?: (words: string) => void;
 };
 
 const STEP = 50;
@@ -48,6 +50,7 @@ export const createPlayer = (link: Link): Player => {
     first: () => Promise<unknown>,
   ): Promise<void> => {
     const mine = ++turn;
+    const asked = clock();
     const check = () => {
       if (mine !== turn) throw new Superseded();
     };
@@ -58,11 +61,19 @@ export const createPlayer = (link: Link): Player => {
 
     let position: number | null = null;
     let last = 0;
+    /** How long ads have held the song back. */
+    let held = 0;
     for (;;) {
       await sleep(STEP);
       check();
       const now = await call('read').catch(() => null);
       check();
+      // The song has not begun while an ad plays, so none of this time counts.
+      if (now?.ad && held < 180_000) {
+        held += STEP;
+        began += STEP;
+        continue;
+      }
       const waited = clock() - began;
       /** Whether this moment has come, once. */
       const due = (ms: number) => {
@@ -73,7 +84,10 @@ export const createPlayer = (link: Link): Player => {
       // The same song twice in a row: the first one is still at its end.
       const fresh = now && now.position < at + waited / 1000 + AHEAD;
       if (now?.id === id && now.playing && fresh) {
-        if (position !== null && now.position > position) return;
+        if (position !== null && now.position > position) {
+          link.note?.(`song started after ${clock() - asked}ms`);
+          return;
+        }
         ({ position } = now);
       }
       if (now?.id === id && now.refused) {
@@ -111,6 +125,7 @@ export const createPlayer = (link: Link): Player => {
       turn++;
       void tell('pause');
     },
+    speed: (rate) => void tell('speed', rate),
     seek: (seconds) => void tell('seek', seconds),
     volume: (percent) => void tell('volume', percent),
     loop: (on) => void tell('loop', on),

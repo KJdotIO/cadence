@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test';
 
-import { lineAt, parseLrc, parseTtml, passages } from './lyrics';
+import {
+  lineAt,
+  paragraphs,
+  parseCaptions,
+  parseLrc,
+  parseTtml,
+  passages,
+  restoreWords,
+  shiftLines,
+} from './lyrics';
 
 test('reads times, repeated times, offsets and empty lines', () => {
   const lines = parseLrc(
@@ -92,4 +101,138 @@ test('a long line without an end does not count as a break', () => {
 test('reads a long text without ends before the test runs out of time', () => {
   expect(parseTtml('<p begin="1s">'.repeat(200_000))).toEqual([]);
   expect(parseTtml(`${'<p '.repeat(200_000)}</p>`)).toEqual([]);
+});
+
+test('keeps the time of each word, apart from background voices', () => {
+  const [line] = parseTtml(
+    '<p begin="1.0" end="3.0"><span begin="1.0" end="1.5">We&apos;re</span> <span begin="1.5" end="3.0">here</span><span ttm:role="x-bg"><span begin="2" end="3">(here)</span></span></p>',
+  );
+  expect(line.text).toBe("We're here");
+  expect(line.words).toEqual([
+    { time: 1, end: 1.5, text: "We're " },
+    { time: 1.5, end: 3, text: 'here' },
+  ]);
+});
+
+test('has no word times when only part of a line has them', () => {
+  const [line] = parseTtml(
+    '<p begin="1.0"><span begin="1.0" end="1.5">One</span> two</p>',
+  );
+  expect(line).toEqual({ time: 1, text: 'One two' });
+});
+
+test('nudges lines and words together without changing the original times', () => {
+  const lines = [
+    {
+      time: 0.05,
+      end: 2,
+      text: 'Line',
+      words: [{ time: 1, end: 2, text: 'Line' }],
+    },
+  ];
+  expect(shiftLines(lines, -100)).toEqual([
+    {
+      time: 0,
+      end: 1.9,
+      text: 'Line',
+      words: [{ time: 0.9, end: 1.9, text: 'Line' }],
+    },
+  ]);
+  expect(shiftLines(lines, 100)[0].words?.[0].time).toBe(1.1);
+  expect(shiftLines(lines, 0)).toBe(lines);
+  expect(lines[0].time).toBe(0.05);
+});
+
+test('restores only masked words and keeps the original punctuation and times', () => {
+  const line = {
+    time: 10,
+    end: 14,
+    text: 'Take ****, then ****!',
+    words: ['Take ', '****, ', 'then ', '****!'].map((text, i) => ({
+      time: 10 + i,
+      end: 11 + i,
+      text,
+    })),
+  };
+  const copy = { time: 10.5, text: 'take tea then biscuits' };
+  const fixed = restoreWords(line, [copy]);
+  expect(fixed.text).toBe('Take tea, then biscuits!');
+  expect(fixed.words?.[1]).toEqual({ text: 'tea, ', time: 11, end: 12 });
+  expect(fixed.words?.[3]).toEqual({ text: 'biscuits!', time: 13, end: 14 });
+  expect(
+    restoreWords(line, [copy, { ...copy, text: 'Take milk then biscuits' }]),
+  ).toBe(line);
+  for (const text of [
+    'Take tea and biscuits',
+    'Take tea then',
+    'Take **** then biscuits',
+    'Take two teas then biscuits',
+  ]) {
+    expect(restoreWords(line, [{ ...copy, text }])).toBe(line);
+  }
+  expect(restoreWords(line, [{ ...copy, time: 19 }])).toBe(line);
+  const short = { time: 10, text: '****', words: [line.words[1]] };
+  expect(restoreWords(short, [{ time: 10, text: 'Tea' }])).toBe(short);
+});
+
+test('fills half-masked words, and allows one other word to differ', () => {
+  const line = (text: string) => ({
+    time: 10,
+    text,
+    words: [{ text, time: 10, end: 12 }],
+  });
+  const half = line("I'm a sun**** kind of day, ah");
+  expect(
+    restoreWords(half, [
+      { time: 10.2, text: "I'm a sunshining kind of day, yah" },
+      { time: 11, text: "I'm a sunshinin' kind of day, ah" },
+    ]).text,
+  ).toBe("I'm a sunshining kind of day, ah");
+  expect(
+    restoreWords(half, [{ time: 10, text: "I'm a moonshine kind of day, ah" }]),
+  ).toBe(half);
+});
+
+test('puts machine captions into sentences with a time for each word', () => {
+  const xml =
+    '<timedtext><body>' +
+    '<p t="1000" d="4000" w="1"><s ac="0">We</s><s t="200" ac="0"> don&#39;t</s></p>' +
+    '<p t="1500" d="100" w="1" a="1">\n</p>' +
+    '<p t="9000" d="1000" w="1"><s ac="0">stop.</s></p>' +
+    '</body></timedtext>';
+  const lines = parseCaptions(xml);
+  expect(lines.map((line) => line.text)).toEqual(["We don't", 'stop.']);
+  expect(lines[0].words?.map((word) => [word.time, word.end])).toEqual([
+    [1, 1.2],
+    [1.2, 2.1],
+  ]);
+});
+
+test('keeps the lines of captions that a person wrote', () => {
+  expect(parseCaptions('<p t="2000" d="1500">Hello &amp; welcome</p>')).toEqual(
+    [{ time: 2, end: 3.5, text: 'Hello & welcome' }],
+  );
+});
+
+test('sets talk out in paragraphs by chapter and speaker', () => {
+  const lines = parseCaptions(
+    '<p t="1000" d="900"><s>Hello</s><s t="200"> there.</s></p>' +
+      '<p t="2000" d="900"><s>&gt;&gt; Hi.</s></p>' +
+      '<p t="3000" d="900"><s>Right,</s></p>' +
+      '<p t="10000" d="900"><s>next.</s></p>',
+  );
+  expect(lines.map((line) => [line.text, line.turn])).toEqual([
+    ['Hello there.', undefined],
+    ['Hi. Right,', true],
+    ['next.', undefined],
+  ]);
+  const made = paragraphs(lines, [
+    { time: 0, title: 'Start' },
+    { time: 9.5, title: 'Later' },
+  ]);
+  expect(made.map((one) => [one.first, one.title])).toEqual([
+    [0, 'Start'],
+    [1, undefined],
+    [2, 'Later'],
+  ]);
 });

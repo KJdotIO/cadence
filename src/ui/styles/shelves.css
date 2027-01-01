@@ -254,10 +254,6 @@
   transition: opacity 160ms ease;
 }
 
-[data-round] > button > .tile-art {
-  border-radius: 50%;
-}
-
 .tile-open:active .tile-art {
   transform: scale(0.97);
   transition-duration: 100ms;
@@ -292,14 +288,6 @@
   font-size: 12px;
   line-height: 16px;
   color: var(--ink-2);
-}
-
-.tile[data-round] {
-  text-align: center;
-}
-
-.tile[data-round] .tile-title {
-  justify-content: center;
 }
 
 .tile-play {

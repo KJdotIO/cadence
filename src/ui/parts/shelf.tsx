@@ -11,6 +11,8 @@ import {
   untrack,
 } from 'solid-js';
 
+import { allows, recommends } from '@/engine/blocked';
+
 import { Art } from './art';
 import { Bars } from './bars';
 import { Swap, Icon } from './icons';
@@ -18,6 +20,7 @@ import { cardMenu, songMenu } from './menus';
 import { PageError } from './page';
 
 import {
+  blocked,
   details,
   place,
   player,
@@ -100,6 +103,7 @@ export function Tile(props: {
         <button
           aria-label={`${sounding() ? 'Pause' : 'Play'} ${card().title}`}
           class="tile-play"
+          data-net
           onClick={() => playCard(card())}
           type="button"
         >
@@ -151,6 +155,7 @@ export function Feature(props: { title: string; card: Card }): JSX.Element {
           <button
             aria-label={`${sounding() ? 'Pause' : 'Play'} ${card().title}`}
             class="tile-play"
+            data-net
             onClick={() => playCard(card())}
             // The song itself is a button that does the same.
             tabindex={card().song ? -1 : undefined}
@@ -170,8 +175,9 @@ export function Feature(props: { title: string; card: Card }): JSX.Element {
 }
 
 /** A song on a shelf. The pages of its artists are in the menu. */
-function Pick(props: {
+export function Pick(props: {
   song: Row;
+  about?: string;
   /** Its place in a ranking. */
   rank?: number;
   onPlay: () => void;
@@ -212,7 +218,9 @@ function Pick(props: {
               </abbr>
             </Show>
           </span>
-          <span class="row-artist clip">{names(song().artists)}</span>
+          <span class="row-artist clip">
+            {props.about ?? names(song().artists)}
+          </span>
         </span>
       </button>
       <button
@@ -222,13 +230,27 @@ function Pick(props: {
         onClick={(event) => songMenu(event, song())}
         type="button"
       >
-        <Icon name="more" size={18} />
+        <Icon name="moreTall" size={18} />
       </button>
     </div>
   );
 }
 
 /** A row of covers that goes on to the side, or four rows of songs. */
+export const recommended = (card: Card) => recommends(blocked(), card);
+
+export function Recommendations(props: { shelf: Shelf }): JSX.Element {
+  const shelf = createMemo(() => {
+    if (!blocked().length) return props.shelf;
+    const cards = props.shelf.cards.filter(recommended);
+    const songs = props.shelf.songs?.filter((song) => allows(blocked(), song));
+    return cards.length || songs?.length
+      ? { ...props.shelf, cards, songs }
+      : null;
+  });
+  return <Show when={shelf()}>{(found) => <ShelfRow shelf={found()} />}</Show>;
+}
+
 export function ShelfRow(props: { shelf: Shelf }): JSX.Element {
   let row!: HTMLDivElement;
   const [ends, setEnds] = createSignal({ start: true, end: true });

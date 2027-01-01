@@ -1,9 +1,17 @@
+import type { Block } from './blocked';
 import type { Only } from './places';
 import type { Settings } from './settings';
 
 /** Everything the engine, the interface and the player agree on. */
 
+export const podcastSpeeds = [1, 1.25, 1.5, 1.75, 2, 0.75];
+
+export type EpisodePlace = { song: Song; position: number };
+
 export type Song = {
+  kind?: 'episode' | 'video';
+  /** Original ID when the episode was opened as a file. */
+  episodeId?: string;
   /** What the player plays. The same song can be in a list more than once. */
   id: string;
   title: string;
@@ -12,6 +20,10 @@ export type Song = {
   artistIds?: (string | null)[];
   album?: string;
   albumId?: string;
+  /** Of an episode: how long ago it came out, as YouTube writes it. */
+  when?: string;
+  /** Of an episode: what it is about. */
+  about?: string;
   /** "14m plays", as YouTube writes it. */
   plays?: string;
   /** Seconds. */
@@ -51,6 +63,7 @@ export type Card = {
   explicit?: boolean;
   /** What to play, when it is not a page of its own. */
   song?: Row;
+  credits?: Pick<Song, 'artists' | 'artistIds'>;
   /** YouTube saves an album as a playlist, under this other name. */
   playlistId?: string;
   /** A playlist of the account itself, which can be changed. */
@@ -143,7 +156,10 @@ export type Results = {
   corrected?: string;
   top: Card | null;
   songs: Row[];
-  cards: Record<'artists' | 'albums' | 'playlists' | 'episodes', Card[]>;
+  cards: Record<
+    'artists' | 'albums' | 'playlists' | 'videos' | 'podcasts' | 'episodes',
+    Card[]
+  >;
 };
 
 /** All of a shelf. */
@@ -166,7 +182,14 @@ export type Explore = {
 
 export type Mood = { title: string; params: string };
 
-export type Detail = Artist | Results | Grid | Home | Explore;
+export type Podcasts = {
+  kind: 'podcasts';
+  shows: Card[];
+  songs: Row[];
+  /** What YouTube Music recommends, a titled part at a time. */
+  discover: { title: string; cards: Card[]; songs: Row[] }[];
+};
+export type Detail = Podcasts | Artist | Results | Grid | Home | Explore;
 
 export type DetailView = {
   id: string;
@@ -220,6 +243,7 @@ type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
 export type PlayerState = {
   status: PlayerStatus;
+  speed?: number;
   uid: number | null;
   song: Song | null;
   /** Seconds into the song at the moment `at`. */
@@ -237,7 +261,14 @@ export type LyricLine = {
   text: string;
   /** When its last word ends, if the source knows. */
   end?: number;
+  /** When each word is sung, if the source knows. Together they are `text`. */
+  words?: { time: number; end: number; text: string }[];
+  /** Somebody else starts to speak here. */
+  turn?: true;
 };
+
+/** A named part of an episode or a video, from where it starts. */
+export type Chapter = { time: number; title: string };
 
 export type Lyrics = {
   songId: string;
@@ -245,6 +276,9 @@ export type Lyrics = {
   lines: LyricLine[];
   source?: string;
 };
+
+/** When the music stops by itself: at a time, or after the song. */
+export type Sleep = number | 'song' | null;
 
 export type Session = 'starting' | 'signed-out' | 'ready' | 'offline';
 
@@ -280,7 +314,17 @@ export type SidebarChoice = {
   order: string[];
 };
 
+/** How far an update from inside Cadence has got. */
+export type Install =
+  | { step: 'available' }
+  | { step: 'downloading'; percent: number }
+  | { step: 'ready' }
+  | { step: 'failed'; problem: string }
+  /** It has to be downloaded by hand, for the reason given, if there is one. */
+  | { step: 'manual'; why: string | null };
+
 export type Update = {
+  install: Install;
   /** Version number without leading `v`, e.g. `1.0.1`. */
   version: string;
   /** Release page on GitHub. */
@@ -305,10 +349,65 @@ export type AccountsState = {
   list: Account[];
 };
 
+/** A playlist kept on this computer. Its songs can be files or YouTube's. */
+/** What a music file says about itself, as the editor shows it. */
+export type Details = {
+  title: string;
+  artists: string[];
+  album: string;
+  /** Several names or genres are separated by semicolons. */
+  albumArtist: string;
+  genre: string;
+  /** `0` when the file does not say. */
+  year: number;
+  track: number;
+  /** Plain, or in the LRC format with a time on each line. */
+};
+
+export type MacPlaylist = {
+  id: string;
+  title: string;
+  description?: string;
+  /** A cover that somebody chose. */
+  art?: string;
+  songs: Song[];
+};
+
+/** The music on this computer. */
+/** Songs from YouTube Music that are kept as files. */
+export type Downloads = {
+  folder: string;
+  /** The library's id of the file of each downloaded song. */
+  saved: Record<string, string>;
+  /** Of all the downloaded files together. */
+  bytes: number;
+  /** The one being fetched first, with its percentage. */
+  pending: { id: string; title: string; progress: number | null }[];
+  /** The ones that didn't arrive, until they are tried again or let go. */
+  failed: { id: string; title: string }[];
+};
+
+/** A downloaded song, with the size of its file. */
+export type Downloaded = Row & { bytes: number };
+
+export type LocalView = {
+  /** The songs that were added one by one, not as part of a folder. */
+  loose?: string[];
+  folders: string[];
+  songs: Song[];
+  scanning: boolean;
+  playlists: MacPlaylist[];
+};
+
 export type Snapshot = {
+  episodes: EpisodePlace[];
+  blocked: Block[];
+  local?: LocalView;
+  downloads?: Downloads;
   /** By playlist. A list that is not here has its own order. */
   sorts: Record<string, Sort>;
   settings: Settings;
+  sleep?: Sleep;
   session: Session;
   player: PlayerState;
   queue: QueueState;
@@ -329,6 +428,8 @@ export type Snapshot = {
 export type Kept = { heard: number; played: number; searches: number };
 
 export type EngineEvent =
+  | { type: 'episodes'; episodes: EpisodePlace[] }
+  | { type: 'blocked'; blocked: Block[] }
   | { type: 'session'; session: Session }
   | { type: 'settings'; settings: Settings }
   | { type: 'player'; player: PlayerState }
@@ -338,6 +439,7 @@ export type EngineEvent =
   | { type: 'detail'; view: DetailView }
   | { type: 'lyrics'; lyrics: Lyrics | null }
   | { type: 'forgotten' }
+  | { type: 'sleep'; sleep: Sleep }
   | { type: 'liked'; songId: string; liked: boolean }
   | { type: 'notice'; text: string; undo?: boolean };
 
@@ -352,12 +454,15 @@ export type Player = {
   resume: () => void;
   pause: () => void;
   seek: (seconds: number) => void;
+  speed: (rate: number) => void;
   volume: (percent: number) => void;
   loop: (on: boolean) => void;
 };
 
 /** What the player reports. */
 export type Report = {
+  speed?: number;
+  stalled?: boolean;
   id: string;
   playing: boolean;
   position: number;
@@ -384,13 +489,17 @@ export type Catalogue = {
     before?: string,
   ) => Promise<string | null>;
   removeFrom: (id: string, row: Pick<Row, 'id' | 'key'>) => Promise<void>;
-  more: (token: string) => Promise<{ rows: Row[]; more?: string }>;
+  more: (
+    token: string,
+    title: string,
+  ) => Promise<{ rows: Row[]; more?: string }>;
   like: (songId: string, liked: boolean) => Promise<void>;
   lyrics: (songId: string) => Promise<string | null>;
   artist: (id: string) => Promise<Artist>;
   grid: (id: string, params: string) => Promise<Grid>;
   /** Recommendations come in parts. `more` asks for the next one. */
   home: (more?: string) => Promise<{ shelves: Shelf[]; more?: string }>;
+  podcasts: () => Promise<Podcasts>;
   explore: () => Promise<Explore>;
   /** `hue` goes along to the pages that this one leads to. */
   mood: (params: string, hue: number) => Promise<Home>;

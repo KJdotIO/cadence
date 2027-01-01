@@ -3,10 +3,11 @@ import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { AboutArtist } from './about-artist';
 import { Art, artAddress } from './art';
 import { Icon } from './icons';
+import { cardMenu } from './menus';
 import { Page, PageError } from './page';
 import { PlayButton, playsFrom } from './play-button';
 import { SaveButton } from './save-button';
-import { ShelfRow, Tile } from './shelf';
+import { Recommendations, Tile } from './shelf';
 import { RowBones, SongList } from './song-row';
 
 import {
@@ -28,6 +29,13 @@ export function ArtistPage(props: { id: string }): JSX.Element {
   const view = () => details()[id];
   const artist = () => (view()?.detail as Artist | undefined) ?? null;
   const name = () => artist()?.title ?? hint?.card.title;
+  const card = () => ({
+    kind: 'artist' as const,
+    id,
+    title: name() ?? '',
+    about: artist()?.audience,
+    art: artist()?.art,
+  });
   void openDetail(id);
   const [shown, setShown] = createSignal(false);
 
@@ -86,7 +94,7 @@ export function ArtistPage(props: { id: string }): JSX.Element {
           <div class="hero-text">
             <h1>{name()}</h1>
             <p>{artist()?.audience ?? hint?.card.about}&#8203;</p>
-            <div class="cover-actions">
+            <div class="cover-actions" data-net>
               <PlayButton
                 disabled={!ready()}
                 here={here()}
@@ -101,16 +109,17 @@ export function ArtistPage(props: { id: string }): JSX.Element {
                 <Icon name="shuffle" size={18} />
                 Shuffle
               </button>
-              <SaveButton
-                card={{
-                  kind: 'artist',
-                  id,
-                  title: name() ?? '',
-                  about: artist()?.audience,
-                  art: artist()?.art,
-                }}
-                disabled={artist() === null}
-              />
+              <SaveButton card={card()} disabled={artist() === null} />
+              <button
+                aria-haspopup="menu"
+                aria-label="Artist options"
+                class="icon-button cover-more"
+                disabled={!name()}
+                onClick={(event) => cardMenu(event, card())}
+                type="button"
+              >
+                <Icon name="more" size={20} />
+              </button>
             </div>
           </div>
         </header>
@@ -162,7 +171,7 @@ export function ArtistPage(props: { id: string }): JSX.Element {
                   </Show>
                 </div>
                 <For each={found().shelves}>
-                  {(shelf) => <ShelfRow shelf={shelf} />}
+                  {(shelf) => <Recommendations shelf={shelf} />}
                 </For>
                 <Show when={found().description}>
                   {(words) => (

@@ -18,6 +18,10 @@ import {
   parseMood,
   parseMore,
   parsePlaylist,
+  parseShow,
+  parseChapters,
+  parseNewEpisodes,
+  parsePodcastDiscover,
   parseRadio,
   parseSearch,
   parseSuggestions,
@@ -606,7 +610,9 @@ test('sorts search results by kind, without people’s profiles', () => {
       // It is the top result already.
       artists: [],
       albums: [{ id: 'MPREb_1', about: 'Oda Finch · 2021' }],
-      episodes: [{ id: 'v5', song: { artists: ['The Talk'] } }],
+      episodes: [
+        { id: 'v5', song: { kind: 'episode', artists: ['The Talk'] } },
+      ],
     },
   });
   expect(() => parseSearch('all', {})).toThrow('No results');
@@ -639,6 +645,35 @@ test('reads suggestions', () => {
     texts: ['slow tide'],
     cards: [{ kind: 'song', id: 'v1', song: { artistIds: ['UC1'] } }],
   });
+});
+
+// With a search history, the signed-in reply puts them on a shelf instead.
+test('reads suggestions that come on a shelf, with the history', () => {
+  const offer = (name: string, query: string) => ({
+    [name]: { navigationEndpoint: { searchEndpoint: { query } } },
+  });
+  const reply = {
+    contents: [
+      {
+        sectionListRenderer: {
+          contents: [
+            {
+              musicShelfRenderer: {
+                contents: [
+                  offer('historySuggestionRenderer', 'slow tide'),
+                  offer('searchSuggestionRenderer', 'slow tide live'),
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  };
+  expect(parseSuggestions(reply).texts).toEqual([
+    'slow tide',
+    'slow tide live',
+  ]);
 });
 
 test('reads a radio, without the song that it started from', () => {
@@ -905,4 +940,218 @@ test('reads account name, handle and photo from the account menu', () => {
     avatar: 'https://lh3.googleusercontent.com/a/photo=w{size}-h{size}-l90-rj',
   });
   expect(parseAccount({})).toEqual({});
+});
+
+test('keeps video IDs in mixed and filtered search, including two performances of one title', () => {
+  const live = listed(
+    [runs('One'), runs('Video', ' • ', 'Oda Finch', ' • ', '3:11')],
+    playable('live', 'OMV'),
+  );
+  const session = listed(
+    [
+      {
+        runs: [
+          {
+            text: 'One',
+            navigationEndpoint: {
+              watchEndpoint: {
+                videoId: 'session',
+                musicVideoType: 'MUSIC_VIDEO_TYPE_UGC',
+              },
+            },
+          },
+        ],
+      },
+      runs('Oda Finch'),
+    ],
+    {
+      fixedColumns: [
+        { musicResponsiveListItemFixedColumnRenderer: { text: runs('4:02') } },
+      ],
+    },
+  );
+  const reply = (items: object[]) => ({
+    contents: {
+      sectionListRenderer: {
+        contents: [{ musicShelfRenderer: { contents: items } }],
+      },
+    },
+  });
+  const mixed = parseSearch(
+    'all',
+    reply([
+      live,
+      listed([runs('One'), runs('Song')], playable('studio', 'ATV')),
+    ]),
+    reply([item('studio')]),
+  );
+  expect(mixed.cards.videos).toMatchObject([
+    {
+      kind: 'video',
+      id: 'live',
+      song: { id: 'live', duration: 191, artists: ['Oda Finch'] },
+    },
+  ]);
+  expect(mixed.songs[0].id).toBe('studio');
+  const filtered = parseSearch('videos', reply([live, session]));
+  expect(filtered.songs).toEqual([]);
+  expect(filtered.cards.videos.map((one) => one.song?.id)).toEqual([
+    'live',
+    'session',
+  ]);
+  expect(filtered.cards.videos[1].song).toMatchObject({
+    title: 'One',
+    artists: ['Oda Finch'],
+    duration: 242,
+  });
+});
+
+test('shows open by browse ID and play episodes by video ID across pages', () => {
+  const show = {
+    musicTwoRowItemRenderer: {
+      title: runs('Weather'),
+      navigationEndpoint: { browseEndpoint: { browseId: 'MPSPcloud' } },
+    },
+  };
+  expect(
+    parseLibrary('podcasts', { gridRenderer: { items: [show] } }).cards[0],
+  ).toMatchObject({ kind: 'podcast', id: 'MPSPcloud' });
+  expect(
+    parseSearch('all', {
+      contents: {
+        sectionListRenderer: {
+          contents: [{ musicShelfRenderer: { contents: [show] } }],
+        },
+      },
+    }).cards.podcasts,
+  ).toHaveLength(1);
+  const shelf = {
+    contents: [
+      {
+        musicMultiRowListItemRenderer: {
+          title: runs('Rain'),
+          onTap: { watchEndpoint: { videoId: 'rain' } },
+          playbackProgress: {
+            musicPlaybackProgressRenderer: {
+              durationText: runs(' • ', '1 hr 2 min'),
+            },
+          },
+        },
+      },
+    ],
+    continuations: [{ nextContinuationData: { continuation: 'next' } }],
+  };
+  const page = parseShow('MPSPcloud', {
+    musicResponsiveHeaderRenderer: { title: runs('Weather') },
+    musicShelfRenderer: shelf,
+  });
+  expect(page.more).toBe('next');
+  expect(page.playlist.rows[0]).toMatchObject({
+    kind: 'episode',
+    id: 'rain',
+    artists: ['Weather'],
+    duration: 3720,
+  });
+  expect(
+    parseMore(
+      { continuationContents: { musicShelfContinuation: shelf } },
+      'Weather',
+    ).rows,
+  ).toEqual(page.playlist.rows);
+  expect(
+    parseNewEpisodes({
+      musicPlaylistShelfRenderer: { contents: [item('rain')] },
+    })[0]?.kind,
+  ).toBe('episode');
+  expect(
+    parseNewEpisodes({
+      musicShelfRenderer: {
+        contents: [
+          {
+            musicMultiRowListItemRenderer: {
+              title: runs('Drizzle'),
+              secondTitle: runs('Weather'),
+              onTap: { watchEndpoint: { videoId: 'drizzle' } },
+              playbackProgress: {
+                musicPlaybackProgressRenderer: {
+                  durationText: runs('45 sec'),
+                },
+              },
+            },
+          },
+        ],
+      },
+    })[0],
+  ).toMatchObject({
+    kind: 'episode',
+    id: 'drizzle',
+    artists: ['Weather'],
+    duration: 45,
+  });
+});
+
+test('keeps recommended shows and episodes, and leaves other parts out', () => {
+  const runs = (...all: string[]) => ({ runs: all.map((text) => ({ text })) });
+  const part = (title: string, contents: unknown[]) => ({
+    musicCarouselShelfRenderer: {
+      header: {
+        musicCarouselShelfBasicHeaderRenderer: { title: runs(title) },
+      },
+      contents,
+    },
+  });
+  const found = parsePodcastDiscover({
+    contents: [
+      part('Popular shows', [
+        {
+          musicTwoRowItemRenderer: {
+            title: runs('Weather'),
+            navigationEndpoint: { browseEndpoint: { browseId: 'MPSPcloud' } },
+          },
+        },
+      ]),
+      part('Popular episodes', [
+        {
+          musicMultiRowListItemRenderer: {
+            title: runs('Rain'),
+            secondTitle: runs('Weather'),
+            onTap: { watchEndpoint: { videoId: 'rain' } },
+            subtitle: runs('439K views', ' • ', '1d ago'),
+            description: runs('All about rain.'),
+          },
+        },
+      ]),
+      part('Nothing to show', []),
+    ],
+  });
+  expect(found.map(({ title }) => title)).toEqual([
+    'Popular shows',
+    'Popular episodes',
+  ]);
+  expect(found[0].cards[0]).toMatchObject({ kind: 'podcast', id: 'MPSPcloud' });
+  expect(found[1].songs[0]).toMatchObject({
+    id: 'rain',
+    artists: ['Weather'],
+    when: '1d ago',
+    about: 'All about rain.',
+  });
+});
+
+test('reads chapters once, from the first panel that has them', () => {
+  const chapter = (title: string, start?: number) => ({
+    macroMarkersListItemRenderer: {
+      title: { simpleText: title },
+      onTap: { watchEndpoint: { startTimeSeconds: start } },
+    },
+  });
+  const panel = {
+    engagementPanelSectionListRenderer: {
+      content: [chapter('Intro'), chapter('News', 90)],
+    },
+  };
+  expect(parseChapters({ engagementPanels: [panel, panel] })).toEqual([
+    { time: 0, title: 'Intro' },
+    { time: 90, title: 'News' },
+  ]);
+  expect(parseChapters({})).toEqual([]);
 });

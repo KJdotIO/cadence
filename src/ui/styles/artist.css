@@ -97,7 +97,7 @@
 
 .hero-face {
   flex: none;
-  border-radius: 50%;
+  border-radius: 8px;
 }
 
 .best:has(> .latest) {

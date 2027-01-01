@@ -10,6 +10,7 @@ import {
 } from 'solid-js';
 
 import { artAddress, bestArt } from './art';
+import { Chapters } from './chapters';
 import { Controls, LikeButton, Volume } from './controls';
 import { Icon } from './icons';
 import { Lyrics } from './lyrics';
@@ -19,7 +20,7 @@ import { Queue } from './queue';
 import { SeekBar } from './seek-bar';
 import { Slide } from './slide';
 
-import { type Panel, player, queue } from '../client';
+import { attended, type Panel, player, queue, settings } from '../client';
 import { NEUTRAL, type Palette, readPalette } from '../colour';
 import { calm, createFlight, spring } from '../motion';
 
@@ -165,6 +166,16 @@ const createArrival = (
 export function NowPlaying(props: RoomProps): JSX.Element {
   let room!: HTMLElement;
   let art!: HTMLDivElement;
+  let stage!: HTMLDivElement;
+
+  // The lyrics line up with this column, and its height changes with the song.
+  onMount(() => {
+    const sizes = new ResizeObserver(() =>
+      room.style.setProperty('--stage', `${stage.offsetHeight}px`),
+    );
+    sizes.observe(stage);
+    onCleanup(() => sizes.disconnect());
+  });
   const cover = createCover();
   const settled = createArrival(props, {
     room: () => room,
@@ -175,6 +186,14 @@ export function NowPlaying(props: RoomProps): JSX.Element {
   const toggle = (panel: Panel) =>
     props.setPanel(props.panel === panel ? null : panel);
   const waiting = () => queue().entries.length - queue().index - 1;
+  // An episode's picture is often a wide frame, which a square would cut.
+  const [wide, setWide] = createSignal(false);
+  const measure = (event: Event) => {
+    const { naturalWidth, naturalHeight } = event.target as HTMLImageElement;
+    setWide(
+      player().song?.kind === 'episode' && naturalWidth > naturalHeight * 1.3,
+    );
+  };
 
   const menu = (event: MouseEvent): void => {
     const { song, uid } = player();
@@ -186,9 +205,11 @@ export function NowPlaying(props: RoomProps): JSX.Element {
     <section
       aria-label="Now Playing"
       class="room"
+      data-moving={player().status === 'playing' && attended() ? '' : undefined}
       data-panel={props.panel ?? undefined}
       data-state="closed"
       data-still={props.still ? '' : undefined}
+      data-wide={wide() ? '' : undefined}
       ref={room}
       style={{ '--fill': cover().palette.fill ?? 'rgb(255 255 255 / 0.92)' }}
       tabindex="-1"
@@ -203,7 +224,14 @@ export function NowPlaying(props: RoomProps): JSX.Element {
             <div
               class="wash"
               style={{ '--a': wash[0], '--b': wash[1], '--c': wash[2] }}
-            />
+            >
+              {/* Small layers, scaled up, so that they cost little. */}
+              <Show when={settings().ambience && !settings().lighter}>
+                <i class="pool" />
+                <i class="pool" />
+                <i class="pool" />
+              </Show>
+            </div>
           )}
         </Fade>
       </div>
@@ -220,11 +248,13 @@ export function NowPlaying(props: RoomProps): JSX.Element {
         </button>
         <div class="room-tools">
           <button
-            aria-label="Lyrics"
+            aria-label={
+              player().song?.kind === 'episode' ? 'Transcript' : 'Lyrics'
+            }
             aria-pressed={props.panel === 'lyrics'}
             class="icon-button"
             onClick={() => toggle('lyrics')}
-            title="Lyrics"
+            title={player().song?.kind === 'episode' ? 'Transcript' : 'Lyrics'}
             type="button"
           >
             <Icon name="lyrics" size={18} />
@@ -243,7 +273,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
         </div>
       </header>
 
-      <div class="room-stage">
+      <div class="room-stage" ref={stage}>
         <div
           class="room-art"
           data-paused={
@@ -256,7 +286,12 @@ export function NowPlaying(props: RoomProps): JSX.Element {
             <Fade key={cover().art ?? 'none'} time={240} value={cover().art}>
               {(address) =>
                 address ? (
-                  <img alt="" crossorigin="anonymous" src={address} />
+                  <img
+                    alt=""
+                    crossorigin="anonymous"
+                    onLoad={measure}
+                    src={address}
+                  />
                 ) : (
                   <div class="room-nothing">
                     <Icon name="note" size={96} />
@@ -267,6 +302,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
           </div>
         </div>
         <div class="room-below">
+          <Chapters />
           <div class="room-names" onContextMenu={menu}>
             <div>
               <h1>

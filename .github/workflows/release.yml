@@ -54,6 +54,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm check
+          pnpm test:images
           # A full release reaches everyone, so it also waits for the app tests.
           if [[ "$VERSION" != *-* ]]; then pnpm test:app; fi
           pnpm dist
@@ -77,6 +78,17 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: dmg
+      # Installed apps only take a disk image signed with this key.
+      - env:
+          KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$KEY" > "$key"
+          for dmg in ./*.dmg; do
+            openssl pkeyutl -sign -rawin -inkey "$key" -in "$dmg" -out "$dmg.sig"
+          done
+
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -91,6 +103,6 @@ jobs:
           if [[ -n "$previous" ]]; then
             flags+=(--notes-start-tag "$previous")
           fi
-          gh release create "v$VERSION" ./*.dmg \
+          gh release create "v$VERSION" ./*.dmg ./*.dmg.sig \
             --target "$GITHUB_SHA" --title "Cadence $VERSION" \
             --generate-notes "${flags[@]}"

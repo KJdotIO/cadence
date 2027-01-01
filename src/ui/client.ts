@@ -1,8 +1,10 @@
 import {
   batch,
+  createEffect,
   createMemo,
   createRoot,
   createSignal,
+  on,
   onCleanup,
 } from 'solid-js';
 
@@ -14,23 +16,33 @@ import { readSide, readSidebar } from '@/engine/sidebar';
 import type {
   AccountsState,
   Card,
+  Chapter,
   DetailView,
   EngineEvent,
   LibraryView,
   PlaylistView,
   Song,
+  Sleep,
   Snapshot,
   Sort,
+  Downloads,
+  LocalView,
   Update,
 } from '@/engine/types';
 import type { Commands, ShellEvent } from '@/shell/commands';
 
 /** What the interface shows, and how it asks for things to happen. */
 
+// This module holds everything that is known. A changed copy of it would know
+// nothing, so in dev mode the whole window starts again instead.
+import.meta.hot?.accept(() => window.location.reload());
+
 export type Panel = 'lyrics' | 'queue' | null;
 
 export type Bridge = {
   platform: string;
+  /** Adds the folders among dropped files. Not there in the demo. */
+  dropFolders?: (files: File[]) => void;
   send: (name: string, args: unknown[]) => Promise<unknown>;
   listen: (hear: (event: EngineEvent | ShellEvent) => void) => void;
 };
@@ -38,6 +50,8 @@ export type Bridge = {
 let bridge: Bridge;
 
 const empty: Snapshot = {
+  blocked: [],
+  episodes: [],
   settings: readSettings(null),
   session: 'starting',
   player: {
@@ -75,9 +89,25 @@ const [notice, setNotice] = createSignal<{
   text: string;
   undo: boolean;
 } | null>(null);
+const [episodes, setEpisodes] = createSignal(empty.episodes);
+const [blocked, setBlocked] = createSignal(empty.blocked);
+export { blocked };
 const [settings, setSettings] = createSignal(empty.settings);
 const [version, setVersion] = createSignal('');
 const [update, setUpdate] = createSignal<Update | null>(null);
+const [local, setLocal] = createSignal<LocalView>({
+  folders: [],
+  songs: [],
+  scanning: false,
+  playlists: [],
+});
+const [downloads, setDownloads] = createSignal<Downloads>({
+  folder: '',
+  saved: {},
+  bytes: 0,
+  pending: [],
+  failed: [],
+});
 const [accounts, setAccounts] = createSignal<AccountsState>({
   active: 'default',
   list: [],
@@ -211,9 +241,12 @@ export {
   accounts,
   accountsFocus,
   details,
+  episodes,
   generation,
   known,
   library,
+  downloads,
+  local,
   lyrics,
   notice,
   place,
@@ -225,6 +258,17 @@ export {
   version,
   views,
 };
+/** Whether there is a network, and whether it has only just come back. */
+const [online, setOnline] = createSignal(navigator.onLine);
+const [back, setBack] = createSignal(false);
+export { back };
+/** Nothing that needs the internet can be used now. */
+const [sleep, setSleep] = createSignal<Sleep>(null);
+/** When the music stops by itself. */
+export { sleep };
+
+export const offline = (): boolean => !online() || session() === 'offline';
+
 const [moved, setMoved] = createSignal('');
 /** Where a song went in the queue, for somebody who cannot see it. */
 export { moved };
@@ -442,8 +486,56 @@ createRoot(() => {
 export const position = (): number => {
   const now = player();
   if (now.status !== 'playing') return now.position;
-  const later = now.position + Math.max(0, clock() - now.at) / 1000;
+  const later =
+    now.position + (Math.max(0, clock() - now.at) * (now.speed ?? 1)) / 1000;
   return now.duration > 0 ? Math.min(later, now.duration) : later;
+};
+
+/** How far lyrics are moved for one song, on top of the setting for all. */
+const NUDGES = 'lyrics-nudges';
+const [nudges, setNudges] = createSignal<Record<string, number>>(
+  JSON.parse(localStorage.getItem(NUDGES) ?? '{}') as Record<string, number>,
+);
+export const nudge = (): number => nudges()[player().song?.id ?? ''] ?? 0;
+export const setNudge = (ms: number): void => {
+  const id = player().song?.id;
+  if (!id) return;
+  const { [id]: _, ...others } = nudges();
+  const next = ms === 0 ? others : { ...others, [id]: ms };
+  localStorage.setItem(NUDGES, JSON.stringify(next));
+  setNudges(next);
+};
+/** Milliseconds that the lines of this song are moved altogether. */
+export const lyricsShift = (): number => settings().lyricsDelay + nudge();
+
+/** The parts of the episode or video that plays, if it has any. */
+const [chapters, setChapters] = createSignal<Chapter[]>([]);
+export { chapters };
+createRoot(() => {
+  const video = createMemo(() => {
+    const { song } = player();
+    return song?.kind ? (song.episodeId ?? song.id) : null;
+  });
+  createEffect(
+    on(video, (id) => {
+      setChapters([]);
+      if (!id) return;
+      void send('chapters', id).then(
+        (found) => video() === id && setChapters((found as Chapter[]) ?? []),
+      );
+    }),
+  );
+});
+
+/**
+ * Where the song is this instant. `position` steps a few times a second, which
+ * would start an animation late by a different amount each time.
+ */
+export const exact = (): number => {
+  const { status, position: from, at, speed } = player();
+  return status === 'playing'
+    ? from + ((Date.now() - at) * (speed ?? 1)) / 1000
+    : from;
 };
 
 /** Goes to a moment at once, without waiting for the player to say so. */
@@ -459,6 +551,8 @@ export const seek = (seconds: number): void => {
 type Listener = (event: ShellEvent) => void;
 const listeners = new Set<Listener>();
 /** Hears what the menus and the small player ask, also from before. */
+export const dropFolders = (files: File[]) => bridge.dropFolders?.(files);
+
 export const onShell = (hear: Listener) => {
   listeners.add(hear);
   void send('opened').then((event) => event && hear(event as ShellEvent));
@@ -467,9 +561,14 @@ export const onShell = (hear: Listener) => {
 
 const take = (snapshot: Snapshot) =>
   batch(() => {
+    setEpisodes(snapshot.episodes);
+    setBlocked(snapshot.blocked);
     setSettings(snapshot.settings);
+    setSleep(snapshot.sleep ?? null);
     setVersion(snapshot.version ?? '');
     setUpdate(snapshot.update ?? null);
+    if (snapshot.local) setLocal(snapshot.local);
+    if (snapshot.downloads) setDownloads(snapshot.downloads);
     setAccounts(snapshot.accounts ?? { active: 'default', list: [] });
     setSession(snapshot.session);
     setPlayer(snapshot.player);
@@ -493,6 +592,22 @@ const reload = async () => {
 
 export const connect = async (to: Bridge): Promise<void> => {
   bridge = to;
+  let gone: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener('offline', () => {
+    clearTimeout(gone);
+    setBack(false);
+    setOnline(false);
+  });
+  window.addEventListener('online', () => {
+    setOnline(true);
+    setBack(true);
+    gone = setTimeout(() => setBack(false), 3000);
+    // Whatever failed meanwhile is asked for again, without being told.
+    void send('reconnect');
+    for (const id of Object.keys(views())) void openPlaylist(id);
+    for (const id of Object.keys(details())) void openDetail(id);
+    void send('openLibrary');
+  });
   bridge.listen((event) => {
     switch (event.type) {
       case 'session':
@@ -502,6 +617,12 @@ export const connect = async (to: Bridge): Promise<void> => {
           for (const id of Object.keys(views())) void openPlaylist(id);
           for (const id of Object.keys(details())) void openDetail(id);
         }
+        break;
+      case 'episodes':
+        setEpisodes(event.episodes);
+        break;
+      case 'blocked':
+        setBlocked(event.blocked);
         break;
       case 'settings':
         setSettings(event.settings);
@@ -529,6 +650,8 @@ export const connect = async (to: Bridge): Promise<void> => {
         break;
       case 'forgotten':
         batch(() => {
+          setEpisodes([]);
+          setBlocked([]);
           setGeneration((count) => count + 1);
           setPath({ steps: [], at: -1 });
           showPanel(null);
@@ -542,6 +665,9 @@ export const connect = async (to: Bridge): Promise<void> => {
           setNotice(null);
         });
         break;
+      case 'sleep':
+        setSleep(event.sleep);
+        break;
       case 'liked':
         setLikes(new Map(likes()).set(event.songId, event.liked));
         break;
@@ -550,6 +676,12 @@ export const connect = async (to: Bridge): Promise<void> => {
         break;
       case 'update':
         setUpdate(event.update);
+        break;
+      case 'local':
+        setLocal(event.local);
+        break;
+      case 'downloads':
+        setDownloads(event.downloads);
         break;
       case 'accounts':
         setAccounts(event.accounts);

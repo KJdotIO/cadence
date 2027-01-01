@@ -5,11 +5,11 @@ import { app } from 'electron';
 const MOST = 100_000;
 
 /**
- * Notes when Cadence starts, quits and loses a part of itself, and nothing
- * else. A start without a quit before it means that something ended Cadence
+ * Notes when Cadence starts, quits and loses a part of itself, and what became
+ * of ads while they are blocked. Never what was played. A start without a quit before it means that something ended Cadence
  * from outside, which leaves no other trace.
  */
-export const keepDiary = (file: string): void => {
+export const keepDiary = (file: string): ((what: string) => void) => {
   const note = (what: string) => {
     try {
       const size = statSync(file, { throwIfNoEntry: false })?.size ?? 0;
@@ -37,4 +37,5 @@ export const keepDiary = (file: string): void => {
   process.on('uncaughtExceptionMonitor', (error) =>
     note(`error: ${error.stack ?? error.message}`),
   );
+  return note;
 };

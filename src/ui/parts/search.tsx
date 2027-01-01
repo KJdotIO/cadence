@@ -11,6 +11,7 @@ import {
   Switch,
 } from 'solid-js';
 
+import { readLink } from '@/engine/links';
 import { type Only, readPlace, searchPlace } from '@/engine/places';
 
 import { Art } from './art';
@@ -23,6 +24,8 @@ import { RowBones, SongList } from './song-row';
 import {
   details,
   openDetail,
+  player,
+  say,
   searchCalls,
   send,
   session,
@@ -30,14 +33,17 @@ import {
   showCard,
 } from '../client';
 
+import type { Opened } from '../../shell/commands';
 import type { Recent, Results, Row } from '@/engine/types';
 
 const filters: [Only, string][] = [
   ['all', 'All'],
   ['songs', 'Songs'],
+  ['videos', 'Videos'],
   ['artists', 'Artists'],
   ['albums', 'Albums'],
   ['playlists', 'Playlists'],
+  ['podcasts', 'Podcasts'],
   ['episodes', 'Episodes'],
 ];
 
@@ -77,13 +83,35 @@ export function SearchPage(props: { id: string }): JSX.Element {
   onMount(() => !query() && focus());
   createEffect(on(searchCalls, focus, { defer: true }));
 
-  const offers = createOffers(() => (typing() ? typed().trim() : ''));
+  const offers = createOffers(() =>
+    typing() && !link() ? typed().trim() : '',
+  );
   const { texts, flat } = offers;
   createEffect(on(typed, () => setActive(null)));
 
+  const link = () => readLink(typed()) !== null;
+  /** Which search or link was the last one. */
+  let asked = 0;
+  const open = async (text: string) => {
+    field.blur();
+    const mine = ++asked;
+    const opened = (await send('openLink', text.trim())) as Opened | undefined;
+    if (!opened || mine !== asked) return;
+    if ('problem' in opened) return void say(opened.problem);
+    setTyped(query());
+    if ('place' in opened) show(opened.place);
+    else if ('words' in opened) lookUp(opened.words);
+  };
+  /** Somebody typed it, so it can be a link. */
   const search = (words: string) => {
+    if (readLink(words)) void open(words);
+    else lookUp(words);
+  };
+  /** Words to search for, and never more than that. */
+  const lookUp = (words: string) => {
     const wanted = words.trim();
     if (!wanted) return;
+    asked++;
     field.blur();
     setTyped(wanted);
     void send('noteSearch', wanted);
@@ -95,6 +123,11 @@ export function SearchPage(props: { id: string }): JSX.Element {
       return;
     }
     const card = cardOf(option);
+    // The song that is on pauses and plays on, and does not start again.
+    if (card.song && card.song.id === player().song?.id) {
+      void send('toggle');
+      return;
+    }
     void send('noteChoice', card);
     showCard(card, line?.querySelector('.art') ?? null);
   };
@@ -156,7 +189,7 @@ export function SearchPage(props: { id: string }): JSX.Element {
             autocomplete="off"
             onInput={(event) => setTyped(event.currentTarget.value)}
             onKeyDown={keys}
-            placeholder="Songs, artists, albums and more"
+            placeholder="Songs, artists, podcasts and more"
             ref={field}
             role="combobox"
             spellcheck={false}
@@ -192,6 +225,20 @@ export function SearchPage(props: { id: string }): JSX.Element {
               : `Results for “${query()}”`}
         </h1>
         <Switch>
+          <Match when={link()}>
+            <div class="message">
+              <strong>Open this link</strong>
+              <span>Press Return, or use the button.</span>
+              <button
+                class="button"
+                data-plain
+                onClick={() => void open(typed())}
+                type="button"
+              >
+                Open
+              </button>
+            </div>
+          </Match>
           <Match when={typing() && typed().trim()}>
             <Offers
               active={active()}
@@ -325,7 +372,7 @@ function Answer(props: { query: string; results: Results }): JSX.Element {
   const play = (song: Row) => void send('playSong', song);
   const cards = () => all().cards;
   const shelf = (only: keyof Results['cards'], title: string) => (
-    <Show when={cards()[only].length > 0}>
+    <Show when={cards()[only]?.length > 0}>
       <ShelfRow
         shelf={{
           title,
@@ -399,7 +446,20 @@ function Answer(props: { query: string; results: Results }): JSX.Element {
             </Show>
           </div>
           {pair(['artists', 'Artists'], ['albums', 'Albums'])}
-          {pair(['playlists', 'Playlists'], ['episodes', 'Episodes'])}
+          {shelf('videos', 'Videos')}
+          {shelf('playlists', 'Playlists')}
+          {pair(['podcasts', 'Podcasts'], ['episodes', 'Episodes'])}
+        </Match>
+        <Match when={all().only === 'podcasts'}>
+          <Show when={cards().podcasts.length}>
+            <section class="shelf">
+              <header>
+                <h2>Shows</h2>
+              </header>
+              <Tiles cards={cards().podcasts} />
+            </section>
+          </Show>
+          {shelf('episodes', 'Episodes')}
         </Match>
         <Match when={all().only === 'songs'}>
           <SongList label="Songs" onPlay={play} songs={all().songs} />

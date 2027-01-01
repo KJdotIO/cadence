@@ -152,7 +152,7 @@
   content: '';
   position: absolute;
   inset: 2px auto 2px 2px;
-  width: calc((100% - 4px) / 3);
+  width: calc((100% - 4px) / var(--of, 3));
   background: light-dark(#fff, rgb(255 255 255 / 0.16));
   border-radius: 7px;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);

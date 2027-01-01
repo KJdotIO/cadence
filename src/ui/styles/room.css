@@ -46,6 +46,70 @@
     radial-gradient(150% 100% at 50% 104%, var(--c), transparent 84%), #0b0b0e;
 }
 
+/* Three pools of the cover's colours, which drift while music plays. */
+.pool {
+  --size: 28vmax;
+
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  background: radial-gradient(closest-side, var(--colour), transparent);
+  border-radius: 50%;
+  animation: drift 17s ease-in-out infinite alternate paused;
+}
+
+.pool:nth-child(1) {
+  --colour: color-mix(in oklab, var(--a), #fff 26%);
+  --via: translate(36vw, 8vh) scale(2.8);
+  --to: translate(46vw, 46vh) scale(1.8);
+
+  top: -4vh;
+  left: -2vw;
+  transform: scale(2);
+}
+
+.pool:nth-child(2) {
+  --colour: color-mix(in oklab, var(--b), #fff 22%);
+  --via: translate(-18vw, 46vh) scale(1.8);
+  --to: translate(-52vw, 22vh) scale(2.6);
+
+  top: -6vh;
+  right: 0;
+  transform: scale(2.6);
+  animation-duration: 23s;
+}
+
+.pool:nth-child(3) {
+  --colour: color-mix(in oklab, var(--c), #fff 22%);
+  --via: translate(-6vw, -46vh) scale(1.8);
+  --to: translate(48vw, -20vh) scale(2.8);
+
+  bottom: -4vh;
+  left: 14vw;
+  transform: scale(2.6);
+  animation-duration: 20s;
+}
+
+@keyframes drift {
+  50% {
+    transform: var(--via);
+  }
+
+  to {
+    transform: var(--to);
+  }
+}
+
+.room[data-state='open'][data-moving] .pool {
+  animation-play-state: running;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pool {
+    display: none;
+  }
+}
+
 /* A little grain hides the steps in dark gradients. */
 .room-wash::after {
   content: '';
@@ -97,6 +161,26 @@
   border-radius: 12px;
   transform-origin: 0 0;
   will-change: transform;
+}
+
+/* The box stays square for its flight from the bar. The picture takes the
+   lower 16:9 of it, and the whole moves up to stay in the middle. */
+.room[data-wide] .room-cover,
+.room[data-wide] .room-art::before {
+  top: 43.75%;
+}
+
+.room[data-wide] .room-stage {
+  margin-top: calc(10px - var(--art) * 0.22);
+}
+
+/* The empty part of the box must not take presses meant for the top bar. */
+.room[data-wide] .room-art {
+  pointer-events: none;
+}
+
+.room[data-wide] .room-cover {
+  pointer-events: auto;
 }
 
 /* The shadow belongs to the room, so it fades with it. */
@@ -353,6 +437,28 @@
   }
 }
 
+/* The words start level with the top of the artwork and stop level with the
+   foot of the controls under it. */
+@media (width >= 760px) and (height >= 460px) {
+  .room-panel {
+    --words-above: calc(
+      50vh + 10px - var(--stage, 100vh - 160px) / 2 - var(--toolbar)
+    );
+    --words-below: calc(50vh - 10px - var(--stage, 100vh - 160px) / 2);
+  }
+
+  /* A video's picture is lower in its box, and the box sits higher. */
+  .room[data-wide] .room-panel {
+    --words-above: calc(
+      50vh + 10px - var(--stage, 100vh - 160px) / 2 - var(--toolbar) +
+        var(--art) * 0.22
+    );
+    --words-below: calc(
+      50vh - 10px - var(--stage, 100vh - 160px) / 2 + var(--art) * 0.22
+    );
+  }
+}
+
 /* Lyrics */
 
 .lyrics {
@@ -361,9 +467,10 @@
 }
 
 .lyrics-view {
-  height: 100%;
+  height: calc(100% - var(--words-above, 0px) - var(--words-below, 0px));
+  margin-top: var(--words-above, 0);
   overflow: clip;
-  mask-image: linear-gradient(transparent, #000 14%, #000 78%, transparent 98%);
+  mask-image: linear-gradient(transparent, #000 14%, #000 80%, transparent);
 }
 
 .lyrics-column {
@@ -391,19 +498,84 @@
 
 /* The current line comes forward. Its size is a transform, so that the words
    never wrap differently. */
-.lyrics-line span {
+.lyrics-line > span {
   display: block;
+  /* A held word is set in separate letters, and may not change width. */
+  font-kerning: none;
+  font-variant-ligatures: none;
   opacity: 0.4;
   transform: scale(0.94);
   transform-origin: 0 50%;
   transition:
-    opacity 280ms ease,
-    transform 460ms var(--spring);
+    opacity 420ms ease,
+    filter 600ms ease,
+    transform 520ms var(--spring);
 }
 
-.lyrics-line[aria-current] span {
+.lyrics-line[aria-current] > span {
   opacity: 1;
   transform: none;
+  /* A faint light around the line that is sung. */
+  filter: drop-shadow(0 0 14px rgb(255 255 255 / 0.24));
+}
+
+:root[data-lighter] .lyrics-line[aria-current] > span {
+  filter: none;
+}
+
+/* Only the transparent copy glows. Its shadow is painted once. */
+.lyrics-hold {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.lyrics-letter {
+  position: relative;
+  display: inline-block;
+}
+.lyrics-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  color: transparent;
+  text-shadow:
+    0 0 0.22em white,
+    0 0 0.48em rgb(255 255 255 / 0.65);
+}
+.lyrics-glow::before {
+  content: attr(data-word);
+}
+/* A word fills from the left as it is sung. */
+.lyrics-word {
+  color: transparent;
+  /* A soft edge, so that the fill washes over the word. */
+  background: linear-gradient(
+      90deg,
+      var(--ink) 40%,
+      color-mix(in srgb, var(--ink) 35%, transparent) 60%
+    )
+    100% 0 / 250% 100%;
+  background-clip: text;
+  animation: sung linear both;
+  box-decoration-break: clone;
+}
+
+@keyframes sung {
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* The word lights at once, where movement is not wanted. */
+:root[data-lighter] .lyrics-word {
+  animation-timing-function: step-start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-word {
+    animation-timing-function: step-start;
+  }
 }
 
 .lyrics-line:active {
@@ -415,11 +587,11 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .lyrics-line:hover span {
+  .lyrics-line:hover > span {
     opacity: 0.75;
   }
 
-  .lyrics-line[aria-current]:hover span {
+  .lyrics-line[aria-current]:hover > span {
     opacity: 1;
   }
 }
@@ -449,20 +621,9 @@
   transition-duration: 320ms, 460ms;
 }
 
-.lyrics-break[data-now] b {
-  animation: breathe 1.8s ease-in-out infinite alternate;
-}
-
 .lyrics-break b {
   display: inline-flex;
   gap: 8px;
-  transform-origin: 50% 50%;
-}
-
-@keyframes breathe {
-  to {
-    transform: scale(1.14);
-  }
 }
 
 .lyrics-break i {
@@ -470,7 +631,35 @@
   height: 10px;
   background: var(--ink);
   border-radius: 50%;
-  transition: opacity 300ms linear;
+  opacity: 0.25;
+}
+
+.lyrics-break[data-now] i {
+  animation:
+    dot-fill linear both,
+    dot-breathe ease-in-out infinite alternate both;
+}
+
+@keyframes dot-fill {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dot-breathe {
+  from {
+    transform: scale(0.84);
+  }
+
+  to {
+    transform: scale(1.16);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-break[data-now] i {
+    animation-name: dot-fill, none;
+  }
 }
 
 .lyrics-from {
@@ -482,7 +671,7 @@
 
 .lyrics-back {
   position: absolute;
-  bottom: 28px;
+  bottom: calc(var(--words-below, 0px) + 16px);
   left: 16px;
   height: 32px;
   font-size: 12px;
@@ -505,7 +694,8 @@
 }
 
 .lyrics-plain {
-  height: 100%;
+  height: calc(100% - var(--words-above, 0px) - var(--words-below, 0px));
+  margin-top: var(--words-above, 0);
   padding: 24px 16px 96px;
   font-size: 17px;
   font-weight: 500;
@@ -823,5 +1013,156 @@
 
   .lyrics-break[data-now] b {
     animation: none;
+  }
+}
+
+.queue-head > .queue-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.chapter-now {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-bottom: 8px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgb(255 255 255 / 0.14);
+  border-radius: 20px;
+}
+.menu.chapter-menu {
+  max-width: 360px;
+  max-height: min(360px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chapter-menu .menu-item {
+  gap: 10px;
+}
+.chapter-time {
+  min-width: 7ch;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
+.chapter-menu [data-now] {
+  font-weight: 700;
+}
+.lyrics-nudge {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.lyrics-nudge[data-open] {
+  padding: 2px 4px;
+  background: var(--overlay-solid);
+  border: 1px solid var(--edge-strong);
+  border-radius: 999px;
+  box-shadow: var(--shadow-floating);
+}
+.lyrics-nudge .button {
+  height: 28px;
+  font-size: 12px;
+}
+/* Nothing over the words until the pointer or the keyboard is among them. */
+.lyrics-nudge:not([data-open]) {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.lyrics:is(:hover, :focus-within) .lyrics-nudge:not([data-open]) {
+  opacity: 1;
+}
+.lyrics-nudge output {
+  min-width: 11ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A transcript is read, so it is set as text and can be selected. */
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.transcript-tools {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 16px;
+}
+.transcript-tools .filter {
+  width: min(280px, 60%);
+}
+.transcript-tools .button {
+  height: 30px;
+  font-size: 12px;
+}
+.transcript-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 16px 30%;
+  mask-image: linear-gradient(transparent, #000 24px, #000 90%, transparent);
+  cursor: text;
+  user-select: text;
+}
+.transcript-view section {
+  max-width: 62ch;
+  margin-bottom: 20px;
+  content-visibility: auto;
+  contain-intrinsic-height: auto 180px;
+}
+.transcript-view h3 {
+  margin: 12px 0 16px;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.transcript-time {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  cursor: pointer;
+  user-select: none;
+}
+.transcript-view p {
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.transcript-view span {
+  border-radius: 4px;
+  box-decoration-break: clone;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+.transcript-view span[aria-current] {
+  color: var(--ink);
+  background: var(--pressed);
+}
+.transcript-view mark {
+  color: #1c1c1e;
+  background: #ffd60a;
+  border-radius: 3px;
+}
+.transcript-view .transcript-note {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  .transcript-time:hover {
+    color: var(--ink);
   }
 }

@@ -10,16 +10,25 @@ import {
   Switch,
 } from 'solid-js';
 
-import { homePlace } from '@/engine/places';
+import { homePlace, podcastsPlace } from '@/engine/places';
 
 import { Art } from './art';
+import { EpisodeCard } from './episode-card';
 import { Swap } from './icons';
 import { cardMenu } from './menus';
 import { Page, PageError } from './page';
-import { isOn, playCard, ShelfRow, TileBones } from './shelf';
+import {
+  isOn,
+  playCard,
+  Recommendations,
+  TileBones,
+  ShelfRow,
+  Waiting,
+} from './shelf';
 
 import {
   details,
+  episodes,
   openDetail,
   player,
   send,
@@ -27,12 +36,14 @@ import {
   showCard,
 } from '../client';
 
-import type { Card, Home } from '@/engine/types';
+import type { Card, Home, Podcasts, Row } from '@/engine/types';
 
 const names: Partial<Record<Card['kind'], string>> = {
   album: 'Album',
   playlist: 'Playlist',
   song: 'Song',
+  video: 'Video',
+  episode: 'Episode',
 };
 
 /** Something played lately. The last one leads, because most people go on where
@@ -77,6 +88,7 @@ function Recent(props: { card: Card; lead: boolean }): JSX.Element {
       <button
         aria-label={`${sounding() ? 'Pause' : 'Play'} ${card().title}`}
         class="tile-play"
+        data-net
         onClick={() => playCard(card())}
         // The song itself is a button that does the same.
         tabindex={card().song ? -1 : undefined}
@@ -102,11 +114,13 @@ export function HomePage(): JSX.Element {
     () => (view()?.detail as Home | undefined)?.shelves ?? [],
   );
 
-  const ready = () => played() !== undefined && shelves().length > 0;
+  const ready = () =>
+    played() !== undefined && (episodes().length > 0 || shelves().length > 0);
 
   return (
     <Page after={70} id={homePlace} ready={ready()} title="Home">
       <h1 class="page-title">Home</h1>
+      <ContinueListening />
       <Show when={played()}>
         {(cards) => (
           <>
@@ -125,7 +139,7 @@ export function HomePage(): JSX.Element {
             <Switch>
               <Match when={shelves().length > 0}>
                 <For each={shelves()}>
-                  {(shelf) => <ShelfRow shelf={shelf} />}
+                  {(shelf) => <Recommendations shelf={shelf} />}
                 </For>
               </Match>
               <Match
@@ -144,6 +158,80 @@ export function HomePage(): JSX.Element {
                 </div>
               </Match>
             </Switch>
+          </>
+        )}
+      </Show>
+    </Page>
+  );
+}
+
+function ContinueListening(): JSX.Element {
+  // By id, so that a card stays as its place in the episode moves.
+  const songs = createMemo(() =>
+    episodes().map(({ song }) => ({ ...song, key: song.id, playable: true })),
+  );
+  return (
+    <Show when={songs().length}>
+      <Episodes songs={songs()} title="Continue listening" />
+    </Show>
+  );
+}
+
+function Episodes(props: { songs: Row[]; title: string }): JSX.Element {
+  return (
+    <section aria-label={props.title} class="shelf">
+      <header>
+        <h2>{props.title}</h2>
+      </header>
+      <div class="episode-grid">
+        <For each={props.songs.map((song) => song.id)}>
+          {(_, i) => <EpisodeCard song={props.songs[i()]} />}
+        </For>
+      </div>
+    </section>
+  );
+}
+
+export function PodcastsPage(): JSX.Element {
+  void openDetail(podcastsPlace);
+  const view = () => details()[podcastsPlace]?.detail as Podcasts | undefined;
+  return (
+    <Page after={70} id={podcastsPlace} ready={!!view()} title="Podcasts">
+      <h1 class="page-title">Podcasts</h1>
+      <ContinueListening />
+      <Show
+        fallback={<Waiting id={podcastsPlace} what="Podcasts" />}
+        when={view()}
+      >
+        {(data) => (
+          <>
+            <Show
+              fallback={
+                <p class="podcast-empty">
+                  Shows you save on YouTube Music will appear here.
+                </p>
+              }
+              when={data().shows.length}
+            >
+              <ShelfRow shelf={{ title: 'Your shows', cards: data().shows }} />
+            </Show>
+            <Show when={data().songs.length}>
+              <Episodes songs={data().songs} title="New episodes" />
+            </Show>
+            <For each={data().discover}>
+              {(part) => (
+                <>
+                  <Show when={part.cards.length}>
+                    <ShelfRow
+                      shelf={{ title: part.title, cards: part.cards }}
+                    />
+                  </Show>
+                  <Show when={part.songs.length}>
+                    <Episodes songs={part.songs} title={part.title} />
+                  </Show>
+                </>
+              )}
+            </For>
           </>
         )}
       </Show>

@@ -24,6 +24,9 @@ import {
   parseLyricsPlace,
   parseMood,
   parseMore,
+  parseNewEpisodes,
+  parsePodcastDiscover,
+  parseShow,
   parsePlaylist,
   parseRadio,
   parseSearch,
@@ -46,6 +49,8 @@ const FILTERS: Record<Only, string | undefined> = {
   artists: 'EgWKAQIgAWoMEA4QChADEAQQCRAF',
   albums: 'EgWKAQIYAWoMEA4QChADEAQQCRAF',
   playlists: 'EgeKAQQoAEABagwQDhAKEAMQBBAJEAU%3D',
+  videos: 'EgWKAQIQAWoMEA4QChADEAQQCRAF',
+  podcasts: 'EgWKAQJQAWoMEA4QChADEAQQCRAF',
   episodes: 'EgWKAQJIAWoMEA4QChADEAQQCRAF',
 };
 
@@ -88,12 +93,16 @@ type Events = {
   starting: () => void;
   offline: (partition: string) => void;
   lost: () => void;
+  /** Something worth a line in the diary. No names of songs. */
+  note?: (words: string) => void;
 };
 
 type Options = {
   preload: string;
   /** Protects a real account in tests: silent, and nothing is recorded. */
   rehearse: boolean;
+  /** Asked each time the page's window is made. */
+  blockAds?: () => boolean;
   /** Initial Electron session partition. Defaults to `persist:youtube`. */
   partition?: string;
 };
@@ -173,9 +182,17 @@ export const createYouTube = (events: Events, options: Options) => {
       events.report({
         id: reading.id,
         playing: reading.playing === true,
+        stalled: reading.stalled === true,
+        speed: amount(reading.speed),
         position: amount(reading.position),
         duration: amount(reading.duration),
       });
+    } else if (message.type === 'ad-played') {
+      events.note?.(
+        `ad got through: ${amount(message.seconds)}s long, gone after ${amount(message.lasted)}ms`,
+      );
+    } else if (message.type === 'ad-removed') {
+      events.note?.(`ad removed: ${String(message.via).slice(0, 12)}`);
     } else if (message.type === 'ended') events.ended();
     else if (message.type === 'media') {
       events.media(String(message.action), amount(message.time));
@@ -207,6 +224,9 @@ export const createYouTube = (events: Events, options: Options) => {
       webPreferences: {
         session,
         preload: options.preload,
+        additionalArguments: options.blockAds?.()
+          ? ['--cadence-block-ads']
+          : [],
         backgroundThrottling: false,
       },
     });
@@ -336,21 +356,41 @@ export const createYouTube = (events: Events, options: Options) => {
     }
   };
 
+  const library = async (part: LibraryPart | 'podcasts') => {
+    const all: Card[] = [];
+    const asked = new Set<string>();
+    let body: object = {
+      browseId:
+        part === 'podcasts'
+          ? 'FEmusic_library_non_music_audio_list'
+          : LIBRARY[part],
+    };
+    for (;;) {
+      const { cards, more } = await ask('/browse', body, (reply) =>
+        parseLibrary(part, reply),
+      );
+      all.push(...cards);
+      // The same part twice would go round for ever.
+      if (!more || asked.has(more)) return all;
+      asked.add(more);
+      body = { continuation: more };
+    }
+  };
   const catalogue: Catalogue = {
-    library: async (part) => {
-      const all: Card[] = [];
-      const asked = new Set<string>();
-      let body: object = { browseId: LIBRARY[part] };
-      for (;;) {
-        const { cards, more } = await ask('/browse', body, (reply) =>
-          parseLibrary(part, reply),
-        );
-        all.push(...cards);
-        // The same part twice would go round for ever.
-        if (!more || asked.has(more)) return all;
-        asked.add(more);
-        body = { continuation: more };
-      }
+    library,
+    podcasts: async () => {
+      // Your own shows must load. The rest is left out if it fails.
+      const extra = <T>(browseId: string, parse: (reply: unknown) => T[]) =>
+        ask('/browse', { browseId }, parse).catch((error: unknown) => {
+          if (error instanceof SignInNeeded) throw error;
+          return [];
+        });
+      const [shows, songs, discover] = await Promise.all([
+        library('podcasts'),
+        extra('VLRDPN', parseNewEpisodes),
+        extra('FEmusic_non_music_audio', parsePodcastDiscover),
+      ]);
+      return { kind: 'podcasts', shows, songs, discover };
     },
     save: async ({ kind, id, playlistId = id }, on) => {
       if (kind === 'artist') {
@@ -363,11 +403,13 @@ export const createYouTube = (events: Events, options: Options) => {
       }
     },
     playlist: (id) =>
-      readPlace(id).kind === 'album'
-        ? ask('/browse', { browseId: id }, (reply) => parseAlbum(id, reply))
-        : ask('/browse', { browseId: `VL${id}` }, (reply) =>
-            parsePlaylist(id, reply),
-          ),
+      id.startsWith('MPSP')
+        ? ask('/browse', { browseId: id }, (reply) => parseShow(id, reply))
+        : readPlace(id).kind === 'album'
+          ? ask('/browse', { browseId: id }, (reply) => parseAlbum(id, reply))
+          : ask('/browse', { browseId: `VL${id}` }, (reply) =>
+              parsePlaylist(id, reply),
+            ),
     newPlaylist: ({ title, description, visibility }, videoIds) =>
       ask(
         '/playlist/create',
@@ -450,7 +492,10 @@ export const createYouTube = (events: Events, options: Options) => {
         parseEdited,
       );
     },
-    more: (token) => ask('/browse', { continuation: token }, parseMore),
+    more: (token, title) =>
+      ask('/browse', { continuation: token }, (reply) =>
+        parseMore(reply, title),
+      ),
     like: async (songId, liked) => {
       const path = liked ? '/like/like' : '/like/removelike';
       await ask(path, { target: { videoId: songId } }, parseDone);
@@ -494,6 +539,18 @@ export const createYouTube = (events: Events, options: Options) => {
           { query, ...(FILTERS[filter] && { params: FILTERS[filter] }) },
           (reply) => reply,
         );
+      if (only === 'podcasts') {
+        const [shows, episodes] = await Promise.all([
+          find('podcasts'),
+          find('episodes'),
+        ]);
+        const result = parseSearch('podcasts', shows);
+        result.cards.episodes = parseSearch(
+          'episodes',
+          episodes,
+        ).cards.episodes;
+        return result;
+      }
       const [reply, songs] = await Promise.all([
         find(only),
         only === 'all' ? find('songs').catch(() => null) : undefined,
@@ -590,11 +647,18 @@ export const createYouTube = (events: Events, options: Options) => {
     catalogue,
     player: createPlayer({
       call,
-      ready: gate.ready,
+      ready: () => within(30_000, gate.ready()),
       reload: open,
+      note: events.note,
     }),
     open,
     stop,
+    /** A new window for the same partition: what it is told at its start has
+     *  changed. */
+    remake: () => {
+      mount(currentPartition);
+      open();
+    },
     switchPartition: (partition: string) => {
       mount(partition);
       open();

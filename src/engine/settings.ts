@@ -8,6 +8,8 @@ export type Settings = {
   icon: 'dark' | 'light';
   /** Solid surfaces and fewer moving parts, for less memory and power. */
   lighter: boolean;
+  /** The colours behind Now Playing drift while music plays. */
+  ambience: boolean;
   /** Titles that are too long move slowly past. Otherwise they end in "…". */
   slideTitles: boolean;
   /** Cadence has a small player in the menu bar. */
@@ -16,6 +18,8 @@ export type Settings = {
   freshShuffle: boolean;
   /** Draws sung and instrumental parts in the seek bar, and clicks on lines. */
   seekBarWords: boolean;
+  /** Milliseconds after the source, across all songs. */
+  lyricsDelay: number;
   /** Who may be asked for lyrics. YouTube Music always comes last. */
   lyricsFrom: 'all' | 'lrclib' | 'youtube';
   /** Shows what plays on your Discord profile. */
@@ -32,6 +36,12 @@ export type Settings = {
   discordPaused: boolean;
   /** Checks GitHub for newer releases, once a day. */
   checkUpdates: boolean;
+  /** Downloaded songs play from their files, with a connection too. */
+  playDownloads: boolean;
+  /** YouTube's ads are taken out of its page. */
+  blockAds: boolean;
+  /** Downloads are fetched as the signed-in account. */
+  downloadCookies: boolean;
 };
 
 /** Every choice there is. The first one holds until somebody changes it. */
@@ -40,10 +50,18 @@ const choices: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   slimSidebar: [false, true],
   icon: ['dark', 'light'],
   lighter: [false, true],
+  ambience: [true, false],
   slideTitles: [true, false],
   menuBar: [true, false],
   freshShuffle: [true, false],
   seekBarWords: [false, true],
+  lyricsDelay: [
+    0,
+    ...Array.from({ length: 20 }, (_, i) => (i + 1) * 100).flatMap((ms) => [
+      -ms,
+      ms,
+    ]),
+  ],
   lyricsFrom: ['all', 'lrclib', 'youtube'],
   discord: [false, true],
   discordName: ['song', 'artist', 'app'],
@@ -54,6 +72,12 @@ const choices: { [Name in keyof Settings]: readonly Settings[Name][] } = {
   discordGet: [true, false],
   discordPaused: [false, true],
   checkUpdates: [true, false],
+  // Such a play is not counted by YouTube, so it has to be chosen.
+  playDownloads: [false, true],
+  // Off until somebody chooses it. A test holds it to that.
+  blockAds: [false, true],
+  // Stays off until somebody agrees to the warning. A test holds it to that.
+  downloadCookies: [false, true],
 };
 
 export const isChoice = (name: string, value: unknown): boolean =>

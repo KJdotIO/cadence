@@ -1,7 +1,13 @@
 import { Engine } from '@/engine/engine';
 import { parseLrc } from '@/engine/lyrics';
 
-import { albumId, artistId, createCatalogue } from './catalogue';
+import {
+  albumId,
+  artistId,
+  createCatalogue,
+  episode,
+  podcastShow,
+} from './catalogue';
 import { covers } from './covers';
 
 import type { Bridge } from '../client';
@@ -154,6 +160,7 @@ export const createDemo = (state: string | null): Bridge => {
           version: '1.3.0',
           url: 'https://github.com/KJdotIO/cadence/releases/tag/v1.3.0',
           dismissed: false,
+          install: { step: 'available' },
         }
       : null;
 
@@ -293,21 +300,53 @@ export const createDemo = (state: string | null): Bridge => {
     });
   }
 
-  let song = { id: '', from: 0, at: 0, playing: false, length: 200 };
+  if (state === 'blocked')
+    storeFor('default').write('blocked', [
+      ...[
+        'Oda Finch',
+        'Maren Vale',
+        'Sea Glass',
+        'North Parade',
+        'Pearl Fields',
+        'October House',
+        'Juno Hill',
+        'The Cairns',
+        'Blue Hours',
+        'Ben Noble',
+        'Lydia West',
+        'Night Swim',
+        'South Pier',
+      ].map((name) => ({ id: artistId(name), name })),
+    ]);
+
+  if (state === 'timing')
+    storeFor('default').write('settings', { lyricsDelay: -300 });
+  if (state === 'podcast')
+    storeFor('default').write('episodes', [{ song: episode, position: 125 }]);
+
+  let song = { speed: 1, id: '', from: 0, at: 0, playing: false, length: 200 };
   let next: string | null = null;
   const length = (id: string) =>
-    tracks[Number(id.split('-')[1]) % tracks.length][3];
+    id.startsWith('episode-')
+      ? episode.duration
+      : tracks[Number(id.split('-')[1]) % tracks.length][3];
   const now = () =>
-    song.from + (song.playing ? (Date.now() - song.at) / 1000 : 0);
+    song.from +
+    (song.playing ? ((Date.now() - song.at) * song.speed) / 1000 : 0);
   const set = (change: Partial<typeof song>) => {
     song = { ...song, from: now(), at: Date.now(), ...change };
   };
   const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  let stall = state === 'stalled';
+  let refuseRetry = false;
   const start = async (id: string, from = 0) => {
     set({ playing: false });
     await wait(state === 'slow' ? 4000 : 220);
-    if (state === 'refused') throw new Error('refused');
-    set({ id, from, playing: true, length: length(id) });
+    if (refuseRetry || state === 'refused') {
+      refuseRetry = false;
+      throw new Error('refused');
+    }
+    set({ id, from, speed: 1, playing: true, length: length(id) });
     next = null;
   };
 
@@ -327,6 +366,7 @@ export const createDemo = (state: string | null): Bridge => {
       resume: () => set({ playing: true }),
       pause: () => set({ playing: false }),
       seek: (from) => set({ from }),
+      speed: (speed) => set({ speed }),
       volume: () => undefined,
       loop: () => undefined,
     },
@@ -403,6 +443,7 @@ export const createDemo = (state: string | null): Bridge => {
       },
       playlist: async (id) => {
         await wait(state === 'loading' ? 1e9 : 120);
+        if (id.startsWith('MPSP')) return { playlist: podcastShow(id) };
         if (id.startsWith('MPRE')) {
           await wait(200);
           return { playlist: album(id) };
@@ -421,6 +462,10 @@ export const createDemo = (state: string | null): Bridge => {
         return pages.home(more);
       },
     },
+    transcript: async () => {
+      await wait(300);
+      return words.map((line) => ({ ...line }));
+    },
     timedLyrics: {
       find: async ({ title }) => {
         await wait(300);
@@ -429,7 +474,35 @@ export const createDemo = (state: string | null): Bridge => {
         if (title === 'Interference') return null;
         return {
           synced: title !== 'Violet Hour',
-          lines: words,
+          lines:
+            state === 'held'
+              ? [
+                  {
+                    ...words[0],
+                    end: 18,
+                    words: [
+                      { text: 'The ', time: 14, end: 14.3 },
+                      { text: 'harbour ', time: 14.3, end: 14.8 },
+                      { text: 'lights ', time: 14.8, end: 15.2 },
+                      { text: 'are ', time: 15.2, end: 15.4 },
+                      { text: 'coming ', time: 15.4, end: 15.9 },
+                      { text: 'on', time: 15.9, end: 18 },
+                    ],
+                  },
+                  {
+                    ...words[1],
+                    end: 22.3,
+                    words: [
+                      { text: 'One ', time: 18.2, end: 20.4 },
+                      { text: 'window ', time: 20.4, end: 20.9 },
+                      { text: 'at ', time: 20.9, end: 21.1 },
+                      { text: 'a ', time: 21.1, end: 21.3 },
+                      { text: 'time', time: 21.3, end: 22.3 },
+                    ],
+                  },
+                  ...words.slice(2),
+                ]
+              : words,
           source: 'nobody',
         };
       },
@@ -462,7 +535,13 @@ export const createDemo = (state: string | null): Bridge => {
         return;
       }
     }
+    const stalled = stall && song.playing && now() > 1;
+    if (stalled) {
+      stall = false;
+      refuseRetry = true;
+    }
     engine.report({
+      stalled,
       id: song.id,
       playing: song.playing,
       position: now(),
@@ -525,6 +604,50 @@ export const createDemo = (state: string | null): Bridge => {
         copy: () => undefined,
         project: () => undefined,
         openUpdate: () => undefined,
+        addFolder: () => undefined,
+        addFiles: () => undefined,
+        removeFile: () => undefined,
+        removeFolder: () => undefined,
+        rescanFolders: () => undefined,
+        playLocal: () => undefined,
+        songDetails: () => ({
+          title: 'Slow Tide',
+          artists: ['Maren Vale'],
+          album: '',
+          albumArtist: '',
+          genre: '',
+          year: 0,
+          track: 0,
+        }),
+        editDetails: () => undefined,
+        revealSong: () => undefined,
+        download: () => undefined,
+        downloadList: () => undefined,
+        stopDownloads: () => undefined,
+        reconnect: () => undefined,
+        removeDownloads: () => undefined,
+        cancelDownloads: () => undefined,
+        retryDownloads: () => undefined,
+        forgetFailedDownloads: () => undefined,
+        downloadedSongs: () => [],
+        playDownloads: () => undefined,
+        sleep: () => engine.setSleep(args[0] as number),
+        openLink: () => ({ problem: 'Links open in the app.' }),
+        playDownloaded: () => undefined,
+        chooseDownloadFolder: () => undefined,
+        showDownloads: () => undefined,
+        exportSong: () => undefined,
+        newMacPlaylist: () => undefined,
+        editMacPlaylist: () => undefined,
+        deleteMacPlaylist: () => undefined,
+        addToMacPlaylist: () => undefined,
+        removeFromMacPlaylist: () => undefined,
+        installUpdate: () => {
+          if (!update) return;
+          update = { ...update, install: { step: 'ready' } };
+          hear({ type: 'update', update });
+        },
+        restartToUpdate: () => undefined,
         dismissUpdate: () => {
           if (!update || update.dismissed) return;
           update = { ...update, dismissed: true };
@@ -604,6 +727,13 @@ export const createDemo = (state: string | null): Bridge => {
           }
           engine.setSession('ready');
         },
+        chapters: () =>
+          Promise.resolve([
+            { time: 0, title: 'Intro' },
+            { time: 90, title: 'Life on the ferry' },
+            { time: 240, title: 'What the crew sang' },
+            { time: 400, title: 'Goodbyes' },
+          ]),
         retryLyrics: () => {
           const { song: playing } = engine.snapshot().player;
           if (playing) void engine.loadLyrics(playing);

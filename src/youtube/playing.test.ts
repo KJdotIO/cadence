@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-import { list, pass, settle, setUp, song, useClock } from '@/engine/test-kit';
+import {
+  list,
+  pass,
+  schedule,
+  settle,
+  setUp,
+  song,
+  useClock,
+} from '@/engine/test-kit';
 
 import { createGate } from './gate';
 import { type Call, createPlayer } from './player';
@@ -44,7 +52,12 @@ const listen = (songs = 'abc') => {
   }) as unknown as Call;
 
   const gate = createGate();
-  const player = createPlayer({ call, ready: gate.ready, reload: () => {} });
+  const player = createPlayer({
+    sleep: (ms) => new Promise<void>((done) => schedule(done, ms)),
+    call,
+    ready: gate.ready,
+    reload: () => {},
+  });
   const { engine } = setUp({
     player,
     catalogue: { playlist: async (id) => list(id, songs) },

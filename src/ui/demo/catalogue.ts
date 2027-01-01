@@ -76,12 +76,64 @@ const shelf = (title: string, cards: Card[], more = false): Shelf => ({
 const about =
   'Maren Vale is a songwriter from a town with one harbour and two weather forecasts. She recorded her first album in the back room of a ferry office, with the door open, and the horn is still audible on the fourth song.\nHer second record took six years. She has said that five of them were spent looking for a piano that was out of tune in the right way. It went on to be played in kitchens all over the world, mostly late, and mostly by people who had meant to go to bed.\nShe does not like to talk about the third one.';
 
+export const episode: Row = {
+  kind: 'episode',
+  id: 'episode-7',
+  key: 'episode-7',
+  title: 'On touring by ferry',
+  artists: ['The Slow Talk'],
+  duration: 512,
+  art: art[3],
+  playable: true,
+};
+
+const shows: Card[] = [
+  'The Slow Talk',
+  'Sound & Place',
+  'After the Last Train',
+  'Sleeve Notes',
+  'The Field Guide',
+  'Radio North',
+].map((title, i) => ({
+  id: 'MPSP' + i,
+  title,
+  kind: 'podcast',
+  art: art[(i + 3) % art.length],
+}));
+export const podcastShow = (id: string): Playlist => {
+  const show = shows.find((s) => s.id === id) ?? shows[0];
+  return {
+    id,
+    title: show.title,
+    art: show.art,
+    about: 'Podcast',
+    partial: false,
+    rows: [
+      'On touring by ferry',
+      'Making a record at home',
+      'A summer of field recordings',
+      'What the harbour heard',
+      'The first rehearsal',
+      'Songs for the road',
+    ].map((title, i) => ({
+      ...episode,
+      artists: [show.title],
+      art: show.art,
+      id: 'episode-' + (shows.indexOf(show) * 10 + i + 7),
+      key: 'episode-' + (shows.indexOf(show) * 10 + i + 7),
+      title,
+      when: `${i + 2} days ago`,
+      about: `A long conversation about ${title.toLowerCase()}, and what came after it.`,
+    })),
+  };
+};
 export const createCatalogue = (
   songs: Row[],
   wait: (ms: number) => Promise<unknown>,
 ): Pick<
   Catalogue,
   | 'artist'
+  | 'podcasts'
   | 'explore'
   | 'grid'
   | 'home'
@@ -249,6 +301,19 @@ export const createCatalogue = (
       more: 'more',
     };
   },
+  podcasts: async () => ({
+    kind: 'podcasts',
+    shows,
+    songs: shows.map((show, i) => podcastShow(show.id).rows[(i + 1) % 6]),
+    discover: [
+      { title: 'Popular shows', cards: shows.toReversed(), songs: [] },
+      {
+        title: 'Popular episodes',
+        cards: [],
+        songs: shows.slice(0, 4).map((show) => podcastShow(show.id).rows[0]),
+      },
+    ],
+  }),
   explore: async () => {
     await wait(300);
     const moods = (title: string, names: string) => ({
@@ -320,7 +385,12 @@ export const createCatalogue = (
     if (query === 'error') throw new Error('no');
     const some = query !== 'nothing';
     const pick = <T>(name: Only, all: T[]) =>
-      some && (only === 'all' || only === name) ? all : [];
+      some &&
+      (only === 'all' ||
+        only === name ||
+        (only === 'podcasts' && name === 'episodes'))
+        ? all
+        : [];
     const top = {
       album: album(words[0], 4, 'Maren Vale · 2024'),
       song: {
@@ -351,15 +421,28 @@ export const createCatalogue = (
           'playlists',
           ['Evening ferry', 'Soft weather'].map(list),
         ),
+        videos: pick(
+          'videos',
+          songs.slice(0, 6).map((row, i) => {
+            const id = `video-${i}`;
+            const title = `${row.title} (Live)`;
+            return {
+              ...songCard({ ...row, id, key: id, title }),
+              kind: 'video' as const,
+              label: 'Video',
+            };
+          }),
+        ),
+        podcasts: pick('podcasts', shows),
         episodes: pick('episodes', [
           {
             kind: 'episode' as const,
-            id: songs[7].id,
+            id: episode.id,
             title: 'On touring by ferry',
             label: 'Episode',
             about: '5 Apr · The Slow Talk',
             art: art[3],
-            song: songs[7],
+            song: episode,
           },
         ]),
       },

@@ -9,18 +9,27 @@ import {
   Show,
 } from 'solid-js';
 
-import { explorePlace, settingsPlace } from '@/engine/places';
+import {
+  downloadsPlace,
+  explorePlace,
+  macPlace,
+  settingsPlace,
+} from '@/engine/places';
 import { readRest, type Side, type SidePage } from '@/engine/sidebar';
 
 import { AccountSwitcher } from './accounts';
 import { Art } from './art';
 import { Bars } from './bars';
 import { Icon, type IconName } from './icons';
-import { cardMenu, placeMenu, sidebarMenu } from './menus';
+import { cardMenu, pageMenu, placeMenu, sidebarMenu } from './menus';
+import { PlaceIcon } from './place-icon';
 import { setForming } from './playlist-form';
 import { createReorder, type Reorder } from './reorder';
+import { takes, toMac, toYouTube } from './song-drag';
 
 import {
+  back,
+  offline,
   accounts,
   arrange,
   arranged,
@@ -35,6 +44,8 @@ import {
   setEditing,
   show,
   side,
+  local,
+  downloads,
 } from '../client';
 import { calm, spring } from '../motion';
 
@@ -52,6 +63,7 @@ const SOME = 60;
 const ICONS: Record<SidePage, IconName> = {
   home: 'home',
   explore: 'explore',
+  podcasts: 'podcasts',
   library: 'library',
 };
 
@@ -68,6 +80,8 @@ function Place(props: {
   open: boolean;
   onOpen: (event: MouseEvent) => void;
   onMenu?: (event: MouseEvent) => void;
+  /** It is of no use without a connection. */
+  net?: boolean;
 }): JSX.Element {
   return (
     <button
@@ -75,16 +89,33 @@ function Place(props: {
       class="place"
       data-hint={props.hint}
       data-menu-of
+      data-net={props.net ? '' : undefined}
       data-tip
       onClick={(event) => props.onOpen(event)}
       onContextMenu={(event) => props.onMenu?.(event)}
       type="button"
     >
       <span class="place-icon" data-icon={props.icon}>
-        <Icon name={props.icon} size={18} />
+        <PlaceIcon name={props.icon} />
       </span>
       <span class="clip">{props.name}</span>
     </button>
+  );
+}
+
+/** Says that the network is gone, and then that it is back. */
+function Network(): JSX.Element {
+  return (
+    <p
+      aria-live="polite"
+      class="network"
+      data-back={!offline() && back() ? '' : undefined}
+      data-off={offline() ? '' : undefined}
+    >
+      <Show when={offline() || back()}>
+        <span>{offline() ? 'You’re offline' : 'Back online'}</span>
+      </Show>
+    </p>
   );
 }
 
@@ -199,6 +230,7 @@ function List(props: {
       onClick={(event) => props.onOpen(event)}
       onContextMenu={(event) => cardMenu(event, list(), true)}
       type="button"
+      {...takes(list().own ? toYouTube(list().id) : null)}
     >
       <Words card={list()} />
       <Show when={on()}>
@@ -403,6 +435,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
           hint="⌘K"
           icon="search"
           name="Search"
+          net
           onOpen={openSearch}
           open={props.open?.startsWith('search/') ?? false}
         />
@@ -422,6 +455,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
               <Place
                 icon={ICONS[page.id]}
                 name={page.title}
+                net={page.id !== 'library'}
                 onMenu={(event) => placeMenu(event, page.id)}
                 onOpen={opens(pageOrder, () => show(page.id))}
                 open={isOpen(page.id, props.open)}
@@ -429,6 +463,27 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
             </Row>
           )}
         </For>
+        <Place
+          icon="mac"
+          name="On this Mac"
+          onOpen={() => show(macPlace())}
+          // A Mac playlist has its own row below.
+          open={props.open === macPlace()}
+        />
+        <Show
+          when={
+            Object.keys(downloads().saved).length > 0 ||
+            downloads().pending.length > 0 ||
+            downloads().failed.length > 0
+          }
+        >
+          <Place
+            icon="download"
+            name="Downloads"
+            onOpen={() => show(downloadsPlace)}
+            open={props.open === downloadsPlace}
+          />
+        </Show>
         <For each={rest().pages}>
           {(page) => (
             <Spare
@@ -437,7 +492,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
             >
               <span class="place">
                 <span class="place-icon">
-                  <Icon name={ICONS[page.id]} size={18} />
+                  <PlaceIcon name={ICONS[page.id]} />
                 </span>
                 <span class="clip">{page.title}</span>
               </span>
@@ -517,6 +572,44 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
             </Row>
           )}
         </For>
+        <For each={local().playlists}>
+          {(one) => {
+            const on = () =>
+              queue().source?.id === one.id && player().song !== null;
+            return (
+              <button
+                aria-current={
+                  props.open === macPlace(one.id) ? 'page' : undefined
+                }
+                class="place"
+                data-list
+                data-menu-of
+                data-on={on() ? '' : undefined}
+                data-tip
+                onClick={() => show(macPlace(one.id))}
+                onContextMenu={(event) => pageMenu(event, one.id)}
+                type="button"
+                {...takes(toMac(one.id, one.title))}
+              >
+                <Art
+                  art={one.art ?? one.songs.find((song) => song.art)?.art}
+                  playlist={one.id}
+                  size={36}
+                />
+                <span class="place-words">
+                  <span class="clip">{one.title}</span>
+                  <span class="clip mac-mark">
+                    <Icon name="mac" size={12} />
+                    Mac playlist
+                  </span>
+                </span>
+                <Show when={on()}>
+                  <Bars moving={player().status === 'playing'} />
+                </Show>
+              </button>
+            );
+          }}
+        </For>
         <Show when={rest().cards.length > 0}>
           <div class="sidebar-head side-more" data-key="more">
             <h2>More from your library</h2>
@@ -536,11 +629,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
           </For>
         </Show>
       </div>
-      <Show when={session() === 'offline' && cards().length > 0}>
-        <p class="sidebar-note" role="status">
-          You’re offline
-        </p>
-      </Show>
+      <Network />
       <div class="sidebar-end">
         <Show
           fallback={
@@ -565,7 +654,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
             type="button"
           >
             <span class="place-icon" data-icon="settings">
-              <Icon name="settings" size={18} />
+              <Icon name="settings" size={18} weight={2.2} />
             </span>
             <span class="unseen">Settings</span>
           </button>

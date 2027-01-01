@@ -9,9 +9,16 @@ import { SeekBar } from './seek-bar';
 import { playCard } from './shelf';
 import { Slide } from './slide';
 
-import { type Panel, player, send, session } from '../client';
+import { type Panel, player, send, session, sleep } from '../client';
 
 import type { Card } from '@/engine/types';
+
+const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+/** What the moon in the bar says. */
+const until = (at: number | 'song'): string =>
+  at === 'song'
+    ? 'Stops after this song. Click to turn off.'
+    : `Stops at ${clock.format(at)}. Click to turn off.`;
 
 /** The player along the bottom. All of its left side opens Now Playing, which
  *  begins at the artwork. */
@@ -107,19 +114,7 @@ export function Bar(props: {
                   </span>
                 </Show>
               </div>
-              <Show
-                fallback={
-                  <button
-                    class="button bar-retry"
-                    data-plain
-                    onClick={() => void send('toggle')}
-                    type="button"
-                  >
-                    Try again
-                  </button>
-                }
-                when={player().status !== 'error'}
-              >
+              <Show when={player().status !== 'error'}>
                 <LikeButton />
               </Show>
             </>
@@ -132,11 +127,13 @@ export function Bar(props: {
       </div>
       <div class="bar-side">
         <button
-          aria-label="Lyrics"
+          aria-label={
+            player().song?.kind === 'episode' ? 'Transcript' : 'Lyrics'
+          }
           class="icon-button"
           disabled={!player().song}
           onClick={() => props.onOpen('lyrics')}
-          title="Lyrics"
+          title={player().song?.kind === 'episode' ? 'Transcript' : 'Lyrics'}
           type="button"
         >
           <Icon name="lyrics" size={18} />
@@ -151,6 +148,17 @@ export function Bar(props: {
         >
           <Icon name="queue" size={18} />
         </button>
+        <Show when={sleep() !== null}>
+          <button
+            aria-label="Turn off the sleep timer"
+            class="icon-button"
+            onClick={() => void send('sleep', 0)}
+            title={until(sleep()!)}
+            type="button"
+          >
+            <Icon name="moon" size={18} />
+          </button>
+        </Show>
         <Volume />
       </div>
     </section>

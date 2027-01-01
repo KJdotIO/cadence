@@ -11,11 +11,13 @@ import {
   Switch,
 } from 'solid-js';
 
+import { isLocal } from '@/engine/local';
 import {
   homePlace,
   type Place,
   readPlace,
   settingsPlace,
+  macPlace,
 } from '@/engine/places';
 
 import {
@@ -31,6 +33,8 @@ import {
   panel,
   type Panel,
   place,
+  local,
+  offline,
   player,
   position,
   queue,
@@ -48,11 +52,16 @@ import { AddSongs } from './parts/add-songs';
 import { AlbumPage } from './parts/album';
 import { ArtistPage } from './parts/artist';
 import { Bar } from './parts/bar';
+import { DetailsForm } from './parts/details';
+import { DownloadsPage } from './parts/downloads';
+import { FolderDrop } from './parts/drop';
 import { ExplorePage, MoodPage } from './parts/explore';
 import { GridPage } from './parts/grid';
-import { HomePage } from './parts/home';
+import { HomePage, PodcastsPage } from './parts/home';
 import { Icon } from './parts/icons';
 import { LibraryPage } from './parts/library';
+import { LocalPage } from './parts/local';
+import { MacDialogs } from './parts/mac-dialogs';
 import { menuKeys, Menus } from './parts/menus';
 import { NowPlaying } from './parts/now-playing';
 import { toHeading } from './parts/page';
@@ -200,9 +209,13 @@ export function App(): JSX.Element {
       else {
         const source = queue().source?.id;
         // Radio has no page of its own.
-        if (!source || source.startsWith('radio/')) return;
+        if (!source || source.startsWith('radio/') || isLocal(source)) return;
         closeRoom(true);
-        show(source);
+        show(
+          source === 'mac' || source.startsWith('mac:')
+            ? macPlace(source === 'mac' ? undefined : source)
+            : source,
+        );
         setReveal((count) => count + 1);
       }
     } else if (command || event.altKey) return;
@@ -295,6 +308,7 @@ export function App(): JSX.Element {
     const { playlists, albums, artists } = library();
     return (
       player().song !== null ||
+      local().folders.length + local().playlists.length > 0 ||
       playlists.length + albums.length + artists.length > 0
     );
   };
@@ -313,7 +327,12 @@ export function App(): JSX.Element {
           session() !== 'signed-out' || hasMusic() || accounts().list.length > 0
         }
       >
-        <div class="app" inert={room()} onClick={release}>
+        <div
+          class="app"
+          data-offline={offline() ? '' : undefined}
+          inert={room()}
+          onClick={release}
+        >
           <button class="button skip" onClick={() => toHeading()} type="button">
             Skip to content
           </button>
@@ -360,10 +379,20 @@ export function App(): JSX.Element {
                 class="button"
                 data-main
                 data-plain
-                onClick={() => void send('openUpdate')}
+                onClick={() => {
+                  // Progress and the restart are in Settings.
+                  if (available().install.step === 'manual') {
+                    void send('openUpdate');
+                    return;
+                  }
+                  void send('installUpdate');
+                  show(settingsPlace);
+                }}
                 type="button"
               >
-                View release
+                {available().install.step === 'manual'
+                  ? 'View release'
+                  : 'Update'}
               </button>
               <button
                 aria-label="Dismiss update notice"
@@ -383,7 +412,10 @@ export function App(): JSX.Element {
         <DeletePlaylist />
         <RemoveAccount />
       </Show>
+      <DetailsForm />
+      <MacDialogs />
       <Toast />
+      <FolderDrop />
     </Show>
   );
 }
@@ -407,6 +439,23 @@ function Pages(props: {
             </Match>
             <Match when={only('playlist')}>
               {(id) => <PlaylistPage id={id()} reveal={props.reveal} />}
+            </Match>
+            <Match when={only('downloads')}>
+              <DownloadsPage />
+            </Match>
+            <Match keyed when={only('mac')}>
+              {(id) => {
+                const place = readPlace(id);
+                return (
+                  <LocalPage
+                    id={id}
+                    list={place.kind === 'mac' ? place.list : null}
+                  />
+                );
+              }}
+            </Match>
+            <Match when={only('podcasts')}>
+              <PodcastsPage />
             </Match>
             <Match when={only('home')}>
               <HomePage />

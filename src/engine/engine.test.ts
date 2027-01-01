@@ -67,6 +67,7 @@ test('stops when nothing will play, whatever YouTube plays instead', async () =>
     refuse: ['a', 'b', 'd'],
   });
   expect(engine.snapshot().player.status).toBe('error');
+  expect(queued(engine)).toBe('abd');
   // One message for all, and not the name of a song that is not in the bar.
   expect(events.findLast((event) => event.type === 'notice')).toMatchObject({
     text: '3 songs couldn’t be played',
@@ -75,7 +76,8 @@ test('stops when nothing will play, whatever YouTube plays instead', async () =>
   report('other', 1);
   engine.ended();
   expect(engine.snapshot().player.status).toBe('error');
-  expect(calls).toEqual([]);
+  // Nothing on screen accounts for that sound, so it is stopped and no more.
+  expect(calls).toEqual(['pause']);
 });
 
 test('repeating the queue goes round a last song that will not play', async () => {
@@ -244,6 +246,32 @@ test('a song can be heard, and then the queue goes on', async () => {
   expect(queue.source?.id).toBe('p');
 });
 
+test('an episode plays on its own, with no music behind it', async () => {
+  const { engine } = setUp();
+  await engine.playSong({ ...song('talk'), kind: 'episode' });
+  expect(queued(engine)).toEqual(['talk'].join(''));
+  expect(engine.snapshot().queue.source?.id).toBe('talk');
+});
+
+test('the music that was lined up is still there after an episode', async () => {
+  const { engine } = await playing();
+  await engine.playSongs(
+    [song('a'), song('b'), song('c')].map((one) => ({
+      ...one,
+      key: one.id,
+      playable: true,
+    })),
+    'a',
+    { id: 'p', title: 'P' },
+    false,
+  );
+  await engine.playSong({ ...song('t'), kind: 'episode' });
+  expect(engine.snapshot().player.song?.id).toBe('t');
+  expect(queued(engine)).toBe('atbc');
+  await engine.next();
+  expect(engine.snapshot().player.song?.id).toBe('b');
+});
+
 test('radio from the song that plays does not start it again', async () => {
   const { engine, calls, report } = await playing();
   report('a', 40);
@@ -378,17 +406,27 @@ test('counts a song as heard after thirty seconds, for a fresh shuffle', async (
   expect(engine.kept().heard).toBe(0);
 });
 
-test('remembers what was chosen to play, the last one first', async () => {
+test('remembers what was played, the song now playing first', async () => {
   const { engine } = await playing();
   await engine.playSong(song('x'));
   await engine.playList('p', null, false);
-  const played = engine.played();
-  expect(played.map(({ kind, id }) => [kind, id])).toEqual([
+  const kinds = () => engine.played().map(({ kind, id }) => [kind, id]);
+  expect(kinds()).toEqual([
+    ['song', 'a'],
     ['playlist', 'p'],
     ['song', 'x'],
   ]);
-  expect(played[1].song).toMatchObject({ id: 'x', playable: true });
-  expect(engine.kept().played).toBe(2);
+  expect(engine.played()[2].song).toMatchObject({ id: 'x', playable: true });
+
+  // The next song of a list leads, and the list stays right behind it.
+  await engine.next();
+  expect(kinds()).toEqual([
+    ['song', 'b'],
+    ['playlist', 'p'],
+    ['song', 'a'],
+    ['song', 'x'],
+  ]);
+  expect(engine.kept().played).toBe(4);
   engine.forgetHeard();
   expect(engine.played()).toEqual([]);
 });
@@ -660,6 +698,25 @@ test('asks for lyrics only where it may, and shows the last choice', async () =>
   expect(asked).toEqual(['all', 'lrclib']);
 });
 
+test('shows lyrics that an older version kept, when it cannot ask', async () => {
+  const { engine, store } = setUp({
+    timedLyrics: {
+      find: async () => {
+        throw new Error('offline');
+      },
+    },
+  });
+  store.write('lyrics3:o', {
+    songId: 'o',
+    status: 'plain',
+    lines: [{ time: 0, text: 'Kept before' }],
+  });
+  engine.setSession('ready');
+  await engine.playSong(song('o'));
+  await settle();
+  expect(engine.snapshot().lyrics?.lines[0]?.text).toBe('Kept before');
+});
+
 test('learns the length of a song from the player, and then finds its lyrics', async () => {
   const { engine, report, store } = setUp({
     timedLyrics: {
@@ -760,4 +817,440 @@ test('keeps lyrics when an earlier question fails later', async () => {
   slow.reject(new Error('timeout'));
   await settle();
   expect(engine.snapshot().lyrics?.status).toBe('synced');
+});
+
+// Files on this Mac
+
+test('plays a list of files from the one chosen', async () => {
+  const { engine, calls } = setUp();
+  engine.setSession('ready');
+  calls.length = 0;
+  const files = ['local:1', 'local:2', 'local:3'].map((id) => song(id));
+  await engine.playSongs(files, 'local:2', { id: 'mac', title: 'Mac' }, false);
+  expect(calls).toEqual(['play local:2']);
+  await engine.next();
+  expect(engine.snapshot().player.song?.id).toBe('local:3');
+});
+
+test('a file plays on its own and has no radio', async () => {
+  const { engine, calls, events } = setUp();
+  engine.setSession('ready');
+  calls.length = 0;
+  await engine.playSong(song('local:1'));
+  expect(calls).toEqual(['play local:1']);
+  expect(engine.snapshot().queue.entries).toHaveLength(1);
+  await engine.startRadio(song('local:1'));
+  expect(events.at(-1)).toMatchObject({
+    type: 'notice',
+    text: 'There is no radio for a file on this Mac.',
+  });
+});
+
+test('shows new details of the file that plays, and loads it again', async () => {
+  const { engine, calls } = setUp();
+  engine.setSession('ready');
+  await engine.playSong(song('local:1'));
+  calls.length = 0;
+  engine.retag({ ...song('local:1'), title: 'Low Water' });
+  await settle();
+  expect(calls).toEqual(['play local:1']);
+  expect(engine.snapshot().player.song?.title).toBe('Low Water');
+  expect(engine.snapshot().queue.entries[0]?.song.title).toBe('Low Water');
+});
+
+test('shows the words that a file carries, without asking anyone', async () => {
+  let asked = 0;
+  const { engine } = setUp({
+    fileLyrics: () => '[00:00.50] The harbour sleeps',
+    timedLyrics: {
+      find: async () => {
+        asked++;
+        return null;
+      },
+    },
+  });
+  engine.setSession('ready');
+  await engine.playSong(song('local:1'));
+  await settle();
+  expect(engine.snapshot().lyrics).toMatchObject({
+    status: 'synced',
+    lines: [{ time: 0.5, text: 'The harbour sleeps' }],
+  });
+  expect(asked).toBe(0);
+});
+
+test('stops sound that starts after a pause during loading', async () => {
+  const { engine, calls, report } = await playing();
+  void engine.next();
+  await engine.toggle();
+  calls.length = 0;
+  report('something-else', 1);
+  expect(calls).toEqual(['pause']);
+  expect(engine.snapshot().player.status).toBe('paused');
+});
+
+test('stops after this song, with the next one waiting', async () => {
+  const { engine, calls, report } = await playing();
+  engine.setSleep(-1);
+  calls.length = 0;
+  engine.ended();
+  expect(calls).toEqual(['pause']);
+  expect(engine.snapshot().player).toMatchObject({
+    status: 'paused',
+    position: 0,
+    song: { id: 'b' },
+  });
+  expect(engine.snapshot().sleep).toBeNull();
+  report('b', 3);
+  expect(engine.snapshot().player.status).toBe('paused');
+});
+
+test('stops when the sleep timer runs out', async () => {
+  const { engine } = await playing();
+  engine.setSleep(15);
+  pass(15 * 60);
+  expect(engine.snapshot().player.status).toBe('paused');
+  expect(engine.snapshot().sleep).toBeNull();
+});
+
+test('goes on with a long mix where it was left', async () => {
+  const { engine, calls, report } = await playing();
+  engine.report({ id: 'a', playing: true, position: 600, duration: 3600 });
+  calls.length = 0;
+  await engine.next();
+  report('b', 1);
+  await engine.previous();
+  await engine.previous();
+  expect(calls.filter((call) => call.startsWith('play a'))).toEqual([
+    'play a 600',
+  ]);
+});
+
+test('forgets the places in long songs with the rest of the history', async () => {
+  const { engine, store } = await playing();
+  engine.report({ id: 'a', playing: true, position: 600, duration: 3600 });
+  engine.pause();
+  engine.forgetHeard();
+  // Quitting must not bring it back.
+  engine.remember();
+  expect(store.read('long-places')?.value).toEqual({});
+});
+
+test('leaves the next mix where it was left when it stops before it', async () => {
+  const { engine, store } = await playing();
+  store.write('long-places', { b: 900 });
+  const next = engine.snapshot().queue.entries[1];
+  next.song.duration = 3600;
+  engine.setSleep(-1);
+  engine.ended();
+  expect(store.read('long-places')?.value).toEqual({ b: 900 });
+  expect(engine.snapshot().player).toMatchObject({ position: 900 });
+});
+
+test('knows when a looked-up choice has been overtaken', async () => {
+  const { engine } = await playing();
+  const latest = engine.hold();
+  expect(latest()).toBe(true);
+  await engine.next();
+  expect(latest()).toBe(false);
+});
+
+test('starts a song at the time its link gives', async () => {
+  const { engine, calls } = await playing();
+  calls.length = 0;
+  await engine.playSong(song('x'), 90);
+  expect(engine.snapshot().player.position).toBe(90);
+  expect(calls[0]).toContain('90');
+});
+
+test('a stalled song retries where it stopped and waits for Retry or Skip', async () => {
+  const refuse: string[] = [];
+  const { engine, calls } = await playing({ refuse });
+  const stopped = {
+    id: 'a',
+    position: 36,
+    duration: 100,
+    playing: true,
+    stalled: true,
+  };
+  engine.report(stopped);
+  await settle();
+  expect(calls.at(-1)).toBe('play a 36');
+  refuse.push('a');
+  engine.setSession('offline');
+  engine.report(stopped);
+  await settle();
+  expect(engine.snapshot().player).toMatchObject({
+    status: 'error',
+    error: 'You’re offline',
+    position: 36,
+  });
+  expect(queued(engine)).toBe('abd');
+  engine.setSession('ready');
+  await engine.toggle();
+  expect(engine.snapshot().player.error).toBe('Can’t play this');
+  expect(calls.at(-2)).toBe('play a 36');
+  await engine.next();
+  expect(calls.at(-1)).toBe('play b');
+});
+
+test('a block follows the account, preserves manual picks and filters radio by credit', async () => {
+  const pick = { ...song('a'), artists: ['Oda'], artistIds: ['UC1'] };
+  const other = { ...pick, id: 'b', artistIds: ['UC2'] };
+  const duet = {
+    ...pick,
+    id: 'c',
+    artists: ['Z', 'New name'],
+    artistIds: [null, 'UC1'],
+  };
+  const unlinked = { ...song('d'), artists: ['oda'] };
+  const { engine, store } = await playing({
+    catalogue: { radio: async () => [duet, other, unlinked] },
+  });
+  engine.blockArtist('UC1', 'Oda', true);
+  expect(queued(engine)).toBe('abd');
+  await engine.playSong(pick);
+  expect(queued(engine)).toBe('ab');
+  engine.add([duet], true);
+  engine.blockArtist('UC2', 'Oda', true);
+  expect(queued(engine)).toBe('ac');
+  const second = setUp().store;
+  engine.switchStore(second);
+  expect(engine.snapshot().blocked).toEqual([]);
+  engine.switchStore(store);
+  expect(engine.snapshot().blocked).toHaveLength(2);
+  engine.blockArtist('UC1', 'Oda', false);
+  await engine.playSong(pick);
+  expect(queued(engine)).toBe('ac');
+});
+
+test('playlist suggestions leave out blocked artists', async () => {
+  const { engine } = await playing({
+    catalogue: {
+      playlistRadio: async () => [
+        { ...song('x'), artists: ['Oda'] },
+        song('y'),
+      ],
+    },
+  });
+  engine.blockArtist(null, 'Oda', true);
+  expect((await engine.pages.offers('p')).songs.map((item) => item.id)).toEqual(
+    ['y'],
+  );
+});
+
+test('even a short episode resumes in the first and last minute and remembers its speed', async () => {
+  const rates: number[] = [];
+  const episode = { ...song('talk'), kind: 'episode' as const, duration: 47 };
+  const kit = setUp({ player: { speed: (rate) => void rates.push(rate) } });
+  const { engine, store } = kit;
+  await engine.playSong(episode);
+  engine.setPodcastSpeed(1.5);
+  pass(4);
+  engine.pause();
+  expect(engine.snapshot().episodes[0].position).toBe(6);
+  expect(engine.played()[0].kind).toBe('episode');
+  expect(rates).toEqual([1, 1.5]);
+  engine.add([song('tune')], true);
+  await engine.next();
+  expect(engine.snapshot().player.speed).toBe(1);
+  engine.setPodcastSpeed(2);
+  expect(rates).toEqual([1, 1.5]);
+  const restored = setUp({
+    store,
+    player: { speed: (rate) => void rates.push(rate) },
+  });
+  await restored.engine.playSong(episode);
+  expect(restored.calls).toContain('play talk 6');
+  expect(rates.at(-1)).toBe(1.5);
+  restored.engine.seek(44);
+  restored.engine.pause();
+  expect(restored.engine.snapshot().episodes[0].position).toBe(44);
+  await restored.engine.startAgain(episode);
+  expect(restored.calls.at(-1)).toBe('play talk');
+  expect(restored.engine.snapshot().episodes).toEqual([]);
+  pass(4);
+  restored.engine.markPlayed('talk');
+  restored.engine.pause();
+  expect(restored.engine.snapshot().episodes).toEqual([]);
+});
+
+test('episode completion and clearing listening history both clear progress', async () => {
+  const { engine } = setUp();
+  const talk = { ...song('talk'), kind: 'episode' as const };
+  await engine.playSong(talk);
+  pass(5);
+  engine.remember();
+  expect(engine.snapshot().episodes).toHaveLength(1);
+  engine.ended();
+  await settle();
+  expect(engine.snapshot().episodes).toEqual([]);
+  await engine.playSong(talk);
+  pass(5);
+  engine.pause();
+  engine.forgetHeard();
+  engine.remember();
+  expect(engine.snapshot().episodes).toEqual([]);
+});
+
+test('a downloaded episode shares progress with the same recording on YouTube', async () => {
+  const talk = { ...song('talk'), kind: 'episode' as const };
+  const { engine, calls } = setUp({ origin: () => talk });
+  await engine.playSong(talk);
+  engine.seek(21);
+  await engine.playSong(song('local:1'));
+  expect(calls.at(-1)).toBe('play local:1 21');
+  expect(engine.snapshot().player.song?.kind).toBe('episode');
+  engine.seek(43);
+  await engine.playSong(talk);
+  expect(calls.at(-1)).toBe('play talk 43');
+  expect(engine.snapshot().episodes).toHaveLength(1);
+});
+
+test('lyrics timing is shared, bounded and independent of the song', async () => {
+  const { engine, store } = setUp();
+  engine.set('lyricsDelay', -300);
+  await engine.playSong(song('a'));
+  await engine.playSong(song('b'));
+  engine.set('lyricsDelay', 2100);
+  engine.set('lyricsDelay', '200');
+  expect(setUp({ store }).engine.snapshot().settings.lyricsDelay).toBe(-300);
+  engine.set('lyricsDelay', 0);
+  expect(engine.snapshot().settings.lyricsDelay).toBe(0);
+});
+
+test('Fresh Shuffle can pick the last page first and keeps every playable row once', async () => {
+  const last = Promise.withResolvers<void>();
+  const songs = Array.from({ length: 2000 }, (_, i) => row(`song-${i}`));
+  songs[555].playable = false;
+  const { engine, calls, store } = setUp({
+    catalogue: {
+      playlist: async (id) => ({
+        playlist: {
+          id,
+          title: 'All songs',
+          rows: songs.slice(0, 100),
+          partial: true,
+        },
+        more: '100',
+      }),
+      more: async (token) => {
+        const from = Number(token);
+        if (from === 1900) await last.promise;
+        return {
+          rows: songs.slice(from, from + 100),
+          more: from < 1900 ? String(from + 100) : undefined,
+        };
+      },
+    },
+  });
+  engine.setSession('ready');
+  engine.set('freshShuffle', true);
+  store.write(
+    'heard',
+    songs.slice(0, 100).map((one) => one.id),
+  );
+  const wanted = songs.filter((one) => one.playable).map((one) => one.id);
+  // Give every candidate the same draw: swap the first and last entries.
+  const random = Math.random;
+  let draw = 0;
+  try {
+    Math.random = () => (draw++ % (wanted.length - 1) === 0 ? 0 : 0.99999);
+    const started = engine.playList('p', null, true);
+    await settle();
+    expect(engine.pages.playlist('p')?.rows).toHaveLength(1900);
+    last.resolve();
+    await started;
+    await settle();
+    expect(calls[0]).toBe('play song-1999');
+    const { queue } = engine.snapshot();
+    expect(queue.entries).toHaveLength(wanted.length);
+    expect(new Set(queue.entries.map(({ song }) => song.id)).size).toBe(
+      wanted.length,
+    );
+    expect(queue.unshuffled?.map(({ song }) => song.id)).toEqual(wanted);
+  } finally {
+    Math.random = random;
+    last.resolve();
+  }
+});
+
+test('a later pick wins while a full shuffle loads, and an explicit row starts immediately', async () => {
+  const rest = Promise.withResolvers<void>();
+  const { engine, calls } = setUp({ catalogue: longList(() => rest.promise) });
+  engine.setSession('ready');
+  const loading = engine.playList('p', null, true);
+  await settle();
+  expect(calls).toEqual([]);
+  await engine.playList('p', 'key-b', true);
+  expect(calls).toEqual(['play b']);
+  rest.resolve();
+  await loading;
+  expect(calls).toEqual(['play b']);
+  expect(engine.snapshot().queue.entries).toHaveLength(3);
+});
+
+test('a failed last page still shuffles the songs that arrived', async () => {
+  const { engine, calls } = setUp({
+    catalogue: longList(async () => {
+      throw new Error('offline');
+    }),
+  });
+  engine.setSession('ready');
+  engine.set('freshShuffle', true);
+  await engine.playList('p', null, true);
+  expect(calls).toHaveLength(1);
+});
+
+test('a song that freezes twice in one place stops instead of looping', async () => {
+  const { engine, calls } = await playing();
+  const stopped = {
+    id: 'a',
+    position: 36,
+    duration: 100,
+    playing: true,
+    stalled: true,
+  };
+  engine.report(stopped);
+  await settle();
+  engine.report({ ...stopped, stalled: false });
+  engine.report(stopped);
+  await settle();
+  expect(engine.snapshot().player).toMatchObject({
+    status: 'error',
+    error: 'Can’t play this',
+    position: 36,
+  });
+  expect(calls.filter((call) => call === 'play a 36')).toHaveLength(1);
+  expect(queued(engine)).toBe('abd');
+});
+
+test('Fresh Shuffle starts with what it has when a long list is slow', async () => {
+  const rest = Promise.withResolvers<void>();
+  const { engine, calls } = setUp({ catalogue: longList(() => rest.promise) });
+  engine.setSession('ready');
+  engine.set('freshShuffle', true);
+  const started = engine.playList('p', null, true);
+  await settle();
+  expect(calls).toEqual([]);
+  pass(2.5);
+  await started;
+  expect(calls).toHaveLength(1);
+  rest.resolve();
+  await settle();
+});
+
+test('refreshes old automatic lyrics before using the new cache', async () => {
+  const { engine, store } = setUp({
+    timedLyrics: { find: async () => timed('Fresh') },
+  });
+  store.write('lyrics4:a', {
+    songId: 'a',
+    status: 'synced',
+    lines: [{ time: 1, text: 'Old' }],
+  });
+  await engine.playSong(song('a'));
+  await settle();
+  expect(engine.snapshot().lyrics?.lines[0]?.text).toBe('Fresh');
+  expect(store.read('lyrics6:a')).not.toBeNull();
 });

@@ -119,6 +119,20 @@ export class Search {
     return [found.top, ...songs].filter((card) => card !== null);
   }
 
+  /** Podcasts named like what is typed. YouTube's suggestions leave them out. */
+  async shows(typed: string): Promise<Card[]> {
+    if (!this.around.ready()) return [];
+    const found = await this.catalogue
+      .search(typed, 'podcasts')
+      .catch(() => null);
+    const words = typed.toLowerCase().split(/\s+/);
+    return (found?.cards.podcasts ?? [])
+      .filter(({ title }) =>
+        words.every((word) => title.toLowerCase().includes(word)),
+      )
+      .slice(0, 2);
+  }
+
   searches(): Recent[] {
     // Before there were pictures, only the words were kept.
     const saved = this.store.read<(Recent | string)[]>('searches');

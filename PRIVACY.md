@@ -4,9 +4,12 @@
 
 Everything is in `~/Library/Application Support/Cadence`.
 
-- `cadence.db` holds your settings and, for each account, its name, handle and picture, a scrambled form (a SHA-256 hash) of its YouTube identifier, your queue and where you left off, your listening history, your recent searches, and saved copies of pages and lyrics.
+- `cadence.db` holds your settings and, for each account, its name, handle and picture, a scrambled form (a SHA-256 hash) of its YouTube identifier, your queue and where you left off, your listening history, your blocked artists, unfinished episodes and podcast speed, your recent searches, your lyrics timing adjustments, and saved copies of pages and lyrics.
 - `diary.log` notes when Cadence starts, quits or crashes. It starts again when it passes 100 KB.
+- `cadence.db` also holds the folders of music you add, what's in them and your Mac playlists. Every account on this Mac shares them. The files stay where they are, and Cadence changes one only when you edit its details.
 - Each account's YouTube sign-in is kept in cookies in its own browser session, as in a web browser. They aren't encrypted, because Electron can only do that in an app signed with an Apple certificate.
+
+Blocking an artist only affects recommendations and radio on this Mac. Cadence doesn’t send the block to YouTube.
 
 You can clear an account's listening history and recent searches in Settings. Removing an account deletes its sign-in, queue, history, recent searches and saved pages.
 
@@ -16,7 +19,11 @@ You can clear an account's listening history and recent searches in Settings. Re
 - Google opens in its own window when you sign in. Cadence doesn't read your password.
 - Better Lyrics (`api.betterlyrics.org`) receives the title, first artist, album and length of a song when Cadence looks for its lyrics.
 - LRCLIB (`lrclib.net`) receives the title and first artist if Better Lyrics doesn't have the song.
+- YouTube receives your downloads' requests from yt-dlp, the program that fetches them. It goes without your sign-in unless you turn on Use my account for downloads, which hands yt-dlp your YouTube cookies for that download. Changing account turns it off again. Cadence gets yt-dlp from its releases on GitHub, checking for a newer one at most once a day when you download.
+- When you paste a link into Search, the service it belongs to (YouTube, Spotify, SoundCloud or Apple) is asked what it points to, without any sign-in. For the last three, Cadence then searches YouTube Music for that title and artist.
 - Discord receives what you're playing if you turn that on in Settings. It's off by default, and you choose what it shows. Cadence passes this to the Discord app on your Mac, which sends it on.
-- GitHub (`api.github.com`) is asked once a day whether a newer release of Cadence is available. You can turn this off in Settings.
+- GitHub (`api.github.com`) is asked once a day whether a newer release of Cadence is available. You can turn this off in Settings. If you choose to update, the new release is downloaded from GitHub and checked against Cadence's signing key before it's installed.
+
+For a song from your own files, the lyrics services receive the same details, unless the file carries its own lyrics. Discord receives its title and artists only.
 
 To stop using the lyrics services, set the lyrics source to YouTube Music in Settings.

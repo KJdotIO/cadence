@@ -62,7 +62,7 @@ test('says who it is, then what plays', async () => {
 });
 
 test('waits between changes, and then shows the last one', async () => {
-  const discord = createDiscord(folder);
+  const discord = createDiscord(folder, undefined, 250);
   discord.show(song('One'));
   await expect.poll(shown).toHaveLength(1);
   // A clock that moves a little is no change.
@@ -70,7 +70,7 @@ test('waits between changes, and then shows the last one', async () => {
   discord.show(song('Two'));
   discord.show(song('Three'));
   await expect
-    .poll(shown, { timeout: 6000 })
+    .poll(shown)
     .toMatchObject([{ details: 'One' }, { details: 'Three' }]);
   discord.close();
 });

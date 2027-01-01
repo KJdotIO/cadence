@@ -17,7 +17,7 @@ import { Art } from './art';
 import { Icon } from './icons';
 import { cardMenu } from './menus';
 
-import { send, session } from '../client';
+import { player, send, session } from '../client';
 import { names } from '../words';
 
 import type {
@@ -63,6 +63,7 @@ export function createOffers(typed: () => string) {
   const words = createMemo(typed);
   const [found, setFound] = createSignal(nothing.found);
   const [offered, setOffered] = createSignal(nothing.offered);
+  const [shows, setShows] = createSignal<Card[]>([]);
   /** YouTube has answered. Until then nobody knows the best match. */
   const [answered, setAnswered] = createSignal(false);
   /** It has, or it has had long enough. */
@@ -78,6 +79,7 @@ export function createOffers(typed: () => string) {
       if (!wanted) {
         setFound(nothing.found);
         setOffered(nothing.offered);
+        setShows([]);
         setSettled(false);
         setAnswered(false);
         clearTimeout(patience);
@@ -89,7 +91,11 @@ export function createOffers(typed: () => string) {
         (all) =>
           still() && setFound((all as Found | undefined) ?? nothing.found),
       );
+      setShows([]);
       timer = setTimeout(() => {
+        void send('shows', wanted).then(
+          (all) => still() && setShows((all as Card[] | undefined) ?? []),
+        );
         void send('suggest', wanted).then(async (all) => {
           if (!still()) return;
           const offer = (all as Suggestions | undefined) ?? nothing.offered;
@@ -126,9 +132,10 @@ export function createOffers(typed: () => string) {
       ...found().playlists.map((list) => ({ kind: 'list' as const, list })),
       ...found().songs.map((song) => ({ kind: 'song' as const, song })),
     ];
-    const theirs: Option[] = offered()
-      .cards.filter((card) => card.kind !== 'podcast')
-      .map((card) => ({ kind: 'card' as const, card }));
+    const theirs: Option[] = offered().cards.map((card) => ({
+      kind: 'card' as const,
+      card,
+    }));
     const known = answered() || session() === 'offline';
     const best = known ? (theirs[0] ?? mine[0]) : undefined;
     const seen = new Set(best && [idOf(best)]);
@@ -137,9 +144,14 @@ export function createOffers(typed: () => string) {
         const id = idOf(option);
         return !seen.has(id) && seen.add(id);
       });
+    const podcasts: Option[] = shows().map((card) => ({
+      kind: 'card' as const,
+      card,
+    }));
     return [
       { title: BEST, options: best ? [best] : [] },
       { title: 'In your music', options: rest(mine) },
+      { title: 'Podcasts', options: rest(podcasts) },
       { title: 'On YouTube Music', options: rest(theirs) },
     ].filter(
       (group) => group.options.length > 0 || (group.title === BEST && !known),
@@ -249,6 +261,12 @@ function OptionLine(props: {
   };
   const starts = () =>
     line().title.toLowerCase().startsWith(props.typed.toLowerCase());
+  const current = () => {
+    const { option } = props;
+    const song = option.kind === 'card' ? option.card.song : undefined;
+    const id = option.kind === 'song' ? option.song.id : song?.id;
+    return id !== undefined && player().song?.id === id;
+  };
   // Another option is another line.
   const option = untrack(() => props.option);
   return (
@@ -264,6 +282,28 @@ function OptionLine(props: {
             }
           >
             <Art art={line().art} playlist={playlist()} size={props.size} />
+            {/* The whole line plays it. This says so. */}
+            <Show
+              when={
+                option.kind === 'song' ||
+                (option.kind === 'card' && option.card.song)
+              }
+            >
+              <span
+                aria-hidden="true"
+                class="option-play"
+                data-current={current() ? '' : undefined}
+              >
+                <Icon
+                  name={
+                    current() && player().status === 'playing'
+                      ? 'pause'
+                      : 'play'
+                  }
+                  size={16}
+                />
+              </span>
+            </Show>
           </span>
           <span class="option-text">
             <span class="clip">{line().title}</span>

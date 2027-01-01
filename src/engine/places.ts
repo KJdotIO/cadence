@@ -8,9 +8,11 @@ import type { LibraryPart } from './types';
 export type Only =
   | 'all'
   | 'songs'
+  | 'videos'
   | 'artists'
   | 'albums'
   | 'playlists'
+  | 'podcasts'
   | 'episodes';
 
 export type Place =
@@ -18,14 +20,22 @@ export type Place =
   | { kind: 'search'; only: Only; query: string }
   | { kind: 'grid'; id: string; params: string; title: string }
   | { kind: 'home' }
+  | { kind: 'podcasts' }
   | { kind: 'explore' }
   | { kind: 'mood'; params: string; hue: number; title: string }
   | { kind: 'settings' }
+  | { kind: 'downloads' }
+  | { kind: 'mac'; list: string | null }
   | { kind: 'artist' | 'album' | 'playlist'; id: string };
 
+export const podcastsPlace = 'podcasts';
 export const homePlace = 'home';
 export const explorePlace = 'explore';
 export const settingsPlace = 'settings';
+export const downloadsPlace = 'downloads';
+/** The music on this computer, or one of its playlists. */
+export const macPlace = (list?: string): string =>
+  list ? `mac/${list}` : 'mac';
 /** The playlist of every song with a heart, as YouTube calls it. */
 export const likedPlace = 'LM';
 
@@ -53,10 +63,13 @@ const decode = (text = ''): string => {
 };
 
 export const readPlace = (place: string): Place => {
+  if (place === podcastsPlace) return { kind: 'podcasts' };
   if (place === homePlace) return { kind: 'home' };
   if (place === explorePlace) return { kind: 'explore' };
   if (place === settingsPlace) return { kind: 'settings' };
+  if (place === downloadsPlace) return { kind: 'downloads' };
   const [kind, first, second, ...rest] = place.split('/');
+  if (kind === 'mac') return { kind: 'mac', list: first ?? null };
   if (kind === 'library') {
     return { kind, part: (first as LibraryPart | undefined) ?? null };
   }

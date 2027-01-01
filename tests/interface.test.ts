@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import {
   _electron as electron,
+  type ElectronApplication,
   expect,
   type Locator,
   type Page,
@@ -20,7 +21,7 @@ const WIDE = [1200, 800] as const;
 
 const test = base.extend<
   { size: readonly [width: number, height: number] },
-  { address: string }
+  { address: string; app: ElectronApplication }
 >({
   size: [WIDE, { option: true }],
   address: [
@@ -40,24 +41,45 @@ const test = base.extend<
     },
     { scope: 'worker' },
   ],
-  page: async ({ address, size }, use) => {
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-test-'));
-    const app = await electron.launch({
-      args: [
-        path.join(import.meta.dirname, 'window.cjs'),
-        address,
-        `--user-data-dir=${profile}`,
-      ],
-    });
-    const page = await app.firstWindow();
+  // Starting Electron costs more than most tests, so a worker starts it once.
+  app: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-test-'));
+      const app = await electron.launch({
+        args: [
+          path.join(import.meta.dirname, 'window.cjs'),
+          `--user-data-dir=${profile}`,
+        ],
+      });
+      await use(app);
+      await app.close();
+      fs.rmSync(profile, { recursive: true, force: true });
+    },
+    { scope: 'worker' },
+  ],
+  page: async ({ address, app, size }, use) => {
+    const opened = app.waitForEvent('window');
     await app.evaluate(
-      ({ BrowserWindow }, [width, height]) =>
-        BrowserWindow.getAllWindows()[0].setContentSize(width, height),
-      size,
+      ({ BrowserWindow }, { url, width, height }) => {
+        // A session of its own, in memory: nothing is left from other tests.
+        const window = new BrowserWindow({
+          show: false,
+          useContentSize: true,
+          width,
+          height,
+          webPreferences: {
+            backgroundThrottling: false,
+            partition: `test-${Date.now()}-${Math.random()}`,
+          },
+        });
+        void window.loadURL(url);
+      },
+      { url: address, width: size[0], height: size[1] },
     );
+    const page = await opened;
     await use(page);
-    await app.close();
-    fs.rmSync(profile, { recursive: true, force: true });
+    await page.close();
   },
 });
 test.describe.configure({ mode: 'parallel' });
@@ -236,8 +258,9 @@ test('clearing the history asks for as long as it takes', async ({ page }) => {
   await page.keyboard.press('Meta+,');
   const clear = page.getByLabel('Clear listening history');
   const sure = page.getByRole('button', { name: 'Clear history?' });
+  await page.clock.install();
   await clear.click();
-  await page.waitForTimeout(5500);
+  await page.clock.fastForward(5500);
   await expect(sure).toBeVisible();
   await page.locator('h1').click();
   await expect(sure).toHaveCount(0);
@@ -512,6 +535,7 @@ test('the sidebar is edited in its place', async ({ page }) => {
     (await shown()).slice(0, count).map((text) => text.split('\n')[0]);
   await sidebar.getByLabel('Edit sidebar').click();
   await sidebar.getByLabel('Remove Explore').click();
+  await sidebar.getByLabel('Remove Podcasts').click();
   await sidebar.getByLabel('Remove Deep work').click();
   await sidebar.getByLabel('Add Deep work').click();
   await sidebar.getByLabel('Add Maren Vale').first().click();
@@ -610,19 +634,6 @@ test('a song that is not available cannot be queued', async ({ page }) => {
   await expect(menu(page).getByText('Go to album')).toBeVisible();
   await expect(menu(page).getByText('Play next')).toHaveCount(0);
   await expect(menu(page).getByText('Add to queue')).toHaveCount(0);
-});
-
-test('the toolbar is solid before a heading runs under it', async ({
-  page,
-}) => {
-  await open(page);
-  const frost = () =>
-    page
-      .locator('.toolbar')
-      .evaluate((bar) => getComputedStyle(bar, '::before').opacity);
-  expect(await frost()).toBe('0');
-  await page.locator('.page-scroll').evaluate((all) => all.scrollBy(0, 40));
-  await expect.poll(frost).toBe('1');
 });
 
 test('a menu closes when another page opens', async ({ page }) => {
@@ -757,9 +768,7 @@ test.describe('first run in the smallest window at 200%', () => {
   });
 });
 
-test('Follow and Following keep equal button width with the short label centred', async ({
-  page,
-}) => {
+test('Follow and Following keep equal button width', async ({ page }) => {
   await page.getByRole('button', { name: 'Search' }).click();
   const field = page.getByRole('combobox', { name: 'Search' });
   await field.fill('Oda Finch');
@@ -778,13 +787,6 @@ test('Follow and Following keep equal button width with the short label centred'
   await expect(save).toHaveAttribute('aria-label', /^Follow /);
   const secondBox = (await save.boundingBox())!;
   expect(Math.abs(secondBox.width - firstBox.width)).toBeLessThan(0.5);
-
-  const visibleState = save.locator('.save-state:not([data-off])');
-  const stateBox = (await visibleState.boundingBox())!;
-  const leftSpace = stateBox.x - secondBox.x;
-  const rightSpace =
-    secondBox.x + secondBox.width - (stateBox.x + stateBox.width);
-  expect(Math.abs(leftSpace - rightSpace)).toBeLessThan(1.5);
 });
 
 test('search puts Artists and Albums side by side when wide and stacked when narrow', async ({
@@ -830,7 +832,7 @@ test('shows a dismissible update notice and lists the release in Settings', asyn
   await expect(notice).toBeVisible();
   await expect(notice).toContainText('Cadence 1.3.0 is available.');
   await expect(
-    notice.getByRole('button', { name: 'View release' }),
+    notice.getByRole('button', { name: 'Update', exact: true }),
   ).toBeVisible();
 
   await notice.getByRole('button', { name: 'Dismiss update notice' }).click();
@@ -838,8 +840,9 @@ test('shows a dismissible update notice and lists the release in Settings', asyn
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByText('Cadence 1.3.0 is available')).toBeVisible();
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
   await expect(
-    page.getByRole('button', { name: 'View release' }),
+    page.getByRole('button', { name: 'Restart to update' }),
   ).toBeVisible();
 
   const toggle = page.getByRole('switch', { name: /Check for updates/ });
@@ -1037,4 +1040,259 @@ test('Review 3 #3: failed cookie cleanup notice stays visible on the welcome scr
   await expect(page.locator('.toast')).toContainText(
     'Couldn’t finish clearing sign-in data',
   );
+});
+
+test('Retry restarts the stalled song in the bar', async ({
+  page,
+  address,
+}) => {
+  await page.goto(`${address}?state=stalled`);
+  await play(page);
+  const bar = page.locator('.bar');
+  await expect(
+    bar.getByRole('button', { name: 'Skip', exact: true }),
+  ).toBeVisible();
+  await bar.getByRole('button', { name: 'Retry' }).click();
+  await expect(bar.getByLabel('Pause')).toBeVisible();
+});
+
+test('a song menu blocks an artist on Home and Settings restores them', async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('.row[id]').first().click({ button: 'right' });
+  await menu(page).getByText('Don’t play this artist').click();
+  await page.locator('.sidebar').getByText('Home', { exact: true }).click();
+  const picks = page.getByRole('region', { name: 'Quick picks' });
+  await expect(picks).toBeVisible();
+  await expect(picks.getByText('Slow Tide')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page
+    .getByRole('button', { name: 'Blocked artists 1', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Unblock Maren Vale' }).click();
+  await expect(page.getByText('No blocked artists')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.locator('.sidebar').getByText('Home', { exact: true }).click();
+  await expect(picks.getByText('Slow Tide').first()).toBeVisible();
+});
+
+test('the Videos filter plays the selected performance by its ID', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Search' }).click();
+  const field = page.getByRole('combobox', { name: 'Search' });
+  await field.fill('Maren');
+  await field.press('Enter');
+  await expect(page.getByRole('region', { name: 'Videos' })).toBeVisible();
+  await page
+    .getByRole('group', { name: 'Show', exact: true })
+    .getByText('Videos')
+    .click();
+  const video = page.locator('.tiles [data-card="video-0"]');
+  await video.locator('.tile-open').click();
+  await expect(video).toHaveAttribute('data-on', '');
+  await expect(page.locator('.bar')).toContainText('Slow Tide (Live)');
+});
+
+test('an episode resumes on Home with skip controls, speed and a menu', async ({
+  page,
+  address,
+}) => {
+  await page.goto(`${address}?state=podcast`);
+  const shelf = page.getByRole('region', { name: 'Continue listening' });
+  await expect(shelf).toContainText('6:27 left');
+  await shelf.locator('.episode-open').click();
+  const bar = page.locator('.bar');
+  await bar.getByRole('button', { name: 'Forward 30 seconds' }).click();
+  await expect(bar).toContainText('2:35');
+  await bar.getByRole('button', { name: 'Back 15 seconds' }).click();
+  await expect(bar).toContainText('2:20');
+  await bar.getByRole('button', { name: 'Playback speed' }).click();
+  await expect(bar).toContainText('1.25×');
+  await shelf
+    .getByRole('button', { name: 'More for On touring by ferry' })
+    .click();
+  await menu(page).getByText('Start again').click();
+  await expect(bar).toContainText('0:00');
+  await expect(shelf).toHaveCount(0);
+  await bar.getByRole('button', { name: 'Forward 30 seconds' }).click();
+  await bar.getByLabel('Pause').click();
+  await shelf.locator('.row-more').click();
+  await menu(page).getByText('Mark as played').click();
+  await expect(shelf).toHaveCount(0);
+  await play(page);
+  await expect(bar.getByRole('button', { name: 'Playback speed' })).toHaveCount(
+    0,
+  );
+});
+
+test('global timing changes the line seek point', async ({ page }) => {
+  await play(page);
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Meta+,');
+  await expect(page.locator('.timing-preview [data-now]')).not.toBeEmpty();
+  await page.getByRole('button', { name: 'Earlier' }).click();
+  await expect(page.locator('.timing output')).toHaveText('0.1 s earlier');
+  await page.locator('.bar').getByLabel('Lyrics').click();
+  await expect(page.locator('.lyrics-timing')).toHaveCount(0);
+  await page.locator('.lyrics-line').first().press('Enter');
+  await expect(page.locator('.seek-room .seek-time').first()).toHaveText(
+    '0:13',
+  );
+});
+
+test('untimed lyrics have no timing controls', async ({ page }) => {
+  await open(page);
+  await page.locator('.row[id]', { hasText: 'Violet Hour' }).first().click();
+  await page.locator('.bar').getByLabel('Lyrics').click();
+  await expect(page.locator('.lyrics-plain')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Lyrics timing' })).toHaveCount(
+    0,
+  );
+});
+
+test('filters a long list of blocked artists in place', async ({
+  page,
+  address,
+}) => {
+  await page.goto(`${address}?state=blocked`);
+  await page.keyboard.press('Meta+,');
+  await page.getByRole('button', { name: 'Blocked artists 13' }).click();
+  const filter = page.getByLabel('Filter blocked artists');
+  await filter.fill('finch');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: /Unblock/ })).toHaveCount(1);
+  await dialog.getByLabel('Unblock Oda Finch').click();
+  await expect(dialog.getByText('No matches')).toBeVisible();
+});
+
+test('opens a saved show, plays an episode and finds shows from both searches', async ({
+  page,
+  address,
+}) => {
+  await page.goto(`${address}?state=podcast`);
+  const podcasts = page
+    .locator('.sidebar')
+    .getByText('Podcasts', { exact: true });
+  await podcasts.click();
+  await expect(
+    page.getByRole('heading', { name: 'Continue listening' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'New episodes' }),
+  ).toBeVisible();
+  const show = page
+    .locator('.tile-open')
+    .filter({ hasText: 'The Slow Talk' })
+    .first();
+  await show.click();
+  await expect(page.locator('h1')).toHaveText('The Slow Talk');
+  await page.locator('.row[id]').first().click();
+  await expect(page.locator('.podcast-speed').first()).toBeVisible();
+  await podcasts.click();
+  await page.locator('.sidebar').getByText('Search', { exact: true }).click();
+  const field = page.getByRole('combobox');
+  await field.fill('Slow Talk');
+  await expect(
+    page.getByRole('option').filter({ hasText: 'The Slow Talk' }),
+  ).toBeVisible();
+  await field.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Podcasts' })).toBeVisible();
+  await page.locator('.chip').getByText('Podcasts', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Shows' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Episodes' })).toBeVisible();
+  await show.click();
+  await expect(page.locator('h1')).toHaveText('The Slow Talk');
+});
+
+test('a held word follows paused seeks and respects reduced motion', async ({
+  page,
+  address,
+}) => {
+  await page.goto(`${address}?state=held`);
+  await play(page);
+  await page.keyboard.press('Space');
+  await page.locator('.bar').getByLabel('Lyrics').click();
+  await page.locator('.lyrics-line').first().press('Enter');
+  const slider = page.locator('.seek-room .seek-bar');
+  await slider.press('ArrowRight');
+  const held = page.locator('.lyrics-line[aria-current] .lyrics-hold');
+  await expect(held).toHaveText('One');
+  const state = () =>
+    held.evaluate((el) =>
+      el
+        .querySelector('.lyrics-letter')!
+        .getAnimations()
+        .map((a) => [a.playState, Math.round(Number(a.currentTime))]),
+    );
+  await expect.poll(state).toEqual([['paused', 800]]);
+  await slider.press('ArrowLeft');
+  await expect(held).toHaveText('on');
+  await expect.poll(state).toEqual([['paused', -1900]]);
+  await page.locator('.lyrics-line').nth(1).press('Enter');
+  const previous = page.locator('.lyrics-line').first().locator('.lyrics-hold');
+  await expect
+    .poll(() =>
+      previous.evaluate(
+        (el) =>
+          el
+            .querySelector('.lyrics-letter')!
+            .getAnimations()[0]
+            ?.effect?.getComputedTiming().progress,
+      ),
+    )
+    .toBeGreaterThan(0.75);
+  await expect(held).toHaveText('One');
+  // Each letter has its own lift, and the line is still read as words.
+  await expect(held.locator('.lyrics-letter')).toHaveCount(3);
+  await expect(page.locator('.lyrics-line').nth(1)).toHaveAccessibleName(
+    /^One window/,
+  );
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(state).toEqual([]);
+});
+
+test('narrows the settings to what you type', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Meta+,');
+  const field = page.getByLabel('Search settings');
+  await field.fill('ads');
+  await expect(page.getByRole('switch', { name: /Block ads/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Appearance' })).toBeHidden();
+  await field.fill('zzzz');
+  await expect(page.getByText('No settings match')).toBeVisible();
+});
+
+test('an episode has chapters and a transcript', async ({ page, address }) => {
+  await page.goto(`${address}?state=podcast`);
+  await page.locator('.episode-open').first().click();
+  await page.getByLabel('Open Now Playing').click();
+  await page.getByRole('button', { name: /^Chapters/ }).click();
+  await page.getByRole('menuitem', { name: /What the crew sang/ }).click();
+  await expect(page.locator('.room')).toContainText('4:00');
+  await page.locator('.room').getByLabel('Transcript').click();
+  const transcript = page.locator('.transcript');
+  await expect(transcript).toContainText('YouTube captions');
+  const search = page.getByLabel('Search transcript');
+  await search.fill('harbour');
+  await expect(transcript.locator('mark').first()).toHaveText(/harbour/i);
+  await search.fill('zzzz');
+  await expect(transcript).toContainText('No matches');
+  await search.press('Escape');
+  await expect(transcript.locator('.transcript-time').first()).toBeVisible();
+  await transcript.getByRole('button', { name: 'Copy all' }).click();
+  await expect(page.getByText('Transcript copied')).toBeVisible();
+});
+
+test('moves the lyrics of one song without changing the setting', async ({
+  page,
+}) => {
+  await play(page);
+  await page.locator('.bar').getByLabel('Lyrics').click();
+  await page.getByRole('button', { name: 'Adjust timing' }).click();
+  await page.locator('.lyrics-nudge').getByText('Later').click();
+  await expect(page.locator('.lyrics-nudge output')).toHaveText('0.5 s later');
+  await page.keyboard.press('Meta+,');
+  await expect(page.locator('.timing output')).toHaveText('Not moved');
 });

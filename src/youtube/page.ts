@@ -6,6 +6,8 @@
 /* oxlint-disable typescript/no-explicit-any, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-return, typescript/no-unsafe-argument */
 
 type Reading = {
+  stalled?: boolean;
+  speed?: number;
   id: string;
   playing: boolean;
   position: number;
@@ -15,7 +17,11 @@ type Reading = {
 export type PageMessage =
   | { type: 'reading'; reading: Reading }
   | { type: 'ended' }
-  | { type: 'media'; action: string; time?: number };
+  | { type: 'media'; action: string; time?: number }
+  /** For the diary: an ad that reached the player, and how long it lasted. */
+  | { type: 'ad-played'; seconds: number; lasted: number }
+  /** For the diary: ad instructions that never reached it. */
+  | { type: 'ad-removed'; via: string };
 
 export type PageApi = {
   ready: () => { ready: boolean; signedIn: boolean; account: string };
@@ -24,10 +30,11 @@ export type PageApi = {
   upload: (jpeg: string) => Promise<string>;
   load: (id: string, at: number) => void;
   skip: () => void;
-  read: () => Reading & { refused: boolean };
+  read: () => Reading & { refused: boolean; ad: boolean };
   prepare: (id: string | null) => Promise<void>;
   resume: () => void;
   pause: () => void;
+  speed: (rate: number) => void;
   seek: (seconds: number) => void;
   volume: (percent: number) => void;
   loop: (on: boolean) => void;
@@ -87,12 +94,116 @@ export function install(): void {
       playing: player()?.getPlayerState?.() === 1,
       position: player()?.getCurrentTime?.() ?? 0,
       duration: lengthOf(id),
+      speed: player()?.getPlaybackRate?.() ?? 1,
     };
   };
 
+  /** The player's own element that was silenced here, to be undone. */
+  let silenced: any = null;
+  const adShowing = (): boolean =>
+    player()?.classList?.contains('ad-showing') === true;
+  let began: number | null = null;
+  let long = 0;
+  /** Times each ad, so that the diary can say what got through. */
+  const note = (ad: boolean) => {
+    if (ad) {
+      began ??= performance.now();
+      const length = find('video')?.duration;
+      if (Number.isFinite(length)) long = Math.round(length);
+    } else if (began !== null) {
+      const lasted = Math.round(performance.now() - began);
+      post({ type: 'ad-played', seconds: long, lasted });
+      began = null;
+      long = 0;
+    }
+  };
+
+  /** An ad that got through is silenced and run to its end. Only with ad
+   *  blocking on. Says whether one is playing. */
+  const passAd = (): boolean => {
+    if (!page.cadenceBlockAds) return false;
+    const ad = adShowing();
+    note(ad);
+    // The element that the player plays through, and no other on the page.
+    const video = ad ? player()?.querySelector?.('video') : null;
+    if (video) {
+      if (!video.muted) {
+        video.muted = true;
+        silenced = video;
+      }
+      if (Number.isFinite(video.duration)) video.currentTime = video.duration;
+      find('.ytp-ad-skip-button, .ytp-skip-ad-button')?.click();
+    } else if (!ad && silenced) {
+      silenced.muted = false;
+      silenced = null;
+    }
+    return ad;
+  };
+
+  /** The player and the element it plays through, once they are watched. */
+  let watched: unknown;
+  let heard: unknown;
+  /** The moment an ad starts, not at the next look. */
+  const watchForAds = () => {
+    if (!page.cadenceBlockAds || !page.MutationObserver) return;
+    const one = player();
+    if (one && one !== watched) {
+      watched = one;
+      new page.MutationObserver(passAd).observe(one, {
+        attributes: true,
+        attributeFilter: ['class'],
+      });
+    }
+    const video = one?.querySelector?.('video');
+    if (video?.addEventListener && video !== heard) {
+      heard = video;
+      // Its length, which is where to jump to, can come after the ad starts.
+      for (const event of ['durationchange', 'playing']) {
+        video.addEventListener(event, passAd);
+      }
+    }
+  };
+
+  /** Cadence wants sound. Nothing else may make the page play: it brings back
+   *  its last song when it loads, and picks up again when the network does. */
+  let wanted = false;
+
+  // Count only consecutive observations. Never charge a sleep or a busy
+  // renderer to the player.
+  let checked = 0;
+  let still = 0;
   const look = () => {
+    watchForAds();
+    // An ad is not a song: nothing is said about it.
+    if (passAd() || adShowing()) {
+      still = 0;
+      return;
+    }
+    if (!wanted && player()?.getPlayerState?.() === 1) player().pauseVideo?.();
     const now = read();
+    const time = performance.now();
+    const gap = time - checked;
+    checked = time;
+    const buffering = wanted && player()?.getPlayerState?.() === 3;
+    if (
+      wanted &&
+      (now.playing || buffering) &&
+      now.id &&
+      before?.id === now.id &&
+      before.position === now.position &&
+      (!now.duration || now.position < now.duration - 2) &&
+      gap < 1500 &&
+      !player()?.querySelector?.('video')?.seeking
+    ) {
+      still += gap;
+    } else still = 0;
     if (!now.id) return;
+    // Keep Pause available during a buffer. Startup still requires state 1.
+    if (buffering && before?.playing) now.playing = true;
+    if (still >= 10_000) {
+      now.stalled = true;
+      still = 0;
+    }
     // It has run into the song that was lined up, so nothing is any more.
     if (
       before &&
@@ -113,18 +224,18 @@ export function install(): void {
         post({ type: 'ended' });
       }
     }
-    const time = performance.now();
     const expected =
       last && last.playing
-        ? last.position + (time - sent) / 1000
+        ? last.position + ((time - sent) * (last.speed ?? 1)) / 1000
         : last?.position;
     const changed =
       !last ||
       last.id !== now.id ||
       last.playing !== now.playing ||
+      last.speed !== now.speed ||
       last.duration !== now.duration ||
       Math.abs((expected ?? 0) - now.position) > 0.3;
-    if (changed || time - sent > 5000) {
+    if (now.stalled || changed || time - sent > 5000) {
       last = now;
       sent = time;
       post({ type: 'reading', reading: now });
@@ -144,6 +255,7 @@ export function install(): void {
     }
   };
   const wake = () => {
+    still = 0;
     quick = performance.now() + 15_000;
     clearTimeout(timer);
     timer = window.setTimeout(keepLooking, 100);
@@ -229,6 +341,7 @@ export function install(): void {
       return encryptedBlobId;
     },
     load: (id, at) => {
+      wanted = true;
       wake();
       lined = false;
       lining++;
@@ -236,12 +349,17 @@ export function install(): void {
       player().setVolume(level);
     },
     skip: () => {
+      wanted = true;
       wake();
       find('.next-button.ytmusic-player-bar').click();
     },
     read: () => {
       const status = player()?.getPlayerResponse?.()?.playabilityStatus?.status;
-      return { ...read(), refused: Boolean(status) && status !== 'OK' };
+      return {
+        ...read(),
+        refused: Boolean(status) && status !== 'OK',
+        ad: adShowing(),
+      };
     },
     prepare: async (id) => {
       const mine = ++lining;
@@ -277,10 +395,15 @@ export function install(): void {
       lined = true;
     },
     resume: () => {
+      wanted = true;
       wake();
       player().playVideo();
     },
-    pause: () => player().pauseVideo(),
+    pause: () => {
+      wanted = false;
+      player().pauseVideo();
+    },
+    speed: (rate) => player()?.setPlaybackRate?.(rate),
     seek: (seconds) => {
       wake();
       player().seekTo(seconds, true);

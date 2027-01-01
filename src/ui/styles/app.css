@@ -304,10 +304,6 @@
   border-radius: 6px;
 }
 
-.place[data-round] .art {
-  border-radius: 50%;
-}
-
 .place > .clip,
 .place-words {
   flex: 1;
@@ -357,6 +353,39 @@
   background: var(--selected);
 }
 
+/* A song is over it, and can be let go there. */
+.place[data-drop] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.place .art {
+  transition: scale 220ms var(--ease-out);
+}
+
+/* The playlist lifts its cover to take what hangs over it. */
+.place[data-drop] .art {
+  scale: 1.12;
+}
+
+.drop-flying {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  pointer-events: none;
+}
+
+.drop-flying > * {
+  width: 100%;
+  height: 100%;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .place:hover {
     color: var(--ink);
@@ -389,7 +418,7 @@
       transform: translateY(-1.5px);
     }
 
-    [data-icon='explore'] path:nth-child(2) {
+    [data-icon='explore'] svg {
       transform: rotate(45deg);
     }
 
@@ -440,46 +469,38 @@
 
 /*
  * The icons in the sidebar. Resting on one starts to move its parts, and
- * choosing it takes them all the way, where they stay until another is chosen.
+ * choosing it plays them out. The one of the open page is filled in.
  */
 .place-icon svg {
   overflow: visible;
   transition: transform 260ms var(--ease-out);
 }
 
-.place-icon path {
+.place-icon svg > * {
   fill: currentColor;
   fill-opacity: 0;
+  transform-origin: 12px 12px;
   transition:
-    d 260ms var(--ease-out),
     transform 260ms var(--ease-out),
     fill-opacity 200ms ease,
     stroke-width 200ms ease;
 }
 
-.place[aria-current='page'] .place-icon path {
-  stroke-width: 2.2;
+.place-icon svg[data-solid] > * {
+  fill-opacity: 1;
 }
 
-/* The glass, the house, the front cover and the knobs fill in. */
+/* The mic and the knobs fill in. */
 .place[aria-current='page']
   :is(
-    [data-icon='search'] path:nth-child(1),
-    [data-icon='home'] path:nth-child(2),
-    [data-icon='explore'] path:nth-child(1),
-    [data-icon='library'] path:nth-child(3),
-    [data-icon='settings'] path:is(:nth-child(3), :nth-child(6))
+    [data-icon='podcasts'] svg > :nth-child(7),
+    [data-icon='settings'] svg > :nth-child(n + 3)
   ) {
   fill-opacity: 0.28;
 }
 
-.place[aria-current='page'] [data-icon='explore'] path:nth-child(2) {
-  fill-opacity: 1;
-}
-
-[data-icon='explore'] path:nth-child(2) {
-  transform-origin: 12px 12px;
-  transition-duration: 520ms;
+[data-icon='podcasts'] svg > * {
+  transform-origin: 12px 11px;
 }
 
 @keyframes place-chosen {
@@ -499,6 +520,43 @@
   }
 }
 
+/* A ring leaves the middle and settles. */
+@keyframes place-on-air {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+
+  60% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+/* The house hops. */
+@keyframes place-hop {
+  35% {
+    transform: translateY(-2.5px);
+  }
+
+  70% {
+    transform: translateY(0.4px);
+  }
+}
+
+/* The arrow drops into the tray, and the next one comes from above. */
+@keyframes place-drop {
+  40% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  41% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .place:active .place-icon svg {
     transform: scale(0.88);
@@ -513,43 +571,74 @@
     animation-name: place-searched;
   }
 
+  .place[aria-current='page']
+    :is([data-icon='podcasts'], [data-icon='download'])
+    svg {
+    animation: none;
+  }
+
+  .place[aria-current='page'] [data-icon='home'] svg {
+    animation: place-hop 440ms var(--ease-out);
+  }
+
+  .place:hover [data-icon='podcasts'] svg > :is(:nth-child(2), :nth-child(5)) {
+    transform: scale(1.08);
+  }
+
+  .place:hover [data-icon='podcasts'] svg > :is(:nth-child(3), :nth-child(4)) {
+    transform: scale(1.06);
+  }
+
+  .place[aria-current='page'] [data-icon='podcasts'] svg {
+    > :is(:nth-child(2), :nth-child(5)) {
+      animation: place-on-air 480ms var(--ease-out) backwards;
+    }
+
+    > :is(:nth-child(3), :nth-child(4)) {
+      animation: place-on-air 480ms 110ms var(--ease-out) backwards;
+    }
+  }
+
+  .place:hover [data-icon='download'] svg > :is(:nth-child(1), :nth-child(3)) {
+    transform: translateY(1.5px);
+  }
+
+  .place[aria-current='page']
+    [data-icon='download']
+    svg
+    > :is(:nth-child(1), :nth-child(3)) {
+    animation: place-drop 620ms var(--ease-out);
+  }
+
   /* The needle goes all the way round. */
-  .place[aria-current='page'] [data-icon='explore'] path:nth-child(2) {
+  .place[aria-current='page'] [data-icon='explore'] svg > :nth-child(2) {
     transform: rotate(360deg);
   }
 
-  .place[aria-current='page'] [data-icon='library'] path:nth-child(1) {
+  .place[aria-current='page'] [data-icon='library'] svg > :nth-child(1) {
     transform: translateY(-1.2px);
   }
 
-  .place[aria-current='page'] [data-icon='library'] path:nth-child(2) {
+  .place[aria-current='page'] [data-icon='library'] svg > :nth-child(2) {
     transform: translateY(-0.6px);
   }
 
   /* Each knob goes to the other side, and its line makes room. */
-  .place[aria-current='page'] [data-icon='settings'] {
-    path:nth-child(1) {
-      d: path('M3.5 8h2.5');
+  .place[aria-current='page'] [data-icon='settings'] svg {
+    > :nth-child(1) {
+      transform: translateX(5px);
     }
 
-    path:nth-child(2) {
-      d: path('M11.5 8h9');
+    > :nth-child(2) {
+      transform: translateX(-5px);
     }
 
-    path:nth-child(3) {
-      transform: translateX(-6.4px);
+    > :nth-child(3) {
+      transform: translateX(-10px);
     }
 
-    path:nth-child(4) {
-      d: path('M3.5 16H12.5');
-    }
-
-    path:nth-child(5) {
-      d: path('M18 16h2.5');
-    }
-
-    path:nth-child(6) {
-      transform: translateX(6.4px);
+    > :nth-child(4) {
+      transform: translateX(10px);
     }
   }
 }
@@ -561,6 +650,69 @@
   font-size: 12px;
   line-height: 16px;
   color: var(--ink-3);
+}
+
+/* The network, above the account: red while it is gone, green as it returns. */
+.network {
+  /* Above the fade at the end of the list. */
+  position: relative;
+  z-index: 2;
+  flex: none;
+  overflow: hidden;
+  margin: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: #fff;
+  text-align: center;
+  background: var(--network, #c62f45);
+  border-radius: 8px;
+  opacity: 0;
+  max-height: 0;
+  transition:
+    opacity 400ms ease,
+    max-height 400ms var(--ease-out),
+    background-color 300ms ease;
+}
+
+.network > span {
+  display: block;
+  padding: 7px 10px;
+}
+
+.network[data-off],
+.network[data-back] {
+  opacity: 1;
+  max-height: 40px;
+  margin-bottom: 8px;
+}
+
+.network[data-back] {
+  --network: #1f8a4c;
+}
+
+/* What needs a connection, while there is none. */
+[data-net] {
+  transition: opacity 300ms ease;
+}
+
+/* Removing downloads and the menu still work offline. */
+.app[data-offline]
+  :is(
+    [data-net],
+    [data-net-actions] > :not([aria-haspopup='menu'], .keep-done, [data-net]),
+    .row-liked
+  ) {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.row {
+  transition: opacity 300ms ease;
+}
+
+.app[data-offline] .row[data-off] {
+  opacity: 0.45;
 }
 
 /* Short messages */
@@ -703,6 +855,13 @@ body:has(.bar .seek-tip) :is(.toast, .again) {
 
   .sidebar-note {
     display: none;
+  }
+
+  /* No room for words: a bar of the colour says it. */
+  .network > span {
+    visibility: hidden;
+    height: 4px;
+    padding: 0;
   }
 
   /* What plays is marked on its cover. */

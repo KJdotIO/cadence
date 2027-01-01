@@ -416,3 +416,119 @@
     transform: none;
   }
 }
+
+.episode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
+  gap: 24px 20px;
+  padding: 0 32px 12px;
+}
+.episode {
+  position: relative;
+  min-width: 0;
+}
+.episode-open {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+}
+.episode-frame {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+.episode-frame .art {
+  position: absolute;
+  inset: 0;
+  height: 100% !important;
+  aspect-ratio: auto !important;
+  border-radius: 0;
+  transition: scale 260ms var(--ease-out);
+}
+.episode-mark {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.66);
+  border-radius: 50%;
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity 180ms ease,
+    translate 180ms var(--ease-out);
+}
+.episode-open:focus-visible .episode-mark,
+.episode[data-playing] .episode-mark {
+  opacity: 1;
+  translate: 0;
+}
+@media (hover: hover) {
+  .episode:hover .episode-mark {
+    opacity: 1;
+    translate: 0;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .episode:hover .episode-frame .art {
+    scale: 1.04;
+  }
+}
+.episode-length {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgb(0 0 0 / 0.72);
+  border-radius: 5px;
+}
+.episode-reached {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+}
+.episode-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-right: 28px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.episode-meta {
+  margin-right: 28px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.episode .row-more {
+  position: absolute;
+  right: -6px;
+  top: calc(100% - 44px);
+  opacity: 0;
+}
+.episode:hover .row-more,
+.episode:focus-within .row-more {
+  opacity: 1;
+}
+.podcast-empty {
+  padding: 16px 32px;
+  color: var(--ink-2);
+}

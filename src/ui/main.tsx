@@ -10,6 +10,7 @@ import './styles/shelves.css';
 import './styles/artist.css';
 import './styles/browse.css';
 import './styles/search.css';
+import './styles/local.css';
 import './styles/room.css';
 import './styles/settings.css';
 import './styles/welcome.css';

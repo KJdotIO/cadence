@@ -3,6 +3,7 @@ import { gridPlace, moodPlace, type Only } from '@/engine/places';
 import type {
   Artist,
   Card,
+  Chapter,
   Explore,
   Grid,
   Home,
@@ -11,6 +12,7 @@ import type {
   Playlist,
   PlaylistHead,
   Results,
+  Podcasts,
   Row,
   Shelf,
   Song,
@@ -166,6 +168,8 @@ const row = (item: Json, reading: Reading = {}): Row | null => {
 
   return {
     id,
+    ...(findAll(item, 'musicVideoType')[0] ===
+      'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' && { kind: 'episode' as const }),
     key: string(get(item, 'playlistItemData.playlistSetVideoId')) ?? id,
     title,
     artists: artists.filter((name) => name !== ''),
@@ -195,6 +199,7 @@ const pageKinds: [string, Card['kind']][] = [
 /** `null` for people's profiles, and for anything new. */
 const pageKind = (item: Json, id: string): Card['kind'] | null => {
   const type = findAll(get(item, 'navigationEndpoint'), 'pageType')[0];
+  if (type === 'MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE') return 'podcast';
   if (type === 'MUSIC_PAGE_TYPE_ARTIST') return 'artist';
   return pageKinds.find(([start]) => id.startsWith(start))?.[1] ?? null;
 };
@@ -240,7 +245,11 @@ const card = (from: Json, labelled = false): Card | null => {
   };
 
   const overlay = get(item, 'overlay') ?? get(item, 'thumbnailOverlay');
-  const video = string(findAll(overlay, 'videoId')[0]);
+  const endpoint = get(heading, 'runs.0.navigationEndpoint.watchEndpoint');
+  const video =
+    string(get(item, 'playlistItemData.videoId')) ??
+    string(get(endpoint, 'videoId')) ??
+    string(findAll(overlay, 'videoId')[0]);
   if (page && !page.startsWith('MPED')) {
     const kind = pageKind(link, page);
     const playlistId =
@@ -251,6 +260,10 @@ const card = (from: Json, labelled = false): Card | null => {
         id: page.replace(/^VL/, ''),
         ...shared,
         ...(playlistId && { playlistId }),
+        ...(kind === 'album' &&
+          line.artists.length && {
+            credits: { artists: line.artists, artistIds: line.artistIds },
+          }),
         // Nobody can edit what is not theirs.
         ...(kind === 'playlist' &&
           findAll(get(item, 'menu'), 'playlistEditorEndpoint').length > 0 && {
@@ -260,18 +273,34 @@ const card = (from: Json, labelled = false): Card | null => {
     );
   }
   if (!video) return null;
-  const kind = playKind(findAll(overlay, 'musicVideoType')[0]);
+  const kind = playKind(
+    findAll(endpoint, 'musicVideoType')[0] ??
+      findAll(overlay, 'musicVideoType')[0],
+  );
   const song: Row = {
+    ...(kind === 'episode' || kind === 'video' ? { kind } : {}),
     id: video,
     key: video,
     title,
     artists:
       line.artists.length > 0
         ? line.artists
-        : [(kind === 'episode' ? line.words.at(-1) : line.words[1]) ?? ''],
+        : [
+            (kind === 'episode'
+              ? line.words.at(-1)
+              : line.words[says ? 1 : 0]) ?? '',
+          ],
     ...(line.artistIds.length > 0 && { artistIds: line.artistIds }),
     ...(line.album && { album: line.album.text, albumId: line.album.id }),
-    duration: seconds(line.clock ?? ''),
+    duration: seconds(
+      line.clock ??
+        text(
+          get(
+            item,
+            'fixedColumns.0.musicResponsiveListItemFixedColumnRenderer.text',
+          ),
+        ),
+    ),
     art,
     ...(sharp && { sharp }),
     liked: hasHeart(get(item, 'menu')),
@@ -390,7 +419,7 @@ export const parseCreated = (reply: Json): string => {
 /** A part of the library, or the next piece of a long one. Somebody who has
  *  saved nothing gets a message in place of a list. */
 export const parseLibrary = (
-  part: LibraryPart,
+  part: LibraryPart | 'podcasts',
   reply: Json,
 ): { cards: Card[]; more?: string } => {
   checkSignedIn(reply);
@@ -457,6 +486,123 @@ const head = (reply: Json): (PlaylistHead & { title: string }) | null => {
     art: image(get(header, 'thumbnail')),
     ...saving(header),
   };
+};
+
+// A show has a multi-row item per episode. Its title links to the
+// MPED page. Only the tap action gives us the playable video ID.
+const episodeRows = (shelf: Json, show: string) => {
+  const items = get(shelf, 'contents');
+  const found = list(items).flatMap((entry): Row[] => {
+    const item = get(entry, 'musicMultiRowListItemRenderer');
+    if (!item) {
+      const song = row(get(entry, 'musicResponsiveListItemRenderer'));
+      return song ? [{ ...song, kind: 'episode' }] : [];
+    }
+    const id = string(get(item, 'onTap.watchEndpoint.videoId'));
+    const title = text(get(item, 'title'));
+    if (!id || !title) return [];
+    const artist = show || text(get(item, 'secondTitle'));
+    const duration = text(
+      get(item, 'playbackProgress.musicPlaybackProgressRenderer.durationText'),
+    );
+    const clock = duration.match(/\d+(?::\d+)+/)?.[0];
+    // "439K views • 1d ago", or the date alone.
+    const when = text(get(item, 'subtitle')).split('•').at(-1)?.trim();
+    const about = text(get(item, 'description')).slice(0, 240);
+    return [
+      {
+        kind: 'episode',
+        id,
+        key: id,
+        title,
+        artists: artist ? [artist] : [],
+        playable: true,
+        art: image(get(item, 'thumbnail')),
+        ...(when && { when }),
+        ...(about && { about }),
+        duration: clock
+          ? seconds(clock)
+          : Number(duration.match(/(\d+)\s*hr/)?.[1] ?? 0) * 3600 +
+            Number(duration.match(/(\d+)\s*min/)?.[1] ?? 0) * 60 +
+            Number(duration.match(/(\d+)\s*sec/)?.[1] ?? 0),
+      },
+    ];
+  });
+  return {
+    rows: found,
+    more: string(
+      get(shelf, 'continuations.0.nextContinuationData.continuation'),
+    ),
+  };
+};
+
+export const parseShow = (id: string, reply: Json): Page => {
+  checkSignedIn(reply);
+  const header = findAll(reply, 'musicResponsiveHeaderRenderer')[0];
+  const title = text(get(header, 'title'));
+  const shelf = findAll(reply, 'musicShelfRenderer')[0];
+  if (!title || !shelf) throw new Error('No podcast in the reply');
+  const part = episodeRows(shelf, title);
+  return {
+    playlist: {
+      id,
+      title,
+      owner: text(get(header, 'straplineTextOne')),
+      about: 'Podcast',
+      art: image(get(header, 'thumbnail')),
+      rows: part.rows,
+      partial: !!part.more,
+    },
+    more: part.more,
+  };
+};
+
+export const parseNewEpisodes = (reply: Json): Row[] => {
+  checkSignedIn(reply);
+  const shelf =
+    findAll(reply, 'musicPlaylistShelfRenderer')[0] ??
+    findAll(reply, 'musicShelfRenderer')[0];
+  return episodeRows(shelf, '').rows;
+};
+
+/** Recommended podcasts. A part holds shows or episodes. */
+export const parsePodcastDiscover = (reply: Json): Podcasts['discover'] =>
+  findAll(reply, 'musicCarouselShelfRenderer')
+    .flatMap((shelf) => {
+      const title = text(
+        get(shelf, 'header.musicCarouselShelfBasicHeaderRenderer.title'),
+      );
+      const contents = get(shelf, 'contents');
+      const found = cards(contents)
+        .filter(({ kind }) => kind === 'podcast')
+        .slice(0, 20);
+      const episodes = list(contents).filter((entry) =>
+        get(entry, 'musicMultiRowListItemRenderer'),
+      );
+      const songs = episodeRows({ contents: episodes }, '').rows.slice(0, 6);
+      if (!title || found.length + songs.length === 0) return [];
+      return [{ title, cards: found, songs }];
+    })
+    .slice(0, 6);
+
+/** The chapters of a video, from the player's "next" reply. */
+export const parseChapters = (reply: Json): Chapter[] => {
+  // The same list stands in two panels.
+  const panel = findAll(reply, 'engagementPanelSectionListRenderer').find(
+    (one) => findAll(one, 'macroMarkersListItemRenderer').length > 0,
+  );
+  const chapters = findAll(panel, 'macroMarkersListItemRenderer').flatMap(
+    (item) => {
+      const title = string(get(item, 'title.simpleText'));
+      const time = Number(
+        get(item, 'onTap.watchEndpoint.startTimeSeconds') ?? 0,
+      );
+      return title && Number.isFinite(time) ? [{ time, title }] : [];
+    },
+  );
+  return chapters.length > 1
+    ? chapters.toSorted((a, b) => a.time - b.time)
+    : [];
 };
 
 export const parsePlaylist = (id: string, reply: Json): Page => {
@@ -769,6 +915,8 @@ const kinds = {
   artists: 'artist',
   albums: 'album',
   playlists: 'playlist',
+  videos: 'video',
+  podcasts: 'podcast',
   episodes: 'episode',
 } as const;
 
@@ -814,15 +962,19 @@ export const parseSearch = (
       artists: pick('artists'),
       albums: pick('albums'),
       playlists: pick('playlists'),
+      videos: pick('videos'),
+      podcasts: pick('podcasts'),
       episodes: pick('episodes'),
     },
   };
 };
 
 export const parseSuggestions = (reply: Json): Suggestions => {
-  const items = findAll(reply, 'searchSuggestionsSectionRenderer').flatMap(
-    (section) => list(get(section, 'contents')),
-  );
+  // Signed out they come in sections of their own, and signed in on shelves.
+  const items = [
+    ...findAll(reply, 'searchSuggestionsSectionRenderer'),
+    ...findAll(reply, 'musicShelfRenderer'),
+  ].flatMap((section) => list(get(section, 'contents')));
   return {
     texts: items.flatMap((item) => {
       const one =
@@ -854,6 +1006,8 @@ export const parseRadio = (songId: string | null, reply: Json): Song[] =>
       return [
         {
           id,
+          ...(findAll(item, 'musicVideoType')[0] ===
+            'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' && { kind: 'episode' as const }),
           title,
           artists:
             line.artists.length > 0 ? line.artists : line.words.slice(0, 1),
@@ -867,8 +1021,13 @@ export const parseRadio = (songId: string | null, reply: Json): Song[] =>
     },
   );
 
-export const parseMore = (reply: Json): { rows: Row[]; more?: string } => {
+export const parseMore = (
+  reply: Json,
+  title = '',
+): { rows: Row[]; more?: string } => {
   checkSignedIn(reply);
+  const next = get(reply, 'continuationContents.musicShelfContinuation');
+  if (next) return episodeRows(next, title);
   const [added] = findAll(reply, 'appendContinuationItemsAction');
   // Taken for the end, it would cut the list short.
   if (!added) throw new Error('No songs in the reply');

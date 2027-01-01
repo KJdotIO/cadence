@@ -1,3 +1,4 @@
+import * as Dialog from '@kobalte/core/dialog';
 import {
   createEffect,
   createSignal,
@@ -9,21 +10,29 @@ import {
   Show,
 } from 'solid-js';
 
+import { lineAt } from '@/engine/lyrics';
 import { settingsPlace } from '@/engine/places';
 
 import { AccountAvatar, setRemovingAccount } from './accounts';
 import { artAddress } from './art';
 import { Discord } from './discord';
+import { Downloading } from './downloading';
+import { Filter, simple } from './filter';
+import { Icon } from './icons';
 import { Mark } from './mark';
 import { Page } from './page';
-import { Group, Toggle, Words } from './settings-parts';
+import { Group, Sure, Toggle, Words } from './settings-parts';
 
 import betaLightIcon from '../../../assets/icon/beta-light.png';
 import betaIcon from '../../../assets/icon/beta.png';
 import {
   accounts,
   accountsFocus,
+  blocked,
   choose,
+  exact,
+  lyrics,
+  nudge,
   player,
   say,
   send,
@@ -34,17 +43,55 @@ import {
 } from '../client';
 import { calm } from '../motion';
 
-import type { Kept } from '@/engine/types';
+import type { Kept, Update } from '@/engine/types';
 
 /** Everything on one page, in the order that people look for it. */
 export function SettingsPage(): JSX.Element {
+  const [query, setQuery] = createSignal('');
+  const [nothing, setNothing] = createSignal(false);
+  let page!: HTMLDivElement;
+  // By what is on the screen, so that a new setting is found without a list.
+  createEffect(() => {
+    const wanted = simple(query().trim());
+    let found = false;
+    for (const group of page.querySelectorAll<HTMLElement>('.settings-group')) {
+      const title = simple(group.querySelector('h2')!.textContent);
+      let any = false;
+      for (const row of group.querySelector('.settings-card')!.children) {
+        const shown =
+          title.includes(wanted) || simple(row.textContent).includes(wanted);
+        (row as HTMLElement).hidden = !shown;
+        any ||= shown;
+      }
+      group.hidden = !any;
+      found ||= any;
+    }
+    setNothing(!found);
+  });
   return (
-    <Page after={70} id={settingsPlace} ready title="Settings">
+    <Page
+      after={70}
+      id={settingsPlace}
+      ready
+      title="Settings"
+      tools={
+        <Filter
+          label="Search settings"
+          onValue={setQuery}
+          placeholder="Search"
+          value={query()}
+        />
+      }
+    >
       <h1 class="page-title">Settings</h1>
-      <div class="settings">
+      <div class="settings" ref={page}>
+        <Show when={nothing()}>
+          <p class="settings-nothing">No settings match “{query().trim()}”</p>
+        </Show>
         <Look />
         <Listening />
         <Lyrics />
+        <Downloading />
         <Discord />
         <Accounts />
         <Data />
@@ -93,6 +140,11 @@ function Look(): JSX.Element {
         about="Less blur and animation. Saves memory and battery."
         name="lighter"
         title="Reduce effects"
+      />
+      <Toggle
+        about="Colours from the cover drift slowly in Now Playing."
+        name="ambience"
+        title="Moving background"
       />
       <Toggle
         about="Otherwise they’re cut short."
@@ -169,10 +221,16 @@ function Miniature(props: { scheme: 'light' | 'dark' }): JSX.Element {
 function Listening(): JSX.Element {
   return (
     <Group title="Playback">
+      <BlockedArtists />
       <Toggle
         about="Recently played songs come later."
         name="freshShuffle"
         title="Avoid recent songs when shuffling"
+      />
+      <Toggle
+        about="For accounts without Premium. Changing it reloads the player."
+        name="blockAds"
+        title="Block ads"
       />
       <Toggle
         about="Control music with the window closed."
@@ -205,6 +263,7 @@ function Lyrics(): JSX.Element {
   const id = createUniqueId();
   return (
     <Group title="Lyrics">
+      <LyricsTiming />
       <Toggle
         about="Hover to see a line, click to jump to it."
         name="seekBarWords"
@@ -261,49 +320,6 @@ function SeekPreview(props: { on: boolean }): JSX.Element {
         </Show>
       </span>
     </span>
-  );
-}
-
-/** Asks once more, in the same place, before something is gone for good. */
-function Sure(props: {
-  label: string;
-  /** What it is about, where the label alone does not say. */
-  name?: string;
-  again: string;
-  disabled?: boolean;
-  onSure: () => void;
-}): JSX.Element {
-  const [asking, setAsking] = createSignal(false);
-  let button!: HTMLButtonElement;
-  // It asks until there is an answer. Anything else that you do is a no.
-  const elsewhere = (event: Event) => {
-    if (!button.contains(event.target as Node)) setAsking(false);
-  };
-  createEffect(() => {
-    if (!asking()) return;
-    const stop = new AbortController();
-    const { signal } = stop;
-    document.addEventListener('pointerdown', elsewhere, { signal });
-    document.addEventListener('focusin', elsewhere, { signal });
-    onCleanup(() => stop.abort());
-  });
-  return (
-    <button
-      aria-label={asking() ? undefined : props.name}
-      class="button settings-button"
-      data-asking={asking() ? '' : undefined}
-      data-plain
-      disabled={props.disabled}
-      onClick={() => {
-        if (asking()) props.onSure();
-        setAsking(!asking());
-      }}
-      onKeyDown={(event) => event.key === 'Escape' && setAsking(false)}
-      ref={button}
-      type="button"
-    >
-      {asking() ? props.again : props.label}
-    </button>
   );
 }
 
@@ -421,7 +437,7 @@ function Accounts(): JSX.Element {
         </For>
         <div class="settings-row">
           <Words
-            about="Each account keeps its own queue, history and saved pages. Settings are shared."
+            about="Each account keeps its own queue, history, blocked artists and saved pages. Other settings are shared."
             title="Add another account"
           />
           <button
@@ -561,30 +577,299 @@ function About(): JSX.Element {
           View on GitHub
         </button>
       </div>
-      <Show when={update()}>
-        {(available) => (
-          <div class="settings-row">
-            <Words
-              about="Download the new release from GitHub."
-              title={`Cadence ${available().version} is available`}
-            />
-            <button
-              class="button settings-button"
-              data-main
-              data-plain
-              onClick={() => void send('openUpdate')}
-              type="button"
-            >
-              View release
-            </button>
-          </div>
-        )}
-      </Show>
+      <Show when={update()}>{(found) => <UpdateRow update={found()} />}</Show>
       <Toggle
         about="Asks GitHub once a day."
         name="checkUpdates"
         title="Check for updates"
       />
     </Group>
+  );
+}
+
+function UpdateRow(props: { update: Update }): JSX.Element {
+  const command = () => {
+    const { step } = props.update.install;
+    if (step === 'ready') return 'restartToUpdate';
+    return step === 'manual' ? 'openUpdate' : 'installUpdate';
+  };
+  const label = () =>
+    ({
+      available: 'Update',
+      downloading: 'Downloading',
+      ready: 'Restart to update',
+      failed: 'Try again',
+      manual: 'View release',
+    })[props.update.install.step];
+  const about = () => {
+    const state = props.update.install;
+    if (state.step === 'downloading') return `${state.percent}% downloaded`;
+    if (state.step === 'ready') return 'Downloaded and checked.';
+    if (state.step === 'failed') return state.problem;
+    if (state.step === 'manual') {
+      return state.why ?? 'Download the new release from GitHub.';
+    }
+    return `You have ${version()}.`;
+  };
+  return (
+    <div class="settings-row">
+      <Words
+        about={about()}
+        title={`Cadence ${props.update.version} is available`}
+      />
+      <button
+        class="button settings-button"
+        data-main
+        data-plain
+        disabled={props.update.install.step === 'downloading'}
+        onClick={() => void send(command())}
+        type="button"
+      >
+        {label()}
+      </button>
+    </div>
+  );
+}
+
+function BlockedArtists(): JSX.Element {
+  let close!: HTMLButtonElement;
+  const [query, setQuery] = createSignal('');
+  const matches = () =>
+    blocked().filter((artist) =>
+      simple(artist.name).includes(simple(query().trim())),
+    );
+  return (
+    <Dialog.Root onOpenChange={() => setQuery('')}>
+      <Dialog.Trigger class="settings-row blocked-trigger">
+        <Words title="Blocked artists" />
+        <span>{blocked().length}</span>
+        <Icon name="forward" size={16} />
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay class="veil" />
+        <div class="dialog-place">
+          <Dialog.Content class="dialog blocked-panel" data-dark>
+            <Dialog.Title class="ask-title">Blocked artists</Dialog.Title>
+            <Show when={blocked().length > 8 || query()}>
+              <Filter
+                label="Filter blocked artists"
+                onValue={setQuery}
+                value={query()}
+              />
+            </Show>
+            <div class="scroll blocked-list">
+              <For
+                each={matches()}
+                fallback={
+                  <p>
+                    {blocked().length ? 'No matches' : 'No blocked artists'}
+                  </p>
+                }
+              >
+                {(artist) => (
+                  <div class="settings-row">
+                    <Words title={artist.name} />
+                    <button
+                      aria-label={`Unblock ${artist.name}`}
+                      class="button settings-button"
+                      data-plain
+                      onClick={(event) => {
+                        const row = event.currentTarget.parentElement;
+                        const next =
+                          row?.nextElementSibling ??
+                          row?.previousElementSibling;
+                        (next?.querySelector('button') ?? close).focus({
+                          preventScroll: true,
+                        });
+                        void send('blockArtist', artist.id, artist.name, false);
+                      }}
+                      type="button"
+                    >
+                      Unblock
+                    </button>
+                  </div>
+                )}
+              </For>
+            </div>
+            <Dialog.CloseButton
+              aria-label="Close"
+              class="icon-button dialog-close"
+              ref={close}
+            >
+              <Icon name="close" size={18} />
+            </Dialog.CloseButton>
+          </Dialog.Content>
+        </div>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+const STEP = 100;
+const MOST = 2000;
+const TAPS = 3;
+
+function LyricsTiming(): JSX.Element {
+  const delay = () => settings().lyricsDelay;
+  const move = (by: number) =>
+    choose('lyricsDelay', Math.max(-MOST, Math.min(MOST, delay() + by)));
+  const value = () =>
+    delay() === 0
+      ? 'Not moved'
+      : `${(Math.abs(delay()) / 1000).toFixed(1)} s ${delay() < 0 ? 'earlier' : 'later'}`;
+  return (
+    <div class="settings-row timing">
+      <Words
+        about="For speakers or headphones that lag. Measure it, or set it yourself."
+        title="Lyrics timing"
+      />
+      <div class="timing-steps">
+        <button
+          class="button"
+          data-plain
+          disabled={delay() <= -MOST}
+          onClick={() => move(-STEP)}
+          type="button"
+        >
+          Earlier
+        </button>
+        <output aria-live="polite">{value()}</output>
+        <button
+          class="button"
+          data-plain
+          disabled={delay() >= MOST}
+          onClick={() => move(STEP)}
+          type="button"
+        >
+          Later
+        </button>
+      </div>
+      <TimingPreview />
+    </div>
+  );
+}
+
+/** The line being sung now, moved as the setting says, to judge it by ear. */
+function TimingPreview(): JSX.Element {
+  const words = () => {
+    const found = lyrics();
+    return found?.status === 'synced' && found.songId === player().song?.id
+      ? found.lines
+      : null;
+  };
+  const [now, setNow] = createSignal(exact());
+  const clock = setInterval(() => setNow(exact()), 80);
+  onCleanup(() => clearInterval(clock));
+
+  const sung = () => now() - settings().lyricsDelay / 1000;
+  // What the line was measured against, without this song's own nudge.
+  const heard = () => now() - nudge() / 1000;
+  const [taps, setTaps] = createSignal<number[] | null>(null);
+  const next = () => words()?.find((one) => one.text && one.time > heard() - 1);
+  const tap = () => {
+    const at = exact() - nudge() / 1000;
+    const late = (words() ?? [])
+      .filter((one) => one.text)
+      .map((one) => at - one.time)
+      .toSorted((a, b) => Math.abs(a) - Math.abs(b))[0];
+    // Too far from any line to have been meant for one.
+    if (late === undefined || Math.abs(late) > 2.5) return;
+    const all = [...(taps() ?? []), late];
+    if (all.length < TAPS) {
+      setTaps(all);
+      return;
+    }
+    const middle = all.toSorted((a, b) => a - b)[Math.floor(TAPS / 2)];
+    const ms = Math.round((middle * 1000) / STEP) * STEP;
+    choose('lyricsDelay', Math.max(-MOST, Math.min(MOST, ms)));
+    setTaps(null);
+  };
+  const index = () => lineAt(words() ?? [], sung());
+  const line = (step: number) => words()?.[index() + step];
+  return (
+    <Show
+      fallback={
+        <p class="timing-preview timing-none">
+          Play a song with synced lyrics to try it here.
+        </p>
+      }
+      when={words()}
+    >
+      <div class="timing-preview">
+        <button
+          aria-label={player().status === 'playing' ? 'Pause' : 'Play'}
+          class="icon-button"
+          onClick={() => void send('toggle')}
+          type="button"
+        >
+          <Icon
+            name={player().status === 'playing' ? 'pause' : 'play'}
+            size={16}
+          />
+        </button>
+        <Show when={taps()}>
+          {(done) => (
+            <div class="timing-measure">
+              <p>Press Tap as you hear this line start</p>
+              <p data-now>{next()?.text ?? '♪'}</p>
+              <p>
+                {done().length} of {TAPS}
+              </p>
+            </div>
+          )}
+        </Show>
+        <div aria-hidden="true" hidden={!!taps()}>
+          <Show
+            fallback={<p data-now>♪</p>}
+            when={line(0)?.text ? line(0) : null}
+          >
+            {(current) => (
+              <p data-now>
+                <Show fallback={current().text} when={current().words}>
+                  <For each={current().words}>
+                    {(word) => (
+                      <span data-sung={word.time <= sung() ? '' : undefined}>
+                        {word.text}
+                      </span>
+                    )}
+                  </For>
+                </Show>
+              </p>
+            )}
+          </Show>
+          <p>{line(1)?.text || '♪'}</p>
+        </div>
+        <Show
+          fallback={
+            <button
+              class="button"
+              data-plain
+              onClick={() => setTaps([])}
+              type="button"
+            >
+              Measure
+            </button>
+          }
+          when={taps()}
+        >
+          <button
+            class="button"
+            disabled={player().status !== 'playing'}
+            onClick={tap}
+            type="button"
+          >
+            Tap
+          </button>
+          <button
+            class="button"
+            data-plain
+            onClick={() => setTaps(null)}
+            type="button"
+          >
+            Cancel
+          </button>
+        </Show>
+      </div>
+    </Show>
   );
 }

@@ -9,32 +9,45 @@ import {
   Show,
 } from 'solid-js';
 
+import { matchesArtist } from '@/engine/blocked';
+import { isLocal } from '@/engine/local';
+
 import { setAdding } from './add-songs';
 import { Art } from './art';
+import { editDetails } from './details';
 import { Icon, type IconName } from './icons';
+import { setDeleting as deleteMac, setFolders, setNaming } from './mac-dialogs';
 import { setDeleting, setForming } from './playlist-form';
 
 import {
   arrange,
+  blocked,
+  downloads,
   isLiked,
   isOwn,
   isSaved,
   library,
+  local,
   move,
+  offline,
   place,
   player,
+  position,
   queue,
   say,
   searchCalls,
   send,
+  session,
   setEditing,
   show,
   side,
+  sleep,
   views,
 } from '../client';
+import { time } from '../words';
 
 import type { SidePage } from '@/engine/sidebar';
-import type { Card, Row, Song } from '@/engine/types';
+import type { Card, MacPlaylist, Row, Song } from '@/engine/types';
 
 /** The menus of songs and covers. One at a time, so one place draws them. */
 
@@ -140,6 +153,77 @@ const copy = (path: string): Item => ({
   },
 });
 
+/** A link that starts part-way in. It goes to YouTube, which takes a time. */
+const copyAt = (songId: string, seconds: number): Item => {
+  const at = Math.floor(seconds);
+  return {
+    icon: 'link',
+    name: `Copy link at ${time(at)}`,
+    run: () => {
+      void send('copy', `https://youtu.be/${songId}?t=${at}`);
+      say('Link copied');
+    },
+  };
+};
+
+/** Before this, a link to the start says the same. */
+const WORTH = 5;
+
+/** The time link of the song that plays, once it is some way in. */
+const copyHere = (songId: string): Item[] =>
+  player().song?.id === songId && position() >= WORTH
+    ? [copyAt(songId, position())]
+    : [];
+
+const MINUTES = [15, 30, 45, 60];
+
+/** Stopping the music later, offered on the song that plays. */
+const sleeping = (songId: string): Item[] => {
+  if (player().song?.id !== songId) return [];
+  const choose = (minutes: number, said: string) => () => {
+    void send('sleep', minutes);
+    say(said);
+  };
+  return [
+    'line',
+    {
+      icon: 'moon',
+      name: 'Sleep timer',
+      items: [
+        ...MINUTES.map((minutes) => ({
+          icon: 'moon' as const,
+          name: `${minutes} minutes`,
+          run: choose(minutes, `Music stops in ${minutes} minutes`),
+        })),
+        {
+          icon: 'moon',
+          name: 'After this song',
+          run: choose(-1, 'Music stops after this song'),
+        },
+        ...(sleep() === null
+          ? []
+          : ([
+              'line',
+              {
+                icon: 'close',
+                name: 'Turn off',
+                run: choose(0, 'Sleep timer off'),
+              },
+            ] as const)),
+      ],
+    },
+  ];
+};
+
+/** The menu of a line of lyrics. */
+export const lineMenu = (
+  event: MouseEvent,
+  songId: string,
+  seconds: number,
+): void => {
+  if (!isLocal(songId)) ask(event, [copyAt(songId, seconds)]);
+};
+
 const waiting = (add: (last: boolean) => void): Item[] => [
   { icon: 'playNext', name: 'Play next', run: () => add(false) },
   { icon: 'queue', name: 'Add to queue', run: () => add(true) },
@@ -207,27 +291,120 @@ type From = {
   onGo?: () => void;
 };
 
+const blockItem = (id: string | null, name: string, multiple = false): Item => {
+  const on = blocked().some((block) => matchesArtist(block, id, name));
+  const action = on ? 'Unblock artist' : 'Don’t play this artist';
+  return {
+    icon: on ? 'plus' : 'minus',
+    name: multiple ? (on ? `Unblock ${name}` : name) : action,
+    run: () => void send('blockArtist', id, name, !on),
+  };
+};
+
+const blocking = (song: Song): Item[] => {
+  const items = song.artists.flatMap((name, i) =>
+    name.trim()
+      ? [blockItem(song.artistIds?.[i] ?? null, name, song.artists.length > 1)]
+      : [],
+  );
+  return items.length > 1
+    ? [{ icon: 'minus', name: 'Don’t play this artist', items }]
+    : items;
+};
+
+const episodeItems = (song: Song): Item[] =>
+  song.kind !== 'episode'
+    ? []
+    : [
+        {
+          icon: 'previous',
+          name: 'Start again',
+          run: () => void send('startAgain', { ...song }),
+        },
+        {
+          icon: 'check',
+          name: 'Mark as played',
+          run: () => void send('markPlayed', song.id),
+        },
+        'line',
+      ];
+
 export const songMenu = (
   event: MouseEvent,
   song: Song & Partial<Pick<Row, 'key' | 'playable'>>,
   { uid, list, onGo }: From = {},
 ): void => {
+  /** The Mac playlist that this row is in, if it is in one. */
+  const mac = list?.startsWith('mac:') ? list : null;
+  // YouTube knows nothing of a file.
+  if (isLocal(song.id)) {
+    ask(
+      event,
+      tidy([
+        ...episodeItems(song),
+        ...localItems(song, mac),
+        ...blocking(song),
+        ...sleeping(song.id),
+        ...(uid !== undefined && uid !== player().uid
+          ? ([
+              'line',
+              ...moving(uid),
+              {
+                icon: 'close',
+                name: 'Remove from queue',
+                run: () => void send('remove', uid),
+              },
+            ] as const)
+          : []),
+      ]),
+    );
+    return;
+  }
+  if (offline()) {
+    const file = downloads().saved[song.id];
+    ask(
+      event,
+      tidy([
+        ...episodeItems(song),
+        ...(file
+          ? waiting((last) => void send('add', [{ ...song }], last))
+          : []),
+        'line',
+        addingToMac(song),
+        ...(mac ? [removingFromMac(mac, song)] : []),
+        ...(file ? downloading(song) : []),
+        ...blocking(song),
+        'line',
+        copy(`watch?v=${song.id}`),
+        ...copyHere(song.id),
+        ...sleeping(song.id),
+      ]),
+    );
+    return;
+  }
   const liked = isLiked(song);
   ask(
     event,
     tidy([
+      ...episodeItems(song),
       ...(song.playable === false
         ? []
         : ([
             ...waiting((last) => void send('add', [{ ...song }], last)),
-            {
-              icon: 'radio',
-              name: 'Start radio',
-              run: () => void send('startRadio', { ...song }),
-            },
+            ...(song.kind === 'episode'
+              ? []
+              : [
+                  {
+                    icon: 'radio',
+                    name: 'Start radio',
+                    run: () => void send('startRadio', { ...song }),
+                  } as const,
+                ]),
           ] as const)),
       'line',
       adding(song),
+      addingToMac(song),
+      ...(mac ? [removingFromMac(mac, song)] : []),
       ...(list && song.key && isOwn(list)
         ? [
             {
@@ -238,7 +415,10 @@ export const songMenu = (
           ]
         : []),
       'line',
+      ...(song.playable === false ? [] : downloading(song)),
+      'line',
       ...goTo(song, onGo),
+      ...blocking(song),
       'line',
       {
         icon: liked ? 'heartFull' : 'heart',
@@ -246,6 +426,8 @@ export const songMenu = (
         run: () => void send('like', song.id, !liked),
       },
       copy(`watch?v=${song.id}`),
+      ...copyHere(song.id),
+      ...sleeping(song.id),
       ...(uid !== undefined && uid !== player().uid
         ? ([
             'line',
@@ -259,6 +441,153 @@ export const songMenu = (
         : []),
     ]),
   );
+};
+
+/** Putting any song in a playlist kept on this computer. */
+const addingToMac = (song: Song): Item => ({
+  icon: 'mac',
+  name: 'Add to Mac playlist',
+  items: [
+    {
+      icon: 'plus',
+      name: 'New playlist',
+      run: () => setNaming({ songs: [{ ...song }] }),
+    },
+    ...(local().playlists.length > 0 ? (['line'] as const) : []),
+    ...local().playlists.map(({ id, title }) => ({
+      icon: 'mac' as const,
+      name: title,
+      run: () => {
+        void send('addToMacPlaylist', id, [{ ...song }]).then((added) =>
+          say(added === 0 ? `Already in ${title}` : `Added to ${title}`),
+        );
+      },
+    })),
+  ],
+});
+
+const removingFromMac = (list: string, song: Song): Item => ({
+  icon: 'minus',
+  name: 'Remove from playlist',
+  run: () => void send('removeFromMacPlaylist', list, song.id),
+});
+
+const localItems = (song: Song, list: string | null): Item[] => [
+  ...waiting((last) => void send('add', [{ ...song }], last)),
+  'line',
+  addingToMac(song),
+  ...(list ? [removingFromMac(list, song)] : []),
+  'line',
+  {
+    icon: 'download',
+    name: 'Export a copy…',
+    run: () => void send('exportSong', song.id),
+  },
+  { icon: 'edit', name: 'Edit details', run: () => void editDetails(song) },
+  {
+    icon: 'folder',
+    name: 'Show in Finder',
+    run: () => void send('revealSong', song.id),
+  },
+  ...(local().loose?.includes(song.id)
+    ? [
+        {
+          icon: 'minus' as const,
+          name: 'Remove from On this Mac',
+          run: () => void send('removeFile', song.id),
+        },
+      ]
+    : []),
+];
+
+/** Keeping a song from YouTube Music, or letting its file go again. */
+const downloading = (song: Song): Item[] => {
+  const file = downloads().saved[song.id];
+  if (file) {
+    return [
+      {
+        icon: 'folder',
+        name: 'Show download in Finder',
+        run: () => void send('revealSong', file),
+      },
+      {
+        icon: 'bin',
+        name: 'Remove download',
+        run: () => void send('removeDownloads', [song.id]),
+      },
+    ];
+  }
+  if (downloads().pending.some((one) => one.id === song.id)) return [];
+  return [
+    {
+      icon: 'download',
+      name: 'Download',
+      run: () => void send('download', [{ ...song }]),
+    },
+  ];
+};
+
+/** The downloaded songs of a list, as far as it has been read. */
+const saved = (listId: string): string[] =>
+  views()[listId]?.playlist?.rows.flatMap((row) =>
+    downloads().saved[row.id] ? [row.id] : [],
+  ) ?? [];
+
+/** A Mac playlist can be copied to the account, to share it from there. Files
+ *  cannot go. */
+const copying = (list: MacPlaylist): Item[] => {
+  const songs = list.songs.filter((song) => !isLocal(song.id));
+  if (songs.length === 0 || session() !== 'ready' || offline()) return [];
+  const { title, description } = list;
+  return [
+    {
+      icon: 'plus',
+      name:
+        songs.length < list.songs.length
+          ? 'Save to YouTube Music (without files)…'
+          : 'Save to YouTube Music…',
+      run: () => {
+        const { focus } = asked()!;
+        after = () =>
+          setForming({ focus, copy: { title, description, songs } });
+      },
+    },
+  ];
+};
+
+/** The menu of a Mac playlist, or with `null` of the files on this Mac. */
+export const pageMenu = (event: MouseEvent, id: string | null): void => {
+  const list = local().playlists.find((one) => one.id === id);
+  if (list) {
+    ask(
+      event,
+      tidy([
+        ...(list.songs.length > 0
+          ? waiting((last) => void send('add', [...list.songs], last))
+          : []),
+        'line',
+        {
+          icon: 'edit',
+          name: 'Edit details',
+          run: () => setNaming({ list }),
+        },
+        ...copying(list),
+        { icon: 'bin', name: 'Delete', run: () => deleteMac(list) },
+      ]),
+    );
+    return;
+  }
+  ask(event, [
+    { icon: 'plus', name: 'New Mac playlist', run: () => setNaming({}) },
+    'line',
+    { icon: 'plus', name: 'Add songs…', run: () => void send('addFiles') },
+    { icon: 'folder', name: 'Folders', run: () => setFolders({}) },
+    {
+      icon: 'repeat',
+      name: 'Rescan folders',
+      run: () => void send('rescanFolders'),
+    },
+  ]);
 };
 
 /** Your own playlists cannot be taken out of the library, only deleted. When
@@ -399,6 +728,7 @@ export const cardMenu = (
     ask(event, [
       { icon: 'person', name: 'Go to artist', run: () => show(id) },
       ...saving(card),
+      blockItem(id, card.title),
       ...pinning(card),
       copy(`channel/${id}`),
       ...last,
@@ -416,6 +746,7 @@ export const cardMenu = (
     event,
     tidy([
       { icon: 'play', name: 'Play', run: play(false) },
+      ...(song ? episodeItems(song) : []),
       ...(song
         ? []
         : [{ icon: 'shuffle', name: 'Shuffle', run: play(true) } as const]),
@@ -426,7 +757,39 @@ export const cardMenu = (
           : void send('addList', id, last),
       ),
       'line',
-      ...(song ? [adding(song), 'line' as const, ...goTo(song)] : []),
+      ...(song
+        ? downloading(song)
+        : kind === 'playlist' || kind === 'album'
+          ? [
+              {
+                icon: 'download',
+                name: 'Download all',
+                run: () => void send('downloadList', id),
+              } as const,
+            ]
+          : []),
+      ...(!song && saved(id).length > 0
+        ? [
+            {
+              icon: 'play',
+              name: 'Play downloaded songs',
+              run: () => void send('playDownloaded', id),
+            } as const,
+          ]
+        : []),
+      ...(!song && saved(id).length > 0
+        ? [
+            {
+              icon: 'bin',
+              name: 'Remove downloads',
+              run: () => void send('removeDownloads', saved(id)),
+            } as const,
+          ]
+        : []),
+      'line',
+      ...(song
+        ? [adding(song), 'line' as const, ...goTo(song), ...blocking(song)]
+        : []),
       ...owning(card),
       ...saving(card),
       ...pinning(card),

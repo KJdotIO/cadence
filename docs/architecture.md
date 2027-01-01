@@ -29,6 +29,12 @@ YouTube's own player makes the sound because it handles the protection on its st
 
 **The YouTube adapter** is the only code that touches the hidden page. It has two jobs: control the player, and make requests. A small script inside the page does the work.
 
+**Files on this Mac** have their own player, a hidden window with an `<audio>` element (`src/shell/local-player.ts`). It reads the files through `cadence-media://`, which serves only songs that are in your folders. `src/local/router.ts` gives the engine one player and makes sure that only one of the two is heard. A file's id starts with `local:`, and nothing sends such an id to YouTube.
+
+**Ad blocking** is off until somebody turns it on. `src/youtube/ads.ts` then takes the ad instructions out of YouTube's answers before its scripts read them, and `page.ts` silences and skips any ad that still plays.
+
+**Downloads** are queued in `src/local/downloads.ts`, one at a time. `src/shell/ytdlp.ts` fetches the official yt-dlp, checks its makers' signature and checksum and runs it with the Node inside Electron. macOS's `avconvert` tidies the file, Cadence writes the tags, and it lands in the download folder, which is one of the library's folders.
+
 **Saved data** is a SQLite database, using the `node:sqlite` that comes with Electron. It never holds cookies, tokens, passwords or raw replies from YouTube.
 
 **The shell** is the Electron part: windows, menus, the menu bar player, media keys and the database. It stays thin.
@@ -47,6 +53,7 @@ src/
     activity.ts  what Discord shows, for the card and its preview
     lyrics.ts    finds and keeps lyrics
     types.ts     the shapes that all parts share
+  local/       music files: folders, tags, Mac playlists and which player is heard
   youtube/     the only part that knows YouTube
     index.ts     the hidden page, sign-in and requests
     page.ts      the script inside the hidden page
@@ -80,16 +87,16 @@ Step 3 matters because YouTube can play the wrong thing without saying so: asked
 
 Cadence's queue is the real one. YouTube's queue holds only the current song and the next, because that lets YouTube join the two without a gap.
 
-| Situation | Rule |
-|---|---|
-| You click a song | Load it directly, remove what follows it in YouTube's queue, then add Cadence's next song |
-| Any song starts | Compare it with the one Cadence expected. If it is wrong, load the right one at once |
-| Nothing comes next | Cadence stops, repeats, or asks YouTube for radio songs and puts them in its own queue |
-| You change what is next | Replace it at once. In the last few seconds, being right matters more than having no gap |
-| A song cannot play | Mark it, say why, go to the next. Stop after three in a row |
-| Shuffle | Cadence shuffles its own list. YouTube's shuffle stays off |
-| The same song twice | Each place in the queue has its own identity |
-| Launch | Cadence restores its own queue, never YouTube's |
+| Situation               | Rule                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| You click a song        | Load it directly, remove what follows it in YouTube's queue, then add Cadence's next song |
+| Any song starts         | Compare it with the one Cadence expected. If it is wrong, load the right one at once      |
+| Nothing comes next      | Cadence stops, repeats, or asks YouTube for radio songs and puts them in its own queue    |
+| You change what is next | Replace it at once. In the last few seconds, being right matters more than having no gap  |
+| A song cannot play      | Mark it, say why, go to the next. Stop after three in a row                               |
+| Shuffle                 | Cadence shuffles its own list. YouTube's shuffle stays off                                |
+| The same song twice     | Each place in the queue has its own identity                                              |
+| Launch                  | Cadence restores its own queue, never YouTube's                                           |
 
 YouTube remembers a last queue for each account. Playing in Cadence may replace it on your other devices.
 
@@ -138,16 +145,16 @@ Closing the window destroys Cadence's page and nothing else. The engine and the 
 
 ## When things break
 
-| What breaks | What you see | What we do |
-|---|---|---|
-| One shelf or song has an unknown shape | That item is missing | Leave it out and carry on |
-| One screen's reply changes | The saved copy, with a note | Fix one parser |
-| The player ignores a command | A short wait | Retry, then reload the player |
-| Cadence's page freezes or crashes | The music carries on | Open the page again from the engine's state |
-| The hidden page crashes | The sound stops, then returns | Restart it at the same song and time |
-| The connection drops | Saved pages still work | Retry, slower each time |
-| The session expires | "Sign in again", queue kept | As above |
-| YouTube changes the player itself | Playback stops, with a clear message | Ship an update |
+| What breaks                            | What you see                         | What we do                                  |
+| -------------------------------------- | ------------------------------------ | ------------------------------------------- |
+| One shelf or song has an unknown shape | That item is missing                 | Leave it out and carry on                   |
+| One screen's reply changes             | The saved copy, with a note          | Fix one parser                              |
+| The player ignores a command           | A short wait                         | Retry, then reload the player               |
+| Cadence's page freezes or crashes      | The music carries on                 | Open the page again from the engine's state |
+| The hidden page crashes                | The sound stops, then returns        | Restart it at the same song and time        |
+| The connection drops                   | Saved pages still work               | Retry, slower each time                     |
+| The session expires                    | "Sign in again", queue kept          | As above                                    |
+| YouTube changes the player itself      | Playback stops, with a clear message | Ship an update                              |
 
 Cadence never loads new code while it runs. Whoever controlled that download would control your session.
 
@@ -158,3 +165,11 @@ Cadence never loads new code while it runs. Whoever controlled that download wou
 - Only listed YouTube requests are allowed.
 - Cookies stay in Electron's session. They are never written to our database, logs or diagnostics.
 - `diary.log` notes when Cadence starts, quits or crashes. It stays on your computer.
+
+## Updating
+
+The app has no Apple certificate, so it updates itself (`src/shell/install.ts`). The `Release` workflow signs each disk image with an Ed25519 key kept as a GitHub secret. The app holds the public key in `assets/update-key.pem`.
+
+It downloads the image, checks the signature, then checks that the app inside has the same identifier, has the expected version and passes `codesign`. It copies that app beside the running one, and swaps them as it quits. A copy that runs from a disk image, or can't write to its folder, offers the release page instead.
+
+Replacing the key needs a release that people install by hand.

@@ -4,8 +4,11 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.ggpht.com https://i.ytimg.com https://www.gstatic.com https://music.youtube.com/image/; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:*"
+      content="default-src 'self'; img-src 'self' data: blob: cadence-media: https://*.googleusercontent.com https://*.ggpht.com https://i.ytimg.com https://www.gstatic.com https://music.youtube.com/image/; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:*"
     />
+    <!-- Picture servers are told nothing of where a request comes from. Some
+         refuse one that names a local server, as dev mode's is. -->
+    <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width" />
     <title>Cadence</title>
   </head>

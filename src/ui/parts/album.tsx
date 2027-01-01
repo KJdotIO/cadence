@@ -9,13 +9,14 @@ import {
 } from 'solid-js';
 
 import { Art, artAddress } from './art';
+import { KeepAll } from './downloads';
 import { Icon } from './icons';
 import { cardMenu } from './menus';
 import { Names } from './names';
 import { About, Page, PageError } from './page';
 import { PlayButton, playsFrom } from './play-button';
 import { SaveButton } from './save-button';
-import { ShelfRow } from './shelf';
+import { Recommendations } from './shelf';
 import { RowBones, SongList } from './song-row';
 
 import {
@@ -128,7 +129,7 @@ export function AlbumPage(props: { id: string }): JSX.Element {
               </Show>
               &#8203;
             </p>
-            <div class="cover-actions">
+            <div class="cover-actions" data-net-actions>
               <PlayButton
                 disabled={!ready()}
                 here={playsFrom(id)}
@@ -144,6 +145,7 @@ export function AlbumPage(props: { id: string }): JSX.Element {
                 Shuffle
               </button>
               <SaveButton card={card()} disabled={album() === null} />
+              <KeepAll id={card().id} rows={album()?.rows ?? []} />
               <button
                 aria-haspopup="menu"
                 aria-label={`More for ${title()}`}
@@ -168,10 +170,10 @@ export function AlbumPage(props: { id: string }): JSX.Element {
                 songs={found().rows}
               />
               <Show when={others()}>
-                {(shelf) => <ShelfRow shelf={shelf()} />}
+                {(shelf) => <Recommendations shelf={shelf()} />}
               </Show>
               <For each={found().shelves}>
-                {(shelf) => <ShelfRow shelf={shelf} />}
+                {(shelf) => <Recommendations shelf={shelf} />}
               </For>
               <Show when={found().description}>
                 {(words) => <About title="About this album" words={words()} />}
