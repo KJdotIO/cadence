@@ -1157,6 +1157,8 @@ test('filters a long list of blocked artists in place', async ({
   address,
 }) => {
   await page.goto(`${address}?state=blocked`);
+  // The demo loads the app after the page, and only the app hears the shortcut.
+  await expect(page.locator('.sidebar')).toBeVisible();
   await page.keyboard.press('Meta+,');
   await page.getByRole('button', { name: 'Blocked artists 13' }).click();
   const filter = page.getByLabel('Filter blocked artists');
