@@ -1,20 +1,48 @@
 <p align="center"><img src="assets/banner.png" alt="Cadence" width="640" /></p>
 
-Cadence is a YouTube Music player for the Mac.
+Cadence is a free, open-source YouTube Music player for the Mac. Close the window and the music keeps playing, with controls in the menu bar.
+
+[Download for Mac](https://github.com/KJdotIO/cadence/releases/latest/download/Cadence-arm64.dmg) · [Website](https://kjdotio.github.io/cadence/) · [All releases](https://github.com/KJdotIO/cadence/releases)
 
 ![Now Playing in Cadence: a large album cover beside the queue](assets/screenshot.jpg)
 
+## What you can do
+
+- Use your YouTube Music library, playlists, search and radio on screens made for the Mac.
+- Read timed lyrics, word by word where the words have times.
+- Listen to podcasts, carry on where you stopped, and read transcripts and chapters.
+- Download songs, albums and playlists to play offline.
+- Play music files from your Mac, edit their details and keep them in playlists.
+- Switch between accounts, each with its own queue and history.
+- Block an artist from your radio and recommendations.
+- Set a sleep timer, use light or dark, and show what you're playing on Discord.
+
+![Timed lyrics in Cadence, with the line being sung lit](assets/lyrics.jpg)
+
+The lyrics picture uses the made-up music from the demo.
+
 ## Install
 
-Download Cadence from the [releases page](https://github.com/KJdotIO/cadence/releases). It needs a Mac with Apple silicon, and it's made for YouTube Music Premium.
+You need a Mac with Apple silicon. Cadence is made for YouTube Music Premium, and free accounts haven't been tested.
 
-Cadence isn't signed with a paid Apple certificate, so macOS blocks it the first time:
+Cadence isn't signed with a paid Apple certificate, so macOS blocks it the first time you open it:
 
-1. Open Cadence and close the warning.
-2. Go to System Settings > Privacy & Security.
-3. Click Open Anyway.
+1. Open the download and drag Cadence into Applications.
+2. Open Cadence and close the warning.
+3. Go to System Settings > Privacy & Security.
+4. Click Open Anyway.
 
-If Google offers a passkey when you sign in, choose Try another way. Passkeys don't work in the sign-in window.
+Then sign in with your Google account. If Google offers a passkey, choose Try another way, because passkeys don't work in the sign-in window.
+
+When there's a newer release, Settings offers to install it.
+
+## Your data
+
+Your library, history and settings stay in a database on your Mac. Your sign-in cookies are stored there without encryption, which needs an app signed by Apple. [PRIVACY.md](PRIVACY.md) lists what's kept and every service Cadence contacts.
+
+## Report a problem
+
+[Open an issue](https://github.com/KJdotIO/cadence/issues/new/choose). For a security problem, follow [SECURITY.md](SECURITY.md) instead.
 
 ## Build it yourself
 
@@ -27,11 +55,7 @@ pnpm install
 pnpm start
 ```
 
-`pnpm demo` opens the interface in your browser with made-up music. You don't need an account for that. [CONTRIBUTING.md](CONTRIBUTING.md) covers the tests and the code.
-
-## Privacy
-
-[PRIVACY.md](PRIVACY.md) lists what's kept on your Mac and which services Cadence contacts.
+`pnpm demo` opens the interface in your browser with made-up music, so you don't need an account. [CONTRIBUTING.md](CONTRIBUTING.md) covers the tests and the code.
 
 ## Licence
 
