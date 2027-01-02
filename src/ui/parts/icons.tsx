@@ -107,40 +107,42 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 
-const solid = new Set<IconName>([
-  'grip',
+const dots = new Set<IconName>(['grip', 'more', 'moreTall']);
+const filled = new Set<IconName>([
   'heartFull',
-  'more',
-  'moreTall',
   'next',
   'pause',
   'play',
   'previous',
 ]);
+const solid = new Set<IconName>([...dots, ...filled]);
+
+const defaultWeight = (name: IconName, size: number): number => {
+  if (dots.has(name)) return 2;
+  if (filled.has(name)) return 1.25;
+  if (size <= 16) return 2;
+  if (size >= 48) return 1.35;
+  return 1.75;
+};
 
 export function Icon(props: {
   name: IconName;
   size?: number;
   weight?: number;
 }): JSX.Element {
-  const weight = () =>
-    props.weight ??
-    (props.name === 'grip' || props.name.startsWith('more')
-      ? 2.6
-      : solid.has(props.name)
-        ? 2
-        : 1.75);
+  const size = () => props.size ?? 20;
+  const weight = () => props.weight ?? defaultWeight(props.name, size());
   return (
     <svg
       aria-hidden="true"
       fill={solid.has(props.name) ? 'currentColor' : 'none'}
-      height={props.size ?? 20}
+      height={size()}
       stroke="currentColor"
       stroke-linecap="round"
       stroke-linejoin="round"
       stroke-width={weight()}
       viewBox="0 0 24 24"
-      width={props.size ?? 20}
+      width={size()}
     >
       <For each={icons[props.name]}>
         {([tag, attributes]) => <Dynamic component={tag} {...attributes} />}

@@ -122,7 +122,7 @@ export function AccountSwitcher(): JSX.Element {
                         </Show>
                       </span>
                       <Menu.ItemIndicator class="account-check">
-                        <Icon name="check" size={15} />
+                        <Icon name="check" size={16} />
                       </Menu.ItemIndicator>
                     </Menu.RadioItem>
                   )}

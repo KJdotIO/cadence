@@ -733,7 +733,7 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
             type="button"
           >
             <span class="place-icon" data-icon="settings">
-              <Icon name="settings" size={18} weight={2.2} />
+              <PlaceIcon name="settings" />
               <Show
                 when={
                   update()?.install.step === 'manual'

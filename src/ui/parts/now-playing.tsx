@@ -360,7 +360,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
           title="Close"
           type="button"
         >
-          <Icon name="down" />
+          <Icon name="down" size={18} />
         </button>
         <Show when={player().hasVideo && player().status !== 'error'}>
           <div
@@ -501,7 +501,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
                   title="More"
                   type="button"
                 >
-                  <Icon name="moreTall" size={20} />
+                  <Icon name="more" size={20} />
                 </button>
               )}
             </Show>

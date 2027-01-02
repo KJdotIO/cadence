@@ -480,13 +480,18 @@
     d 260ms var(--ease-out);
 }
 
-.place-icon svg[data-solid] > * {
-  fill-opacity: 1;
-}
-
-/* The mic and the knobs fill in. */
+/* Subtle active-state fill tinting for unified sidebar icons. */
 .place[aria-current='page']
   :is(
+    [data-icon='home'] svg > :nth-child(2),
+    [data-icon='library'] svg > :nth-child(3)
+  ) {
+  fill-opacity: 0.18;
+}
+
+.place[aria-current='page']
+  :is(
+    [data-icon='explore'] svg > :nth-child(2),
     [data-icon='podcasts'] svg > :nth-child(7),
     [data-icon='settings'] svg > :nth-child(n + 3)
   ) {
