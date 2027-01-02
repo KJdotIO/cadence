@@ -38,7 +38,7 @@ As a guide, on an M3 Pro while a song plays: about 540 MB with the window on scr
 
 **Frosted glass is the dear part.** The blur behind the player bar costs about 115 MB of graphics memory, whatever the blur's size. It stays, because the design depends on it. "Reduce effects" removes it.
 
-## Rules for new pages
+## Rules for interface changes
 
 1. Run `pnpm memory` before a change to the interface is merged. It takes half a minute, needs macOS, and fails when memory use goes back up.
 2. Anything that moves by itself stops when `attended()` is false, unless it has to keep time. Then it calls `keepTime()`.

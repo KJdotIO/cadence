@@ -2,7 +2,11 @@
 
 Cadence is a free, open-source YouTube Music player for the Mac. Close the window and the music keeps playing, with controls in the menu bar.
 
+Unlike a browser tab or web wrapper, Cadence runs no hidden YouTube web page. It opens straight from a local SQLite database and uses around 150 MB with the window closed.
+
 [Download for Mac](https://github.com/KJdotIO/cadence/releases/latest/download/Cadence-arm64.dmg) · [Website](https://kjdotio.github.io/cadence/) · [All releases](https://github.com/KJdotIO/cadence/releases)
+
+Requires a Mac with Apple silicon. Cadence is made for YouTube Music Premium, and free accounts haven't been tested.
 
 ![Now Playing in Cadence: a large album cover beside the queue](assets/screenshot.jpg)
 
@@ -21,8 +25,6 @@ Cadence is a free, open-source YouTube Music player for the Mac. Close the windo
 ![Timed lyrics in Cadence beside the album cover, with the line being sung lit](assets/lyrics.jpg)
 
 ## Install
-
-You need a Mac with Apple silicon. Cadence is made for YouTube Music Premium, and free accounts haven't been tested.
 
 Cadence isn't signed with a paid Apple certificate, so macOS blocks it the first time you open it:
 
@@ -54,7 +56,7 @@ pnpm install
 pnpm start
 ```
 
-`pnpm demo` opens the interface in your browser with made-up music, so you don't need an account. [CONTRIBUTING.md](CONTRIBUTING.md) covers the tests and the code.
+`pnpm demo` opens the interface in your browser with made-up music, so you don't need an account. [CONTRIBUTING.md](CONTRIBUTING.md) covers the tests and the code, and [docs/architecture.md](docs/architecture.md) and [docs/performance.md](docs/performance.md) explain how Cadence is built and how it stays light.
 
 ## Licence
 

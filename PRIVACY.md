@@ -4,12 +4,15 @@
 
 Everything is in `~/Library/Application Support/Cadence`.
 
-- `cadence.db` holds your settings and, for each account, its name, handle and picture, a scrambled form (a SHA-256 hash) of its YouTube identifier, your queue and where you left off, your listening history, your blocked artists, unfinished episodes and podcast speed, your recent searches, your lyrics timing adjustments, and saved copies of pages and lyrics.
+- `cadence.db` holds your shared settings and, for each account:
+  - profile details: name, handle, picture and a SHA-256 hash of its YouTube identifier
+  - playback state: your queue, where you left off, listening history, unfinished episodes and podcast speed
+  - preferences and cache: blocked artists, recent searches, lyrics timing adjustments, and saved copies of pages and lyrics
+- `cadence.db` also keeps an index of the local music folders you add and your Mac playlists, shared across accounts on this Mac. Your audio files stay in place and are modified only when you edit their details.
 - `diary.log` notes when Cadence starts, quits or crashes, and how playing went: how long a song took to find, whether YouTube refused it, and that a play reached your history. It names no song. It starts again when it passes 100 KB.
-- `cadence.db` also holds the folders of music you add, what's in them and your Mac playlists. Every account on this Mac shares them. The files stay where they are, and Cadence changes one only when you edit its details.
 - Each account's YouTube sign-in is kept in cookies in its own browser session, as in a web browser. They aren't encrypted, because Electron can only do that in an app signed with an Apple certificate.
 
-Blocking an artist only affects recommendations and radio on this Mac. Cadence doesn’t send the block to YouTube.
+Blocking an artist only affects recommendations and radio on this Mac. Cadence doesn't send the block to YouTube.
 
 You can clear an account's listening history and recent searches in Settings. Removing an account deletes its sign-in, queue, history, recent searches and saved pages.
 

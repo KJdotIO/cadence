@@ -20,7 +20,7 @@ flowchart TB
 
 ## Why it is shaped this way
 
-An interface inside YouTube's page can't show anything until YouTube has loaded, and any change to that page can break it. Our own page opens at once from saved data and the design is our own. Only the YouTube adapter knows how YouTube works, so there is one place to fix.
+An interface inside YouTube's page can't show anything until YouTube has loaded, and any change to that page can break it. Cadence's own page opens at once from saved data, with an interface built for the Mac. Only the YouTube adapter knows how YouTube works, so there is one place to fix.
 
 No copy of YouTube's page runs. A page that nobody sees still costs hundreds of megabytes, and its scripts decide what gets loaded. The cost is that Cadence depends on a way of getting the sound that YouTube can close without warning.
 
@@ -140,7 +140,7 @@ The audio page says when a song ends and when you use the Mac's own controls. Ca
 
 You sign in on Google's page, in a window Cadence opens for that purpose. Cadence never sees your password. It leaves YouTube to renew the session.
 
-Each account has its own persistent Electron session partition (the first account uses `persist:youtube`, so people updating from a single-account version stay signed in) and its own prefixed rows in a dedicated `account_saved` table in `cadence.db` for queue, playback position, listening history, recent searches and saved pages. Keeping multi-account data in `account_saved` and importing legacy single-account rows from `saved` without deleting them ensures that downgrading to an older version cannot wipe multi-account data. Settings are shared in `saved`. Only one account is in use at a time: switching pauses playback and drops whatever was still waiting for the old one. Removing an account deletes its session storage and its rows in `account_saved`.
+Each account has its own persistent Electron session partition (the first account uses `persist:youtube`, so people updating from a single-account version stay signed in) and its own prefixed rows in a dedicated `account_saved` table in `cadence.db` for queue, playback position, listening history, recent searches and saved pages. Keeping multi-account data in `account_saved` and importing legacy single-account rows from `saved` without deleting them leaves older rows intact, so downgrading to an older version cannot wipe multi-account data. Settings are shared in `saved`. Only one account is in use at a time: switching pauses playback and drops whatever was still waiting for the old one. Removing an account deletes its session storage and its rows in `account_saved`.
 
 An expired session can look like success: YouTube sends a normal reply containing a sign-in prompt. The adapter looks for that, and Cadence asks you to sign in again. Your queue and place are kept. If a different account signs in inside the same session, the previous account's queue and library are not shown to it.
 
@@ -156,7 +156,7 @@ A window that you only hide is closed after two minutes, because a page that nob
 
 ## When things break
 
-| What breaks                            | What you see                         | What we do                                  |
+| What breaks                            | What you see                         | What Cadence does                           |
 | -------------------------------------- | ------------------------------------ | ------------------------------------------- |
 | One shelf or song has an unknown shape | That item is missing                 | Leave it out and carry on                   |
 | One screen's reply changes             | The saved copy, with a note          | Fix one parser                              |
