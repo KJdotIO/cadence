@@ -77,8 +77,9 @@ export const toMac =
 export const toYouTube =
   (id: string): Take =>
   (song) => {
-    if (isLocal(song.id)) say('Files can only go in a Mac playlist.');
-    else if (offline()) say('You’re offline.');
+    if (isLocal(song.id)) {
+      say('Files can only go in a Mac playlist.', { tone: 'error' });
+    } else if (offline()) say('You’re offline.', { tone: 'error' });
     else void send('addTo', id, song, false);
   };
 

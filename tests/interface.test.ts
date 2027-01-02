@@ -748,7 +748,9 @@ test('first run focuses sign in on the first Tab and handles offline', async ({
   await page.keyboard.press('Tab');
   await expect(signIn).toBeFocused();
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await expect(page.getByRole('status')).toContainText('offline');
+  await expect(page.locator('.welcome').getByRole('status')).toContainText(
+    'offline',
+  );
 });
 
 test.describe('first run in the smallest window at 200%', () => {
@@ -1286,7 +1288,7 @@ test('an episode has chapters and a transcript', async ({ page, address }) => {
   await search.press('Escape');
   await expect(transcript.locator('.transcript-time').first()).toBeVisible();
   await transcript.getByRole('button', { name: 'Copy all' }).click();
-  await expect(page.getByText('Transcript copied')).toBeVisible();
+  await expect(page.locator('.toast')).toContainText('Transcript copied');
 });
 
 test('moves the lyrics of one song without changing the setting', async ({
@@ -1299,4 +1301,27 @@ test('moves the lyrics of one song without changing the setting', async ({
   await expect(page.locator('.lyrics-nudge output')).toHaveText('0.5 s later');
   await page.keyboard.press('Meta+,');
   await expect(page.locator('.timing output')).toHaveText('Not moved');
+});
+
+test('toasts adapt to Now Playing dark mode and show an error dot', async ({
+  page,
+}) => {
+  await play(page);
+  await page.getByLabel('Open Now Playing').click();
+  await expect(page.locator('.toast')).toHaveAttribute('data-dark', '');
+  await page.locator('.room').getByLabel('Queue').click();
+  const second = page.locator('.queue-row').nth(1);
+  await second.hover();
+  await second.getByTitle('Remove', { exact: true }).click();
+  await expect(page.locator('.toast')).toHaveAttribute('data-shown', '');
+  await expect(page.locator('.toast')).toHaveAttribute('data-dark', '');
+  await expect(page.locator('.toast button')).toHaveText('Undo');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.toast')).not.toHaveAttribute('data-dark', '');
+
+  // Trigger an error toast by trying to play a song while offline.
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await page.locator('.rows .row').first().dblclick();
+  await expect(page.locator('.toast')).toHaveAttribute('data-tone', 'error');
+  await expect(page.locator('.toast .toast-dot')).toBeVisible();
 });

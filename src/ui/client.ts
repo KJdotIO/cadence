@@ -86,10 +86,25 @@ const [sorts, setSorts] = createSignal(empty.sorts);
 const [views, setViews] = createSignal<Record<string, PlaylistView>>({});
 const [details, setDetails] = createSignal<Record<string, DetailView>>({});
 const [likes, setLikes] = createSignal<ReadonlyMap<string, boolean>>(new Map());
-const [notice, setNotice] = createSignal<{
+export type NoticeAction = { label: string; run: () => void };
+
+export type Notice = {
+  id: number;
   text: string;
-  undo: boolean;
-} | null>(null);
+  tone?: 'default' | 'error';
+  action?: NoticeAction;
+  undo?: boolean;
+};
+
+type NoticeOptions = {
+  tone?: 'default' | 'error';
+  action?: NoticeAction;
+  undo?: boolean;
+};
+
+let nextNoticeId = 1;
+
+const [notice, setNotice] = createSignal<Notice | null>(null);
 const [episodes, setEpisodes] = createSignal(empty.episodes);
 const [blocked, setBlocked] = createSignal(empty.blocked);
 export { blocked };
@@ -282,7 +297,19 @@ export const move = (uid: number, to: number): void => {
 };
 
 export const dismiss = () => setNotice(null);
-export const say = (text: string) => setNotice({ text, undo: false });
+export const say = (text: string, options?: NoticeOptions): void => {
+  const undo = options?.undo === true;
+  const action =
+    options?.action ??
+    (undo ? { label: 'Undo', run: () => void send('undo') } : undefined);
+  setNotice({
+    id: nextNoticeId++,
+    text,
+    tone: options?.tone ?? 'default',
+    action,
+    undo,
+  });
+};
 
 export const isLiked = (song: Song): boolean =>
   likes().get(song.id) ?? song.liked === true;
@@ -394,7 +421,7 @@ const keepDetail = (view: DetailView) => {
   setDetails(keep(details(), same ? { ...view, detail: before } : view));
 };
 
-const failed = () => say('That didn’t work. Try again.');
+const failed = () => say('That didn’t work. Try again.', { tone: 'error' });
 
 export const send = async <Name extends keyof Commands>(
   name: Name,
@@ -673,13 +700,19 @@ export const connect = async (to: Bridge): Promise<void> => {
         setLikes(new Map(likes()).set(event.songId, event.liked));
         break;
       case 'notice':
-        setNotice({ text: event.text, undo: event.undo === true });
+        say(event.text, { undo: event.undo === true });
         break;
       case 'update': {
         const previous = update()?.install.step;
         setUpdate(event.update);
         if (event.update?.install.step === 'failed' && previous !== 'failed') {
-          say('Update failed. Try again in Settings.');
+          say('Update failed. Try again in Settings.', {
+            tone: 'error',
+            action: {
+              label: 'Open Settings',
+              run: () => show(settingsPlace),
+            },
+          });
         }
         break;
       }

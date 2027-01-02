@@ -245,7 +245,9 @@ export function NowPlaying(props: RoomProps): JSX.Element {
   const videoFailed = () => {
     setFailedVideoId(player().song?.id ?? null);
     forgetVideo();
-    say('This video couldn’t be shown. The audio is still playing.');
+    say('This video couldn’t be shown. The audio is still playing.', {
+      tone: 'error',
+    });
   };
   const canIdle = () =>
     videoWanted() &&

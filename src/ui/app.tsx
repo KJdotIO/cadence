@@ -371,7 +371,7 @@ export function App(): JSX.Element {
       </Show>
       <DetailsForm />
       <MacDialogs />
-      <Toast />
+      <Toast dark={room()} />
       <FolderDrop />
     </Show>
   );

@@ -97,7 +97,10 @@ export function SearchPage(props: { id: string }): JSX.Element {
     const mine = ++asked;
     const opened = (await send('openLink', text.trim())) as Opened | undefined;
     if (!opened || mine !== asked) return;
-    if ('problem' in opened) return void say(opened.problem);
+    if ('problem' in opened) {
+      say(opened.problem, { tone: 'error' });
+      return;
+    }
     setTyped(query());
     if ('place' in opened) show(opened.place);
     else if ('words' in opened) lookUp(opened.words);
