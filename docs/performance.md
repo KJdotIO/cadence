@@ -34,7 +34,7 @@ As a guide, on an M3 Pro while a song plays: about 540 MB with the window on scr
 
 **V8's spare room.** `--optimize-for-size` saves memory in both pages without slowing the start of a song.
 
-**Load on demand.** The library that reads and writes tags is loaded when a file is first touched.
+**Load on demand.** The tag library loads when a file is first touched, and Shaka Player loads only when you play a video.
 
 **Frosted glass is the dear part.** The blur behind the player bar costs about 115 MB of graphics memory, whatever the blur's size. It stays, because the design depends on it. "Reduce effects" removes it.
 

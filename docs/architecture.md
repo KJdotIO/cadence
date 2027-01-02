@@ -89,6 +89,8 @@ The twelve most recently used addresses are kept. An address is asked for again 
 
 YouTube's loudness figure comes with the address, and Cadence turns a loud song down by it.
 
+When a song also has H.264 picture tracks up to 1080p in the same reply, `stream.ts` keeps them alongside the audio address. Choosing Video in Now Playing loads Shaka Player on demand (`src/ui/parts/video.tsx`) and plays a muted `<video>` through `cadence-media://`, following the hidden audio page's clock so closing or leaving Now Playing never interrupts the music.
+
 ## What happens when you click a song
 
 1. The page shows the row as selected at once and sends `play` to the engine.

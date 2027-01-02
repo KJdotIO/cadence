@@ -9,7 +9,8 @@ Cadence is a free, open-source YouTube Music player for the Mac. Close the windo
 ## What you can do
 
 - Use your YouTube Music library, playlists, search and radio on screens made for the Mac.
-- Read timed lyrics, word by word where the words have times.
+- Switch between album art and the music video in Now Playing when a song has one.
+- Read timed lyrics, word by word where the words have times, and nudge the timing if a song is off.
 - Listen to podcasts, carry on where you stopped, and read transcripts and chapters.
 - Download songs, albums and playlists to play offline.
 - Play music files from your Mac, edit their details and keep them in playlists.
