@@ -19,8 +19,9 @@ import { Link, Names } from './names';
 import { Queue } from './queue';
 import { SeekBar } from './seek-bar';
 import { Slide } from './slide';
+import { Video } from './video';
 
-import { attended, type Panel, player, queue, settings } from '../client';
+import { attended, type Panel, player, queue, say, settings } from '../client';
 import { NEUTRAL, type Palette, readPalette } from '../colour';
 import { calm, createFlight, spring } from '../motion';
 
@@ -194,6 +195,112 @@ export function NowPlaying(props: RoomProps): JSX.Element {
       player().song?.kind === 'episode' && naturalWidth > naturalHeight * 1.3,
     );
   };
+  const [preferVideo, setPreferVideo] = createSignal(false);
+  const [failedVideoId, setFailedVideoId] = createSignal<string | null>(null);
+  const [videoWanted, setVideoWanted] = createSignal(false);
+  const [videoMounted, setVideoMounted] = createSignal(false);
+  const [videoReady, setVideoReady] = createSignal(false);
+  const [idle, setIdle] = createSignal(false);
+  let leaving: number | undefined;
+  let idleTimer: number | undefined;
+
+  const stopLeaving = () => {
+    clearTimeout(leaving);
+    leaving = undefined;
+  };
+  const stopIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+  };
+  const forgetVideo = () => {
+    stopLeaving();
+    setVideoWanted(false);
+    setVideoMounted(false);
+    setVideoReady(false);
+  };
+  const leaveVideo = () => {
+    setVideoWanted(false);
+    if (!videoMounted() || leaving !== undefined) return;
+    leaving = window.setTimeout(() => {
+      setVideoMounted(false);
+      setVideoReady(false);
+      leaving = undefined;
+    }, 240);
+  };
+  const startVideo = () => {
+    if (!player().hasVideo || player().status === 'error') return;
+    stopLeaving();
+    setVideoMounted(true);
+    setVideoWanted(true);
+  };
+  const chooseVideo = (on: boolean) => {
+    setPreferVideo(on);
+    if (on) {
+      setFailedVideoId(null);
+      startVideo();
+    } else {
+      leaveVideo();
+    }
+  };
+  const videoFailed = () => {
+    setFailedVideoId(player().song?.id ?? null);
+    forgetVideo();
+    say('This video couldn’t be shown. The audio is still playing.');
+  };
+  const canIdle = () =>
+    videoWanted() &&
+    videoReady() &&
+    !props.panel &&
+    player().status === 'playing';
+  const wake = () => {
+    setIdle(false);
+    stopIdle();
+    if (!canIdle()) return;
+    idleTimer = window.setTimeout(() => {
+      if (canIdle()) setIdle(true);
+    }, 2600);
+  };
+
+  let sounding: string | null | undefined;
+  createEffect(() => {
+    const id = player().song?.id ?? null;
+    if (sounding === undefined) {
+      sounding = id;
+      return;
+    }
+    if (id === sounding) return;
+    sounding = id;
+    setFailedVideoId(null);
+    if (videoMounted() || videoWanted()) forgetVideo();
+  });
+  createEffect(() => {
+    const current = player();
+    const id = current.song?.id ?? null;
+    if (
+      preferVideo() &&
+      current.hasVideo &&
+      current.status !== 'error' &&
+      id !== failedVideoId()
+    ) {
+      if (!videoWanted()) startVideo();
+    } else if (videoWanted() && !current.hasVideo) {
+      leaveVideo();
+    }
+  });
+  createEffect(() => {
+    if (!canIdle()) {
+      stopIdle();
+      setIdle(false);
+    } else if (idleTimer === undefined && !idle()) {
+      idleTimer = window.setTimeout(() => {
+        if (canIdle()) setIdle(true);
+      }, 2600);
+    }
+  });
+  onCleanup(() => {
+    clearTimeout(leaving);
+    clearTimeout(idleTimer);
+  });
 
   const menu = (event: MouseEvent): void => {
     const { song, uid } = player();
@@ -205,11 +312,18 @@ export function NowPlaying(props: RoomProps): JSX.Element {
     <section
       aria-label="Now Playing"
       class="room"
+      data-idle={idle() ? '' : undefined}
       data-moving={player().status === 'playing' && attended() ? '' : undefined}
       data-panel={props.panel ?? undefined}
       data-state="closed"
       data-still={props.still ? '' : undefined}
+      data-video={videoMounted() ? '' : undefined}
+      data-video-mode={videoWanted() ? '' : undefined}
+      data-video-ready={videoWanted() && videoReady() ? '' : undefined}
       data-wide={wide() ? '' : undefined}
+      onKeyDown={wake}
+      onPointerDown={wake}
+      onPointerMove={wake}
       ref={room}
       style={{ '--fill': cover().palette.fill ?? 'rgb(255 255 255 / 0.92)' }}
       tabindex="-1"
@@ -246,6 +360,34 @@ export function NowPlaying(props: RoomProps): JSX.Element {
         >
           <Icon name="down" />
         </button>
+        <Show when={player().hasVideo && player().status !== 'error'}>
+          <div
+            aria-label="Picture"
+            class="room-picture-choice"
+            data-loading={videoWanted() && !videoReady() ? '' : undefined}
+            data-video={videoWanted() ? '' : undefined}
+            role="group"
+          >
+            <span aria-hidden="true" class="picture-pill" />
+            <button
+              aria-pressed={!videoWanted()}
+              class="picture-option"
+              onClick={() => chooseVideo(false)}
+              type="button"
+            >
+              Artwork
+            </button>
+            <button
+              aria-busy={videoWanted() && !videoReady()}
+              aria-pressed={videoWanted()}
+              class="picture-option"
+              onClick={() => chooseVideo(true)}
+              type="button"
+            >
+              Video
+            </button>
+          </div>
+        </Show>
         <div class="room-tools">
           <button
             aria-label={
@@ -299,6 +441,15 @@ export function NowPlaying(props: RoomProps): JSX.Element {
                 )
               }
             </Fade>
+            <Show when={videoMounted() ? player().song : null}>
+              {(song) => (
+                <Video
+                  id={song().id}
+                  onFail={videoFailed}
+                  onReady={() => setVideoReady(true)}
+                />
+              )}
+            </Show>
           </div>
         </div>
         <div class="room-below">
@@ -310,7 +461,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
               </h1>
               <Show
                 fallback={
-                  <p class="bar-error clip" role="alert">
+                  <p class="bar-error clip" role="alert" title={player().error}>
                     {player().error}
                   </p>
                 }

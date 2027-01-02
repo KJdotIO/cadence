@@ -228,11 +228,6 @@ function Listening(): JSX.Element {
         title="Avoid recent songs when shuffling"
       />
       <Toggle
-        about="For accounts without Premium. Changing it reloads the player."
-        name="blockAds"
-        title="Block ads"
-      />
-      <Toggle
         about="Control music with the window closed."
         name="menuBar"
         title={`Show in ${onMac() ? 'menu bar' : 'system tray'}`}
@@ -475,12 +470,13 @@ function Data(): JSX.Element {
   const played = () => kept()?.played ?? 0;
   const searches = () => kept()?.searches ?? 0;
   const history = () => {
+    const place = onMac() ? 'this Mac' : 'this computer';
     if (heard()) {
-      return `${count(heard(), 'song', 'songs')}. Kept on this computer.`;
+      return `${count(heard(), 'song', 'songs')}. Kept on ${place}.`;
     }
     // Shuffle can be told not to keep any. Home remembers what you chose.
     if (played()) {
-      return 'Recently played only. Kept on this computer.';
+      return `Recently played only. Kept on ${place}.`;
     }
     return 'Empty';
   };
@@ -579,7 +575,11 @@ function About(): JSX.Element {
       </div>
       <Show when={update()}>{(found) => <UpdateRow update={found()} />}</Show>
       <Toggle
-        about="Asks GitHub once a day."
+        about={
+          version().includes('-')
+            ? 'Asks GitHub once an hour.'
+            : 'Asks GitHub once a day.'
+        }
         name="checkUpdates"
         title="Check for updates"
       />

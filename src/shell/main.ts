@@ -1,6 +1,6 @@
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { copyFile, mkdir, stat } from 'node:fs/promises';
-import { basename, isAbsolute, join, parse, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 
 import betaLightIcon from '@assets/icon/beta-light.png?asset';
 import betaIcon from '@assets/icon/beta.png?asset';
@@ -31,8 +31,10 @@ import { readSettings, type Settings } from '@/engine/settings';
 import { sorted } from '@/engine/sort';
 import { createDownloads, type DownloadQueue } from '@/local/downloads';
 import { createLibrary, idOf, isAudio } from '@/local/library';
-import { combine } from '@/local/router';
+import { withCopies } from '@/local/router';
 import { createYouTube } from '@/youtube';
+import { createHistory } from '@/youtube/history';
+import { createStreams } from '@/youtube/stream';
 
 import { createAccountController } from './account-controller';
 import { timedLyrics } from './better-lyrics';
@@ -57,11 +59,8 @@ import { cookiesFile, createYtdlp } from './ytdlp';
 
 import { version } from '../../package.json';
 
-import type { EngineEvent, PlayerState, Snapshot, Song } from '@/engine/types';
-
-/** `--rehearse` runs against a copied profile without touching the account. */
+import type { EngineEvent, Snapshot, Song } from '@/engine/types';
 const rehearse = process.argv.includes('--rehearse');
-const folder = import.meta.dirname;
 /** How long a pause lasts before YouTube's page is opened afresh. */
 const LONG_PAUSE = 5 * 60_000;
 
@@ -104,7 +103,15 @@ function run() {
     if (!downloads) return;
     window.send({ type: 'downloads', downloads: downloads.view() });
   };
-  serveMedia(library);
+  const streams = createStreams({
+    fetch: (url, init) => net.fetch(url, init),
+    fallback: (id) => wholeFile(id),
+    note,
+    forget: ({ file }) => {
+      if (file) rmSync(dirname(file), { recursive: true, force: true });
+    },
+  });
+  serveMedia(library, streams);
 
   const mediaKey = (action: string, time?: number) => {
     if (action === 'play') void engine.resume();
@@ -118,8 +125,7 @@ function run() {
     if (quitting) return;
     window.send(event);
     menuBar.hear(event);
-    if (event.type === 'player') tidyLater(event.player);
-    else if (event.type === 'settings') follow(event.settings);
+    if (event.type === 'settings') follow(event.settings);
     if (event.type === 'player' || event.type === 'settings') share();
   };
 
@@ -144,22 +150,6 @@ function run() {
     discord.show(settings.discord ? activityOf(shown, settings) : null);
   };
 
-  // YouTube's page grows by a few megabytes with every song. A long pause is
-  // the moment to start it again: the engine keeps the song and the place.
-  let used = false;
-  let tidy: ReturnType<typeof setTimeout> | undefined;
-  const tidyLater = ({ status }: PlayerState) => {
-    clearTimeout(tidy);
-    if (status === 'playing') used = true;
-    if (status !== 'paused' || !used) return;
-    tidy = setTimeout(startAfresh, LONG_PAUSE);
-  };
-  const startAfresh = () => {
-    used = false;
-    youtube.open();
-    if (players.active() === 'youtube') engine.playerLost();
-  };
-
   const buildSnapshot = (): Snapshot => ({
     ...engine.snapshot(),
     place: accounts.store().read<string>('place')?.value,
@@ -171,8 +161,17 @@ function run() {
     accounts: accounts.state(),
   });
 
+  /** Stops a song that is being fetched whole, with the account's cookies. */
+  let fetching = new AbortController();
+  const stopFetching = () => {
+    fetching.abort();
+    fetching = new AbortController();
+  };
+
   /** The warning was agreed to for one account, not for the next. */
   const forgetConsent = () => {
+    stopFetching();
+    streams.clear();
     if (engine.snapshot().settings.downloadCookies) {
       engine.set('downloadCookies', false);
     }
@@ -204,9 +203,8 @@ function run() {
         youtube.signInNew(window.get(), partition, onDone, onCancel),
     }),
     onBeforeSwitch: () => {
+      history.drop();
       forgetConsent();
-      clearTimeout(tidy);
-      used = false;
     },
     onSwitched: syncAfterSwitch,
     onAccounts: (next) => window.send({ type: 'accounts', accounts: next }),
@@ -215,39 +213,23 @@ function run() {
 
   const youtube = createYouTube(
     {
-      // Only the player that is in use is listened to.
-      report: (report) => {
-        if (players.active() === 'youtube') engine.report(report);
-        // Its pause went missing, and nothing on screen would show it.
-        else if (report.playing) youtube.player.pause();
-      },
-      ended: () => {
-        if (players.active() === 'youtube') engine.ended();
-      },
-      media: mediaKey,
-      note,
       signedIn: (hash, partition) => void accounts.onSignedIn(hash, partition),
       profile: (hash, profile, partition) =>
         void accounts.onProfile(hash, profile, partition),
       signedOut: (partition) => {
+        if (partition === accounts.activePartition()) history.drop();
         // Whoever signs in next has agreed to nothing.
         if (partition === accounts.activePartition()) forgetConsent();
         void accounts.onSignedOut(partition);
       },
       starting: () => {
+        history.drop();
         if (!accounts.isPending()) engine.setSession('starting');
       },
       offline: (partition) => void accounts.onOffline(partition),
-      lost: () => {
-        if (players.active() === 'youtube') engine.playerLost();
-      },
     },
     {
-      preload: join(folder, '../preload/youtube.cjs'),
       rehearse,
-      // Read from the store: the first window is made before the engine.
-      blockAds: () =>
-        readSettings(accounts.store().read('settings')?.value).blockAds,
       partition: accounts.activePartition(),
     },
   );
@@ -294,21 +276,39 @@ function run() {
     onUpdate: (update) => window.send({ type: 'update', update }),
   });
 
-  const local = createLocalPlayer(
+  const history = createHistory(youtube.transport, note);
+  const audio = createLocalPlayer(
     {
       report: (report) => {
-        if (players.active() === 'local') {
-          engine.report({ ...report, id: players.asked(report.id) });
+        engine.report({ ...report, id: players.asked(report.id) });
+        // A file has taken over from a song of YouTube's.
+        if (isLocal(report.id)) history.end();
+        // While a song changes, the report can still be about the file before.
+        if (
+          !isLocal(report.id) &&
+          players.active() === 'youtube' &&
+          !rehearse &&
+          engine.snapshot().session === 'ready'
+        ) {
+          history.report(report);
         }
       },
       ended: () => {
-        if (players.active() === 'local') engine.ended();
+        if (players.active() === 'youtube') history.end();
+        engine.ended();
       },
       media: mediaKey,
+      // Nothing more is reported once paused, so the listen is told now.
+      paused: () => history.pause(),
+      lost: () => engine.playerLost(),
     },
-    (id) => library.view().songs.find((song) => song.id === id),
+    (id) =>
+      library.view().songs.find((song) => song.id === id) ??
+      engine.snapshot().queue.entries.find((entry) => entry.song.id === id)
+        ?.song,
+    streams,
   );
-  const players = combine(youtube.player, local.player, (id) => {
+  const players = withCopies(audio.player, (id) => {
     // Offline there is nothing else to play them from.
     const chosen = readSettings(
       accounts.store().read('settings')?.value,
@@ -331,16 +331,8 @@ function run() {
     emit,
   });
 
-  /** What YouTube's page was opened with, once it has been. */
-  let blocking: boolean | undefined;
-  /** Does what the settings say about everything outside the page. */
+  /** Does what the settings say about everything outside the window. */
   const follow = (settings: Settings) => {
-    // The page is told before its scripts run, so it takes a new window.
-    if (blocking !== undefined && blocking !== settings.blockAds) {
-      youtube.remake();
-      if (players.active() === 'youtube') engine.playerLost();
-    }
-    blocking = settings.blockAds;
     nativeTheme.themeSource = settings.look;
     app.dock?.setIcon(dockIcons[settings.icon]);
     menuBar.turn(settings.menuBar);
@@ -351,8 +343,8 @@ function run() {
   // The engine tells its player these once YouTube is there. Files must not
   // wait for that: they play without a connection too.
   const { player: saved, queue } = engine.snapshot();
-  local.player.volume(saved.muted ? 0 : saved.volume);
-  local.player.loop(queue.repeat === 'one');
+  audio.player.volume(saved.muted ? 0 : saved.volume);
+  audio.player.loop(queue.repeat === 'one');
 
   // Emptied at both ends, so that a crash leaves nothing behind for long.
   const downloadWork = join(app.getPath('userData'), 'download-work');
@@ -367,6 +359,49 @@ function run() {
     key: ytdlpKey,
     fetch: (url, init) => net.fetch(url, init),
   });
+  /** The account's cookies for yt-dlp, if it may have them. */
+  const accountCookies = (partition: string) => {
+    // Only the account that asked for the song, and still agrees when the
+    // cookies are read: the song may have waited, and much can change.
+    const agreed = () =>
+      engine.snapshot().settings.downloadCookies &&
+      engine.snapshot().session === 'ready' &&
+      accounts.activePartition() === partition;
+    return agreed()
+      ? async () => {
+          const jar = session.fromPartition(partition).cookies;
+          const all = await jar.get({});
+          return cookiesFile(agreed() ? all : []);
+        }
+      : undefined;
+  };
+
+  // Songs that were fetched whole, to be played. Gone at the next start.
+  const playbackWork = join(app.getPath('userData'), 'playback-work');
+  rmSync(playbackWork, { recursive: true, force: true });
+  /** What has no address to play from, such as a song with an age limit, is
+   *  fetched as a download is. */
+  const wholeFile = async (id: string) => {
+    if (!/^[\w-]{11}$/.test(id)) throw new Error('That is not a song');
+    mkdirSync(playbackWork, { recursive: true });
+    // A folder of its own, so that clearing up one try leaves the next alone.
+    const into = mkdtempSync(join(playbackWork, `${id}-`));
+    const file = await ytdlp
+      .song(id, into, {
+        cookies: accountCookies(accounts.activePartition()),
+        signal: AbortSignal.any([
+          fetching.signal,
+          AbortSignal.timeout(120_000),
+        ]),
+      })
+      .catch((error: unknown) => {
+        rmSync(into, { recursive: true, force: true });
+        throw error;
+      });
+    const { size } = statSync(file);
+    const type = 'audio/mp4';
+    return { url: '', file, type, size, loudness: 0, expires: Infinity };
+  };
   const MOST_COVER = 10_000_000;
   const isCover = (address: string): boolean => {
     const url = URL.parse(address);
@@ -409,21 +444,8 @@ function run() {
     store: rootStore,
     folder: downloadFolder,
     temp: downloadWork,
-    fetch: async (id, into, options) => {
-      // Only the account that asked for the song, and still agrees when the
-      // cookies are read: the song may have waited, and much can change.
-      const partition = options.owner;
-      const agreed = () =>
-        engine.snapshot().settings.downloadCookies &&
-        engine.snapshot().session === 'ready' &&
-        accounts.activePartition() === partition;
-      const cookies = agreed()
-        ? async () => {
-            const jar = session.fromPartition(partition).cookies;
-            const all = await jar.get({});
-            return cookiesFile(agreed() ? all : []);
-          }
-        : undefined;
+    fetch: (id, into, options) => {
+      const cookies = accountCookies(options.owner);
       return ytdlp.song(id, into, { ...options, cookies });
     },
     cover: coverOf,
@@ -449,6 +471,7 @@ function run() {
   const addAccount = () => accounts.addAccount();
   const removeAccount = (id: string) => accounts.removeAccount(id);
   const signOut = () => {
+    history.drop();
     const active = accounts.state().active;
     if (accounts.state().list.some((one) => one.id === active)) {
       void accounts.removeAccount(active);
@@ -816,25 +839,26 @@ function run() {
     engine.remember();
   });
   powerMonitor.on('resume', () => {
-    // Timers stand still while the computer sleeps, so a long sleep is a long
-    // pause that nobody noticed. The addresses of songs run out too.
+    // After a long sleep, what YouTube said about us may be out of date, so it
+    // is asked again.
     const long = Date.now() - asleep > LONG_PAUSE;
-    if (long && engine.snapshot().player.status === 'paused') startAfresh();
+    if (long && engine.snapshot().player.status === 'paused') youtube.open();
     else youtube.wake();
   });
   app.on('before-quit', () => {
     if (quitting) return;
     quitting = true;
-    clearTimeout(tidy);
     accounts.close();
     downloads?.stop();
     library.close();
     rmSync(downloadWork, { recursive: true, force: true });
+    stopFetching();
+    rmSync(playbackWork, { recursive: true, force: true });
     engine.remember();
     const opened = window.get();
     if (opened) rootStore.write('window', opened.getNormalBounds());
     youtube.close();
-    local.close();
+    audio.close();
     updater.close();
     menuBar.turn(false);
   });

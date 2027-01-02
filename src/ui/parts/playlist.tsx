@@ -8,6 +8,7 @@ import {
   onCleanup,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 
 import { likedPlace } from '@/engine/places';
@@ -110,7 +111,7 @@ export function PlaylistPage(props: {
   };
 
   // The song can be asked for before the list has arrived.
-  let revealed = props.reveal;
+  let revealed = untrack(() => props.reveal);
   createEffect(
     on([() => props.reveal, playlist], ([asked, list]) => {
       if (asked === revealed || !list) return;

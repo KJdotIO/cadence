@@ -28,6 +28,9 @@ type Around = {
   quitting: () => boolean;
 };
 
+/** A window that stays hidden this long is closed. */
+const REST = 2 * 60_000;
+
 /** The main window. It comes and goes while the music carries on. */
 /** Larger, for somebody who needs it. Smaller would be too small to read. */
 const ZOOMS = [1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -72,8 +75,22 @@ export const createMainWindow = ({
     });
     opened.once('ready-to-show', () => opened.show());
     opened.on('focus', onFocus);
+    // Hidden, it goes on holding what it drew, about 150 MB. Opening it again
+    // is quick, and the engine knows where it was. A minimised one stays.
+    let resting: ReturnType<typeof setTimeout> | undefined;
+    opened.on('show', () => clearTimeout(resting));
+    opened.on('hide', () => {
+      clearTimeout(resting);
+      resting = setTimeout(() => {
+        const busy = opened.getChildWindows().length > 0;
+        if (!busy && !opened.isVisible() && !opened.isMinimized()) {
+          opened.close();
+        }
+      }, REST);
+    });
     opened.on('close', () => store.write('window', opened.getNormalBounds()));
     opened.on('closed', () => {
+      clearTimeout(resting);
       window = null;
       listening = false;
       first = null;

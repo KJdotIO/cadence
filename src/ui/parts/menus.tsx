@@ -7,6 +7,7 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
 } from 'solid-js';
 
 import { matchesArtist } from '@/engine/blocked';
@@ -837,7 +838,7 @@ function Items(props: { items: Item[]; dark: boolean }): JSX.Element {
 }
 
 function Open(props: { asked: Asked }): JSX.Element {
-  const { items, at, of, dark, focus, keys } = props.asked;
+  const { items, at, of, dark, focus, keys } = untrack(() => props.asked);
   /** The menu takes the keyboard itself, and passes it on. */
   const start = (content: HTMLElement) => {
     if (!keys) return;

@@ -1,4 +1,12 @@
-import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
+import {
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+  untrack,
+} from 'solid-js';
 
 import { AboutArtist } from './about-artist';
 import { Art, artAddress } from './art';
@@ -24,7 +32,7 @@ import type { Artist } from '@/engine/types';
 
 /** Made anew for every artist, so `id` never changes. */
 export function ArtistPage(props: { id: string }): JSX.Element {
-  const { id } = props;
+  const id = untrack(() => props.id);
   const hint = takeHint(id);
   const view = () => details()[id];
   const artist = () => (view()?.detail as Artist | undefined) ?? null;

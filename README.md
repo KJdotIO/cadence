@@ -2,14 +2,19 @@
 
 Cadence is a free, open-source YouTube Music player for the Mac. Close the window and the music keeps playing, with controls in the menu bar.
 
+Unlike a browser tab or web wrapper, Cadence doesn't run a hidden YouTube web page. It opens straight from your saved library and uses around 150 MB with the window closed.
+
 [Download for Mac](https://github.com/KJdotIO/cadence/releases/latest/download/Cadence-arm64.dmg) · [Website](https://kjdotio.github.io/cadence/) · [All releases](https://github.com/KJdotIO/cadence/releases)
+
+Requires a Mac with Apple silicon. Made for YouTube Music Premium; free accounts aren't supported.
 
 ![Now Playing in Cadence: a large album cover beside the queue](assets/screenshot.jpg)
 
 ## What you can do
 
 - Use your YouTube Music library, playlists, search and radio on screens made for the Mac.
-- Read timed lyrics, word by word where the words have times.
+- Switch between album art and the music video in Now Playing when a song has one.
+- Read timed lyrics, highlighted word by word where available, and nudge the timing if a song is off.
 - Listen to podcasts, carry on where you stopped, and read transcripts and chapters.
 - Download songs, albums and playlists to play offline.
 - Play music files from your Mac, edit their details and keep them in playlists.
@@ -20,8 +25,6 @@ Cadence is a free, open-source YouTube Music player for the Mac. Close the windo
 ![Timed lyrics in Cadence beside the album cover, with the line being sung lit](assets/lyrics.jpg)
 
 ## Install
-
-You need a Mac with Apple silicon. Cadence is made for YouTube Music Premium, and free accounts haven't been tested.
 
 Cadence isn't signed with a paid Apple certificate, so macOS blocks it the first time you open it:
 
@@ -36,7 +39,7 @@ When there's a newer release, Settings offers to install it.
 
 ## Your data
 
-Your library, history and settings stay in a database on your Mac. Your sign-in cookies are stored there without encryption, which needs an app signed by Apple. [PRIVACY.md](PRIVACY.md) lists what's kept and every service Cadence contacts.
+Your library, history and settings stay in a database on your Mac. Your sign-in cookies stay in Electron's browser storage on your Mac without encryption, because encrypting them requires an app signed by Apple. [PRIVACY.md](PRIVACY.md) lists what's kept and every service Cadence contacts.
 
 ## Report a problem
 
@@ -53,7 +56,7 @@ pnpm install
 pnpm start
 ```
 
-`pnpm demo` opens the interface in your browser with made-up music, so you don't need an account. [CONTRIBUTING.md](CONTRIBUTING.md) covers the tests and the code.
+`pnpm demo` opens the interface in your browser with made-up music, so you don't need an account. [CONTRIBUTING.md](CONTRIBUTING.md) covers the tests and the code, and [docs/architecture.md](docs/architecture.md) and [docs/performance.md](docs/performance.md) explain how Cadence is built and how it stays light.
 
 ## Licence
 

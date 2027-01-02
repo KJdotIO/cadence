@@ -430,27 +430,20 @@
       transform: translateY(-0.8px);
     }
 
-    [data-icon='settings'] path:nth-child(1) {
-      d: path('M3.5 8h6.5');
+    /* Each knob moves towards the middle, and its line makes room. */
+    [data-icon='settings'] svg > :nth-child(1) {
+      d: path('M11.5 17H5');
     }
 
-    [data-icon='settings'] path:nth-child(2) {
-      d: path('M15.5 8h5');
+    [data-icon='settings'] svg > :nth-child(2) {
+      d: path('M19 7h-6.5');
     }
 
-    [data-icon='settings'] path:nth-child(3) {
+    [data-icon='settings'] svg > :nth-child(3) {
       transform: translateX(-2.5px);
     }
 
-    [data-icon='settings'] path:nth-child(4) {
-      d: path('M3.5 16H8.5');
-    }
-
-    [data-icon='settings'] path:nth-child(5) {
-      d: path('M14 16h6.5');
-    }
-
-    [data-icon='settings'] path:nth-child(6) {
+    [data-icon='settings'] svg > :nth-child(4) {
       transform: translateX(2.5px);
     }
   }
@@ -483,7 +476,8 @@
   transition:
     transform 260ms var(--ease-out),
     fill-opacity 200ms ease,
-    stroke-width 200ms ease;
+    stroke-width 200ms ease,
+    d 260ms var(--ease-out);
 }
 
 .place-icon svg[data-solid] > * {

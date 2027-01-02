@@ -3,14 +3,8 @@
   "options": {
     "typeAware": true
   },
-  "plugins": [
-    "typescript",
-    "import"
-  ],
-  "jsPlugins": [
-    "eslint-plugin-perfectionist",
-    "eslint-plugin-solid"
-  ],
+  "plugins": ["typescript", "import"],
+  "jsPlugins": ["eslint-plugin-perfectionist", "eslint-plugin-solid"],
   "rules": {
     "constructor-super": "error",
     "for-direction": "error",
@@ -139,10 +133,7 @@
           "builtin",
           "external",
           "internal",
-          [
-            "index",
-            "sibling"
-          ],
+          ["index", "sibling"],
           "parent",
           "type"
         ],
@@ -160,7 +151,10 @@
     "solid/no-destructure": "error",
     "solid/prefer-for": "error",
     "solid/components-return-once": "warn",
-    "solid/reactivity": "warn",
+    "solid/reactivity": [
+      "warn",
+      { "customReactiveFunctions": ["listen", "onShell"] }
+    ],
     "solid/event-handlers": "warn",
     "solid/imports": "warn",
     "solid/style-prop": "warn",
@@ -170,19 +164,13 @@
   },
   "overrides": [
     {
-      "files": [
-        "src/ui/**"
-      ],
+      "files": ["src/ui/**"],
       "rules": {
         "no-unassigned-vars": "off"
       }
     },
     {
-      "files": [
-        "src/**/*.test.ts",
-        "src/engine/test-kit.ts",
-        "src/ui/demo/**"
-      ],
+      "files": ["src/**/*.test.ts", "src/engine/test-kit.ts", "src/ui/demo/**"],
       "rules": {
         "typescript/require-await": "off",
         "typescript/no-misused-spread": "off"
@@ -195,8 +183,5 @@
     "node": true,
     "es2024": true
   },
-  "ignorePatterns": [
-    "dist/**",
-    "node_modules/**"
-  ]
+  "ignorePatterns": ["dist/**", "node_modules/**"]
 }

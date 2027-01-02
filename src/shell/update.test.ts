@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import {
+  checkEvery,
   checkRelease,
   createUpdater,
   isNewerVersion,
@@ -234,6 +235,11 @@ test('a beta is offered the highest newer beta and nothing else', async () => {
   expect(asked).toBe(
     'https://api.github.com/repos/KJdotIO/cadence/releases?per_page=20',
   );
+});
+
+test('a beta asks every hour and a full release once a day', () => {
+  expect(checkEvery('1.1.1-beta.1')).toBe(60 * 60 * 1000);
+  expect(checkEvery('1.1.1')).toBe(24 * 60 * 60 * 1000);
 });
 
 test('updates in place only from a signed release, and only once ready', async () => {

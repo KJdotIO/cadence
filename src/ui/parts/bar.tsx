@@ -103,7 +103,11 @@ export function Bar(props: {
                 <Slide words={song().title} />
                 <Show
                   fallback={
-                    <span class="bar-error clip" role="alert">
+                    <span
+                      class="bar-error clip"
+                      role="alert"
+                      title={player().error}
+                    >
                       {player().error}
                     </span>
                   }

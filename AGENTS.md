@@ -4,7 +4,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and code layout.
 
 ## Checks
 
-Before you push, run `pnpm check` and `pnpm test:app`. Pull requests and beta releases run only `pnpm check` on GitHub.
+Before you push, run `pnpm check` and `pnpm test:app`. Pull requests run `pnpm check` on GitHub; beta releases also run `pnpm test:images`, and full releases add `pnpm test:app`.
 
 ## Releases
 

@@ -41,6 +41,21 @@ test('puts it right when the player chooses its own song', async () => {
   expect(engine.snapshot().player.song?.id).toBe('b');
 });
 
+test('learns from the player whether its song has a picture', async () => {
+  const { engine } = await playing();
+  expect(engine.snapshot().player.hasVideo).toBe(false);
+  engine.report({
+    id: 'a',
+    playing: true,
+    position: 1,
+    duration: 100,
+    video: true,
+  });
+  expect(engine.snapshot().player.hasVideo).toBe(true);
+  await engine.next();
+  expect(engine.snapshot().player.hasVideo).toBe(false);
+});
+
 test('stops at the end instead of playing a suggestion', async () => {
   const { engine, report, calls } = await playing();
   await engine.playList('p', 'key-d', false);
@@ -353,6 +368,21 @@ test('plays on from the same place after the player crashes', async () => {
   engine.playerLost();
   await settle();
   expect(calls.at(-1)).toBe('play a 30');
+});
+
+test('stops at a song that takes the player down twice', async () => {
+  const { engine, calls } = await playing();
+  pass(30);
+  engine.playerLost();
+  await settle();
+  calls.length = 0;
+  engine.playerLost();
+  await settle();
+  expect(calls).not.toContain('play a 30');
+  expect(engine.snapshot().player).toMatchObject({
+    status: 'error',
+    position: 30,
+  });
 });
 
 test('keeps the place in a long queue without writing it all again', async () => {

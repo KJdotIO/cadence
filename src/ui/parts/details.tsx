@@ -230,7 +230,10 @@ export function DetailsForm(): JSX.Element {
                 </div>
               </div>
               <div class="ask-actions details-actions">
-                <p class="form-wrong" role="alert">
+                <p
+                  class={note() ? 'form-wrong' : 'details-note'}
+                  role={note() ? 'alert' : undefined}
+                >
                   {note() || 'Saving changes the file.'}
                 </p>
                 <Dialog.CloseButton

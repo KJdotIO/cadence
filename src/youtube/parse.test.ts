@@ -1155,3 +1155,132 @@ test('reads chapters once, from the first panel that has them', () => {
   ]);
   expect(parseChapters({})).toEqual([]);
 });
+
+test('marks OMV and UGC videos in playlists, shelves and radio, leaving album rows audio-only', () => {
+  const words = (text: string) => ({ runs: [{ text }] });
+  const rowItem = (videoId: string, musicVideoType?: string) => ({
+    musicResponsiveListItemRenderer: {
+      playlistItemData: { videoId },
+      ...(musicVideoType && { overlay: { videoId, musicVideoType } }),
+      flexColumns: [`Track ${videoId}`, 'Oda Finch'].map((title) => ({
+        musicResponsiveListItemFlexColumnRenderer: { text: words(title) },
+      })),
+    },
+  });
+
+  const pl = parsePlaylist(
+    'PL1',
+    playlist([
+      rowItem('omv', 'MUSIC_VIDEO_TYPE_OMV'),
+      rowItem('ugc', 'MUSIC_VIDEO_TYPE_UGC'),
+      rowItem('atv', 'MUSIC_VIDEO_TYPE_ATV'),
+      rowItem('plain'),
+    ]),
+  ).playlist.rows;
+  expect(pl.map(({ id, kind }) => [id, kind])).toEqual([
+    ['omv', 'video'],
+    ['ugc', 'video'],
+    ['atv', undefined],
+    ['plain', undefined],
+  ]);
+
+  const albumReply = {
+    contents: {
+      twoColumnBrowseResultsRenderer: {
+        tabs: [
+          {
+            tabRenderer: {
+              content: {
+                sectionListRenderer: {
+                  contents: [
+                    {
+                      musicResponsiveHeaderRenderer: {
+                        title: words('Harbour Lights'),
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+        secondaryContents: {
+          sectionListRenderer: {
+            contents: [
+              {
+                musicShelfRenderer: {
+                  contents: [rowItem('track1')],
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  };
+  const album = parseAlbum('MPREb_1', albumReply).playlist.rows;
+  expect(album).toHaveLength(1);
+  expect(album[0].kind).toBeUndefined();
+
+  const exploreReply = {
+    contents: {
+      sectionListRenderer: {
+        contents: [
+          {
+            musicCarouselShelfRenderer: {
+              header: {
+                musicCarouselShelfBasicHeaderRenderer: {
+                  title: words('Trending'),
+                  moreContentButton: {
+                    buttonRenderer: {
+                      navigationEndpoint: {
+                        browseEndpoint: { browseId: 'VLchart' },
+                      },
+                    },
+                  },
+                },
+              },
+              contents: [
+                rowItem('chart-omv', 'MUSIC_VIDEO_TYPE_OMV'),
+                rowItem('chart-ugc', 'MUSIC_VIDEO_TYPE_UGC'),
+                rowItem('chart-atv', 'MUSIC_VIDEO_TYPE_ATV'),
+              ],
+            },
+          },
+        ],
+      },
+    },
+  };
+  const charts = parseExplore(exploreReply).charts;
+  expect((charts[0].songs ?? []).map(({ id, kind }) => [id, kind])).toEqual([
+    ['chart-omv', 'video'],
+    ['chart-ugc', 'video'],
+    ['chart-atv', undefined],
+  ]);
+
+  const radioEntry = (videoId: string, musicVideoType?: string) => ({
+    playlistPanelVideoRenderer: {
+      videoId,
+      title: words(`Radio ${videoId}`),
+      longBylineText: words('Oda Finch'),
+      lengthText: words('3:20'),
+      ...(musicVideoType && { navigationEndpoint: { musicVideoType } }),
+    },
+  });
+  const radio = parseRadio('seed', {
+    playlistPanelRenderer: {
+      contents: [
+        radioEntry('r-omv', 'MUSIC_VIDEO_TYPE_OMV'),
+        radioEntry('r-ugc', 'MUSIC_VIDEO_TYPE_UGC'),
+        radioEntry('r-atv', 'MUSIC_VIDEO_TYPE_ATV'),
+        radioEntry('r-plain'),
+      ],
+    },
+  });
+  expect(radio.map(({ id, kind }) => [id, kind])).toEqual([
+    ['r-omv', 'video'],
+    ['r-ugc', 'video'],
+    ['r-atv', undefined],
+    ['r-plain', undefined],
+  ]);
+});

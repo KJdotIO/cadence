@@ -15,7 +15,9 @@ export default defineConfig({
     build: {
       outDir: 'dist/main',
       license: { fileName: 'licences.md' },
-      externalizeDeps: false,
+      minify: true,
+      // What package.json calls a dependency is shipped beside the code instead:
+      // the tag library, which is large, rarely needed and LGPL.
       lib: { entry: 'src/shell/main.ts', formats: ['es'] },
     },
   },
@@ -23,11 +25,11 @@ export default defineConfig({
     resolve: { alias },
     build: {
       outDir: 'dist/preload',
+      minify: true,
       externalizeDeps: false,
       rolldownOptions: {
         input: {
           ui: 'src/shell/preload.ts',
-          youtube: 'src/youtube/preload.ts',
         },
         output: { format: 'cjs', entryFileNames: '[name].cjs' },
       },
@@ -36,9 +38,21 @@ export default defineConfig({
   renderer: {
     root: 'src/ui',
     resolve: { alias },
-    plugins: [solid()],
+    plugins: [
+      solid(),
+      {
+        // Only the development server is talked to over a socket.
+        name: 'no-socket-when-built',
+        apply: 'build',
+        transformIndexHtml: (html) => html.replace(' ws://localhost:*', ''),
+      },
+    ],
     build: {
       outDir: 'dist/ui',
+      minify: true,
+      // Its CSS minifier folds `animation-timeline` into `animation`, which
+      // Chromium then throws away, and nothing moves with scrolling.
+      cssMinify: false,
       license: { fileName: 'licences.md' },
       rolldownOptions: { input: 'src/ui/index.html' },
     },

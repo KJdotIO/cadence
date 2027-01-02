@@ -7,7 +7,7 @@ const LATEST_URL = `${RELEASES_URL}/latest`;
 const RECENT_URL = `${RELEASES_URL}?per_page=20`;
 /** Wait a short while after launch so startup stays fast. */
 const FIRST_CHECK = 10_000;
-const CHECK_EVERY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
 const TIMEOUT = 10_000;
 const DISMISSED_KEY = 'dismissed-update';
 
@@ -102,6 +102,10 @@ const comparePre = (a: string[], b: string[]): number => {
 
 const isBeta = (version: string): boolean =>
   (parseVersion(version)?.pre.length ?? 0) > 0;
+
+/** Betas follow each other within hours. Full releases are days apart. */
+export const checkEvery = (current: string): number =>
+  isBeta(current) ? HOUR : 24 * HOUR;
 
 /** True only when `latest` is a valid version strictly higher than `current`. */
 export const isNewerVersion = (latest: string, current: string): boolean => {
@@ -207,7 +211,7 @@ type Options = {
   interval?: number;
 };
 
-/** Checks GitHub shortly after launch, then once a day, when enabled. */
+/** Checks GitHub shortly after launch, then as often as `checkEvery` says. */
 export const createUpdater = ({
   current,
   fetch,
@@ -216,7 +220,7 @@ export const createUpdater = ({
   onUpdate,
   installer,
   firstDelay = FIRST_CHECK,
-  interval = CHECK_EVERY,
+  interval = checkEvery(current),
 }: Options) => {
   let enabled = false;
   let closed = false;

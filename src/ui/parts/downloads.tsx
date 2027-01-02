@@ -311,6 +311,11 @@ export function DownloadsPage(): JSX.Element {
               {(one) => (
                 <p>
                   <span class="clip">{one.title}</span>
+                  <Show when={one.reason}>
+                    <span class="downloads-reason clip" title={one.reason}>
+                      {one.reason}
+                    </span>
+                  </Show>
                 </p>
               )}
             </For>
@@ -318,7 +323,18 @@ export function DownloadsPage(): JSX.Element {
         </Show>
       </div>
 
-      <Show when={rows().length > 0}>
+      <Show
+        fallback={
+          <Show when={downloads().pending.length === 0}>
+            <div class="message">
+              <span>
+                Right-click a song, an album or a playlist to download it.
+              </span>
+            </div>
+          </Show>
+        }
+        when={rows().length > 0}
+      >
         <div
           aria-activedescendant={
             active() === null ? undefined : `row-${active()}`

@@ -144,6 +144,14 @@ const hasHeart = (menu: Json): boolean => {
   return get(findAll(menu, 'likeEndpoint')[0], 'status') === 'INDIFFERENT';
 };
 
+const itemKind = (item: Json): Song['kind'] => {
+  const type = findAll(item, 'musicVideoType')[0];
+  if (type === 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE') return 'episode';
+  if (type === 'MUSIC_VIDEO_TYPE_OMV' || type === 'MUSIC_VIDEO_TYPE_UGC')
+    return 'video';
+  return undefined;
+};
+
 const row = (item: Json, reading: Reading = {}): Row | null => {
   const id =
     string(get(item, 'playlistItemData.videoId')) ??
@@ -166,10 +174,10 @@ const row = (item: Json, reading: Reading = {}): Row | null => {
     get(item, 'fixedColumns.0.musicResponsiveListItemFixedColumnRenderer.text'),
   );
 
+  const kind = itemKind(item);
   return {
     id,
-    ...(findAll(item, 'musicVideoType')[0] ===
-      'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' && { kind: 'episode' as const }),
+    ...(kind && { kind }),
     key: string(get(item, 'playlistItemData.playlistSetVideoId')) ?? id,
     title,
     artists: artists.filter((name) => name !== ''),
@@ -1003,11 +1011,11 @@ export const parseRadio = (songId: string | null, reply: Json): Song[] =>
       const art = image({
         musicThumbnailRenderer: { thumbnail: get(item, 'thumbnail') },
       });
+      const kind = itemKind(item);
       return [
         {
           id,
-          ...(findAll(item, 'musicVideoType')[0] ===
-            'MUSIC_VIDEO_TYPE_PODCAST_EPISODE' && { kind: 'episode' as const }),
+          ...(kind && { kind }),
           title,
           artists:
             line.artists.length > 0 ? line.artists : line.words.slice(0, 1),

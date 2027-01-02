@@ -206,7 +206,11 @@ export function RemoveAccount(): JSX.Element {
               </Dialog.Title>
               <Dialog.Description class="ask-about">
                 This signs out of this account and deletes its queue, listening
-                history, recent searches and saved pages on this computer.
+                history, recent searches and saved pages on{' '}
+                {document.documentElement.dataset.platform === 'darwin'
+                  ? 'this Mac'
+                  : 'this computer'}
+                .
               </Dialog.Description>
               <div class="ask-actions">
                 <Dialog.CloseButton

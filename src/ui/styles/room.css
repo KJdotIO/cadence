@@ -139,28 +139,103 @@
   gap: 4px;
 }
 
+.room-picture-choice {
+  position: absolute;
+  top: calc(50% + 4px);
+  left: 50%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  color: var(--ink);
+  background: rgb(255 255 255 / 0.075);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.055);
+  transform: translate(-50%, -50%);
+  animation: appear 160ms ease;
+}
+
+.picture-pill {
+  position: absolute;
+  z-index: 0;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  pointer-events: none;
+  background: rgb(255 255 255 / 0.14);
+  border-radius: 999px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.24);
+  transition: transform 220ms var(--ease-out);
+}
+
+.room-picture-choice[data-video] .picture-pill {
+  transform: translateX(100%);
+}
+
+.picture-option {
+  position: relative;
+  z-index: 1;
+  padding: 4px 14px;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  transition: color 150ms ease;
+}
+
+.picture-option[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .picture-option:not([aria-pressed='true']):hover {
+    color: var(--ink);
+  }
+}
+
 .room-stage {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: var(--art);
+  width: var(--art-w, var(--art));
   margin-top: 10px;
   transform: translate(-50%, -50%);
-  transition: transform 500ms var(--spring);
+  transition:
+    width 500ms var(--spring),
+    transform 500ms var(--spring),
+    margin-top 500ms var(--spring);
 }
 
 .room[data-panel] .room-stage {
   transform: translate(calc(-50% - 23vw), -50%);
 }
 
+.room[data-video-mode] {
+  --art-w: min(72vw, (100vh - 280px) * 16 / 9, 1080px);
+  --art-h: calc(var(--art-w) * 9 / 16);
+}
+
+.room[data-video-mode][data-panel] {
+  --art-w: min(46vw, (100vh - 280px) * 16 / 9, 760px);
+  --art-h: calc(var(--art-w) * 9 / 16);
+}
+
 .room-art {
   position: relative;
   z-index: 2;
-  width: var(--art);
-  height: var(--art);
+  width: 100%;
+  height: var(--art-h, var(--art));
   border-radius: 12px;
   transform-origin: 0 0;
   will-change: transform;
+  transition: height 500ms var(--spring);
 }
 
 /* The box stays square for its flight from the bar. The picture takes the
@@ -194,7 +269,8 @@
     0 4px 16px rgb(0 0 0 / 0.24);
   transition:
     opacity 320ms ease,
-    transform 360ms var(--spring);
+    transform 360ms var(--spring),
+    top 360ms var(--spring);
 }
 
 .room[data-state='closed'] .room-art::before {
@@ -208,7 +284,39 @@
   overflow: hidden;
   background: #222229;
   border-radius: inherit;
-  transition: transform 360ms var(--spring);
+  transition:
+    transform 360ms var(--spring),
+    top 360ms var(--spring);
+}
+
+.room-cover > .fade {
+  transition: opacity 240ms ease;
+}
+
+.room[data-video-ready] .room-cover > .fade {
+  opacity: 0;
+}
+
+.room-video {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  background: #050507;
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+.room[data-video-ready] .room-video {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+.room[data-video] .pool {
+  animation-play-state: paused;
 }
 
 .room-art[data-paused] .room-cover,
@@ -353,6 +461,19 @@
   transition: opacity 100ms ease;
 }
 
+.room[data-idle] {
+  cursor: none;
+}
+
+.room[data-idle] :is(.room-below, .room-top) {
+  opacity: 0;
+  transition: opacity 450ms ease;
+}
+
+.room[data-video-mode]:not([data-idle]) :is(.room-below, .room-top) {
+  transition: opacity 160ms ease;
+}
+
 .room[data-state='closed'] .room-below {
   transform: translateY(8px);
 }
@@ -416,6 +537,11 @@
     margin: auto;
     padding-bottom: 24px;
     transform: none;
+  }
+
+  .room[data-video-mode] .room-art {
+    height: auto;
+    aspect-ratio: 16 / 9;
   }
 
   .room-art {

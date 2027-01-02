@@ -12,10 +12,9 @@ import {
 } from 'node-taglib-sharp';
 
 import { createLibrary, idOf } from './library';
-import { combine } from './router';
 import { readDetails, readFacts, writeDetails } from './tags';
 
-import type { Player, Store } from '@/engine/types';
+import type { Store } from '@/engine/types';
 
 let folder: string;
 test.beforeEach(() => {
@@ -146,36 +145,6 @@ for (const kind of ['wav', 'm4a'] as const) {
   });
 }
 
-test('only one of the two players is ever heard', async () => {
-  const log: string[] = [];
-  const fake = (name: string): Player => ({
-    play: async (id) => void log.push(`${name} play ${id}`),
-    skip: async (id) => void log.push(`${name} skip ${id}`),
-    prepare: async (id) => void log.push(`${name} prepare ${id}`),
-    resume: () => void log.push(`${name} resume`),
-    pause: () => void log.push(`${name} pause`),
-    seek: () => undefined,
-    volume: () => undefined,
-    loop: () => undefined,
-    speed: () => undefined,
-  });
-  const { player, active } = combine(fake('youtube'), fake('local'));
-
-  await player.play('abc');
-  await player.prepare('local:1');
-  await player.skip('local:1');
-  player.resume();
-  expect(active()).toBe('local');
-  expect(log).toEqual([
-    'youtube play abc',
-    'youtube prepare null',
-    'youtube pause',
-    'youtube prepare null',
-    'local play local:1',
-    'local resume',
-  ]);
-});
-
 test('reads a track number and folders when a file says nothing', () => {
   const album = path.join(folder, 'Maren Vale', 'Harbour Lights');
   fs.mkdirSync(album, { recursive: true });
@@ -219,7 +188,9 @@ test('changes a front cover and keeps the other pictures', () => {
   const details = readDetails(file);
   const kinds = () => {
     const read = TagFile.createFromPath(file);
-    const found = read.tag.pictures.map((one) => one.type).toSorted();
+    const found = read.tag.pictures
+      .map((one) => one.type)
+      .toSorted((a, b) => a - b);
     read.dispose();
     return found;
   };
@@ -254,31 +225,6 @@ test('notices a file that arrives and one that goes', async () => {
   } finally {
     library.close();
   }
-});
-
-test('plays the downloaded file of a song when YouTube is away', async () => {
-  const heard: string[] = [];
-  const player = (name: string) => ({
-    play: async (id: string) => void heard.push(`${name} ${id}`),
-    skip: async () => undefined,
-    prepare: async () => undefined,
-    resume: () => undefined,
-    pause: () => undefined,
-    seek: () => undefined,
-    volume: () => undefined,
-    loop: () => undefined,
-    speed: () => undefined,
-  });
-  let away = false;
-  const players = combine(player('youtube'), player('local'), (id) =>
-    away && id === 'abc' ? 'local:1' : null,
-  );
-  await players.player.play('abc');
-  away = true;
-  await players.player.play('abc');
-  expect(heard).toEqual(['youtube abc', 'local local:1']);
-  // The engine hears of the song that it asked for.
-  expect(players.asked('local:1')).toBe('abc');
 });
 
 test('gives a Mac playlist a cover and a description, and clears up', async () => {

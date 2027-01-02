@@ -43,6 +43,20 @@ const place = async (file: string, folder: string, name: string) => {
   }
 };
 
+/** A short single-line reason from a download error, if one exists. */
+const reasonOf = (error: unknown): string | undefined => {
+  const raw = error instanceof Error ? error.message : '';
+  const line = raw
+    .split(/\r?\n/)
+    .map((one) => one.trim())
+    .find(Boolean);
+  if (!line) return undefined;
+  return (
+    line.replace(/^ERROR:\s*(?:\[[^\]]+\]\s*[^:]+:\s*)?/i, '').trim() ||
+    undefined
+  );
+};
+
 /** A like belongs to an account, and downloads belong to the Mac. */
 const unhearted = ({ liked: _, ...song }: Song): Song => song;
 
@@ -80,7 +94,7 @@ export const createDownloads = (ports: {
   let waiting: Song[] = [];
   /** Which account asked for each song that waits. */
   const owners = new Map<string, string>();
-  const failed = new Map<string, Song>();
+  const failed = new Map<string, { song: Song; reason?: string }>();
   let now: { song: Song; progress: number; stop: AbortController } | null =
     null;
   let running = false;
@@ -127,7 +141,11 @@ export const createDownloads = (ports: {
         : []),
       ...waiting.map(({ id, title }) => ({ id, title, progress: null })),
     ],
-    failed: [...failed.values()].map(({ id, title }) => ({ id, title })),
+    failed: [...failed.values()].map(({ song: { id, title }, reason }) => ({
+      id,
+      title,
+      ...(reason && { reason }),
+    })),
   });
 
   const one = async (song: Song, signal: AbortSignal) => {
@@ -184,10 +202,14 @@ export const createDownloads = (ports: {
         } catch (error) {
           if (!stop.signal.aborted) {
             failures++;
-            failed.set(song.id, song);
+            failed.set(song.id, { song, reason: reasonOf(error) });
             const rest = failures >= GIVE_UP ? waiting.length : 0;
             if (rest) {
-              for (const other of waiting) failed.set(other.id, other);
+              for (const other of waiting)
+                failed.set(other.id, {
+                  song: other,
+                  reason: 'Stopped after several failures',
+                });
               waiting = [];
             }
             ports.failed(song, error as Error, rest);
@@ -215,7 +237,7 @@ export const createDownloads = (ports: {
       ports.changed();
     },
     retry: (): Promise<void> => {
-      waiting.push(...failed.values());
+      waiting.push(...[...failed.values()].map((one) => one.song));
       failed.clear();
       ports.changed();
       return work();
