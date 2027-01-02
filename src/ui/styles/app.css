@@ -685,6 +685,65 @@
   --network: #1f8a4c;
 }
 
+/* Quiet Restart pill above the sidebar footer once an update is ready. */
+.sidebar-update {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin: 0 12px 8px;
+  padding: 6px 6px 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--edge-strong);
+  border-radius: 10px;
+  animation: appear 180ms ease;
+}
+
+.sidebar-update > .clip {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-update-restart {
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+
+.sidebar-update-dismiss {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--ink-3);
+}
+
+.place-icon {
+  position: relative;
+}
+
+.side-update-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--page);
+}
+
+.side-update-dot[data-mode='slim'] {
+  display: none;
+}
+
 /* What needs a connection, while there is none. */
 [data-net] {
   transition: opacity 300ms ease;
@@ -757,11 +816,6 @@
 
 .again .button {
   flex: none;
-}
-
-.update-notice {
-  gap: 12px;
-  padding-right: 10px;
 }
 
 body:has(.room[data-state='open']) :is(.toast, .again),
@@ -849,6 +903,14 @@ body:has(.bar .seek-tip) :is(.toast, .again) {
 
   .sidebar-note {
     display: none;
+  }
+
+  .sidebar-update {
+    display: none;
+  }
+
+  .side-update-dot[data-mode='slim'] {
+    display: block;
   }
 
   /* No room for words: a bar of the colour says it. */

@@ -46,6 +46,7 @@ import {
   side,
   local,
   downloads,
+  update,
 } from '../client';
 import { calm, spring } from '../motion';
 
@@ -77,6 +78,9 @@ function Place(props: {
   name: string;
   /** The keys that do the same. */
   hint?: string;
+  tip?: string;
+  slimTip?: string;
+  dot?: 'always' | 'slim';
   open: boolean;
   onOpen: (event: MouseEvent) => void;
   onMenu?: (event: MouseEvent) => void;
@@ -90,16 +94,63 @@ function Place(props: {
       data-hint={props.hint}
       data-menu-of
       data-net={props.net ? '' : undefined}
-      data-tip
+      data-slim-tip={props.slimTip}
+      data-tip={props.tip ?? ''}
       onClick={(event) => props.onOpen(event)}
       onContextMenu={(event) => props.onMenu?.(event)}
       type="button"
     >
       <span class="place-icon" data-icon={props.icon}>
         <PlaceIcon name={props.icon} />
+        <Show when={props.dot}>
+          {(mode) => (
+            <span
+              aria-hidden="true"
+              class="side-update-dot"
+              data-mode={mode()}
+            />
+          )}
+        </Show>
       </span>
       <span class="clip">{props.name}</span>
     </button>
+  );
+}
+
+/** Quiet Restart pill above the sidebar footer once an update is verified. */
+function SidebarUpdate(): JSX.Element {
+  const ready = () => {
+    const found = update();
+    return found && !found.dismissed && found.install.step === 'ready'
+      ? found
+      : null;
+  };
+  return (
+    <Show when={ready()}>
+      {(found) => (
+        <div class="sidebar-update" role="status">
+          <span class="clip">Cadence {found().version} ready</span>
+          <button
+            class="button sidebar-update-restart"
+            data-main
+            data-plain
+            onClick={() => void send('restartToUpdate')}
+            type="button"
+          >
+            Restart
+          </button>
+          <button
+            aria-label="Dismiss update notice"
+            class="icon-button sidebar-update-dismiss"
+            onClick={() => void send('dismissUpdate')}
+            title="Dismiss"
+            type="button"
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
+    </Show>
   );
 }
 
@@ -262,12 +313,13 @@ type Tip = { words: string[]; hint?: string; top: number; left: number };
  *  names, and otherwise what is cut off and which keys do the same. */
 const readTip = (on: HTMLElement): Tip | null => {
   const slim = document.documentElement.hasAttribute('data-slim');
-  const { tip, hint } = on.dataset;
+  const { tip, slimTip, hint } = on.dataset;
   const lines = [...on.querySelectorAll('.clip')];
   const cut = lines.some((line) => line.scrollWidth > line.clientWidth);
-  if (!slim && !tip && !hint && !cut) return null;
-  const words = tip
-    ? [tip]
+  const resolvedTip = slim && slimTip ? slimTip : tip;
+  if (!slim && !resolvedTip && !hint && !cut) return null;
+  const words = resolvedTip
+    ? [resolvedTip]
     : lines.map((line) => line.textContent.trim()).filter(Boolean);
   const { top, height } = on.getBoundingClientRect();
   const { right } = on.closest('.sidebar')!.getBoundingClientRect();
@@ -630,15 +682,33 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
         </Show>
       </div>
       <Network />
+      <SidebarUpdate />
       <div class="sidebar-end">
         <Show
           fallback={
             <Place
+              dot={
+                update()?.install.step === 'manual'
+                  ? 'always'
+                  : update()?.install.step === 'ready' && !update()?.dismissed
+                    ? 'slim'
+                    : undefined
+              }
               hint="⌘,"
               icon="settings"
               name="Settings"
               onOpen={() => show(settingsPlace)}
               open={props.open === settingsPlace}
+              slimTip={
+                update()?.install.step === 'ready' && !update()?.dismissed
+                  ? `Restart to update to Cadence ${update()!.version}`
+                  : undefined
+              }
+              tip={
+                update()?.install.step === 'manual'
+                  ? `Cadence ${update()!.version} available`
+                  : undefined
+              }
             />
           }
           when={accounts().list.length > 0}
@@ -649,12 +719,38 @@ export function Sidebar(props: { open: string | null }): JSX.Element {
             aria-label="Settings"
             class="place side-settings"
             data-hint="⌘,"
-            data-tip="Settings"
+            data-slim-tip={
+              update()?.install.step === 'ready' && !update()?.dismissed
+                ? `Restart to update to Cadence ${update()!.version}`
+                : undefined
+            }
+            data-tip={
+              update()?.install.step === 'manual'
+                ? `Cadence ${update()!.version} available`
+                : 'Settings'
+            }
             onClick={() => show(settingsPlace)}
             type="button"
           >
             <span class="place-icon" data-icon="settings">
               <Icon name="settings" size={18} weight={2.2} />
+              <Show
+                when={
+                  update()?.install.step === 'manual'
+                    ? 'always'
+                    : update()?.install.step === 'ready' && !update()?.dismissed
+                      ? 'slim'
+                      : undefined
+                }
+              >
+                {(mode) => (
+                  <span
+                    aria-hidden="true"
+                    class="side-update-dot"
+                    data-mode={mode()}
+                  />
+                )}
+              </Show>
             </span>
             <span class="unseen">Settings</span>
           </button>

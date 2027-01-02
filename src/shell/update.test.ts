@@ -242,7 +242,7 @@ test('a beta asks every hour and a full release once a day', () => {
   expect(checkEvery('1.1.1')).toBe(24 * 60 * 60 * 1000);
 });
 
-test('updates in place only from a signed release, and only once ready', async () => {
+test('downloads and verifies silently in the background, and retries on demand', async () => {
   const base = 'https://github.com/KJdotIO/cadence/releases/download/v9.0.0';
   const asset = (name: string) => ({
     name,
@@ -261,15 +261,21 @@ test('updates in place only from a signed release, and only once ready', async (
   expect(parseRelease(unsigned, '1.0.0')?.files).toBeUndefined();
 
   let attempts = 0;
+  const steps: string[] = [];
   const updater = createUpdater({
     current: '1.0.0',
     fetch: async () => ({ ok: true, json: async () => body }),
     store: { read: () => null, write: () => undefined },
     open: () => undefined,
-    onUpdate: () => undefined,
+    onUpdate: (next) => {
+      if (next) steps.push(next.install.step);
+    },
     installer: {
       blocked: () => null,
-      prepare: async () => {
+      prepare: async (_version, _files, onProgress, onVerify) => {
+        onProgress(50);
+        onProgress(100);
+        onVerify?.();
         if (++attempts === 1) throw new Error('The download failed.');
         return '/staged/Cadence.app';
       },
@@ -277,17 +283,64 @@ test('updates in place only from a signed release, and only once ready', async (
     firstDelay: 0,
   });
   updater.turn(true);
-  await expect.poll(() => updater.current()?.install.step).toBe('available');
-
-  await updater.install();
-  expect(updater.current()?.install).toEqual({
-    step: 'failed',
-    problem: 'The download failed.',
-  });
+  // Automatic check triggers silent download & verification immediately.
+  await expect
+    .poll(() => updater.current()?.install)
+    .toEqual({
+      step: 'failed',
+      problem: 'The download failed.',
+    });
+  expect(steps).toContain('downloading');
+  expect(steps).toContain('verifying');
   expect(updater.staged()).toBeNull();
 
   await updater.install();
   expect(updater.current()?.install.step).toBe('ready');
   expect(updater.staged()).toBe('/staged/Cadence.app');
+  updater.close();
+});
+
+test('does not auto-download a dismissed release and supports on-demand check', async () => {
+  const base = 'https://github.com/KJdotIO/cadence/releases/download/v9.0.0';
+  const asset = (name: string) => ({
+    name,
+    browser_download_url: `${base}/${name}`,
+  });
+  let currentBody: unknown = {
+    tag_name: 'v9.0.0',
+    html_url: 'https://github.com/KJdotIO/cadence/releases/tag/v9.0.0',
+    assets: [asset('Cadence.dmg'), asset('Cadence.dmg.sig')],
+  };
+  let prepared = 0;
+  const updater = createUpdater({
+    current: '1.0.0',
+    fetch: async () => ({ ok: true, json: async () => currentBody }),
+    store: memoryStore({ 'dismissed-update': '9.0.0' }),
+    open: () => undefined,
+    onUpdate: () => undefined,
+    installer: {
+      blocked: () => null,
+      prepare: async (_version, _files, _onProgress, onVerify) => {
+        prepared += 1;
+        onVerify?.();
+        return '/staged/Cadence.app';
+      },
+    },
+    firstDelay: 0,
+  });
+
+  updater.turn(true);
+  await expect.poll(() => updater.current()?.version).toBe('9.0.0');
+  expect(updater.current()?.dismissed).toBe(true);
+  expect(updater.current()?.install.step).toBe('available');
+  expect(prepared).toBe(0);
+
+  // On-demand check returns null when up to date.
+  currentBody = {
+    tag_name: 'v1.0.0',
+    html_url: 'https://github.com/KJdotIO/cadence/releases/tag/v1.0.0',
+  };
+  const upToDate = await updater.check();
+  expect(upToDate).toBeNull();
   updater.close();
 });

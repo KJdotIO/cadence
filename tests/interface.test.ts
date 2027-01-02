@@ -823,24 +823,24 @@ test('search puts Artists and Albums side by side when wide and stacked when nar
     .toBe(true);
 });
 
-test('shows a dismissible update notice and lists the release in Settings', async ({
+test('shows a dismissible sidebar update pill and lists the release in Settings', async ({
   address,
   page,
 }) => {
   await page.goto(`${address}?state=update`);
-  const notice = page.locator('.update-notice');
-  await expect(notice).toBeVisible();
-  await expect(notice).toContainText('Cadence 1.3.0 is available.');
+  const pill = page.locator('.sidebar-update');
+  await expect(pill).toBeVisible();
+  await expect(pill).toContainText('Cadence 1.3.0 ready');
   await expect(
-    notice.getByRole('button', { name: 'Update', exact: true }),
+    pill.getByRole('button', { name: 'Restart', exact: true }),
   ).toBeVisible();
+  await expect(page.locator('.again.update-notice')).toHaveCount(0);
 
-  await notice.getByRole('button', { name: 'Dismiss update notice' }).click();
-  await expect(notice).toHaveCount(0);
+  await pill.getByRole('button', { name: 'Dismiss update notice' }).click();
+  await expect(pill).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByText('Cadence 1.3.0 is available')).toBeVisible();
-  await page.getByRole('button', { name: 'Update', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Restart to update' }),
   ).toBeVisible();

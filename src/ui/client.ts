@@ -675,9 +675,14 @@ export const connect = async (to: Bridge): Promise<void> => {
       case 'notice':
         setNotice({ text: event.text, undo: event.undo === true });
         break;
-      case 'update':
+      case 'update': {
+        const previous = update()?.install.step;
         setUpdate(event.update);
+        if (event.update?.install.step === 'failed' && previous !== 'failed') {
+          say('Update failed. Try again in Settings.');
+        }
         break;
+      }
       case 'local':
         setLocal(event.local);
         break;

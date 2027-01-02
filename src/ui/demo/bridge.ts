@@ -160,9 +160,16 @@ export const createDemo = (state: string | null): Bridge => {
           version: '1.3.0',
           url: 'https://github.com/KJdotIO/cadence/releases/tag/v1.3.0',
           dismissed: false,
-          install: { step: 'available' },
+          install: { step: 'ready' },
         }
-      : null;
+      : state === 'update-manual'
+        ? {
+            version: '1.3.0',
+            url: 'https://github.com/KJdotIO/cadence/releases/tag/v1.3.0',
+            dismissed: false,
+            install: { step: 'manual', why: null },
+          }
+        : null;
 
   const shared = new Map<string, { value: unknown; at: number }>();
   const accountStores = new Map<

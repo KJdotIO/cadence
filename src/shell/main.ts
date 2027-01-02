@@ -26,7 +26,7 @@ import { activityOf } from '@/engine/activity';
 import { Engine } from '@/engine/engine';
 import { readLink } from '@/engine/links';
 import { isLocal } from '@/engine/local';
-import { readPlace } from '@/engine/places';
+import { readPlace, settingsPlace } from '@/engine/places';
 import { readSettings, type Settings } from '@/engine/settings';
 import { sorted } from '@/engine/sort';
 import { createDownloads, type DownloadQueue } from '@/local/downloads';
@@ -258,13 +258,14 @@ function run() {
         app.isPackaged && process.platform === 'darwin'
           ? install.blocked(bundle)
           : 'This copy of Cadence can’t update itself.',
-      prepare: (version, files, onProgress) =>
+      prepare: (version, files, onProgress, onVerify) =>
         install.prepare({
           ...files,
           bundle,
           version,
           publicKey: updateKey,
           onProgress,
+          onVerify,
           fetch: (url, signal) =>
             net.fetch(url, { credentials: 'omit', signal }),
         }),
@@ -745,21 +746,8 @@ function run() {
       library.removeFromPlaylist(id, songId),
     installUpdate: () => void updater.install(),
     restartToUpdate: () => {
-      const staged = updater.staged();
-      if (!staged) return;
-      // Swapped as the very last thing, so that the old app reads nothing from
-      // the new one. The relaunch waits for this process to end.
-      app.once('quit', () => {
-        try {
-          install.swap(bundle, staged);
-        } catch (error) {
-          console.error('Update failed:', (error as Error).message);
-          dialog.showErrorBox(
-            'Cadence couldn’t update itself',
-            'You still have the version you had. Try again, or download the new release from GitHub.',
-          );
-        }
-      });
+      if (!updater.staged()) return;
+      restarting = true;
       app.relaunch();
       app.quit();
     },
@@ -816,10 +804,37 @@ function run() {
     return command(...(args as unknown[]));
   });
 
+  let restarting = false;
+  let swapped = false;
+  const checkUpdates = () => {
+    void updater.check().then((found) => {
+      if (quitting) return;
+      if (!found) {
+        window.send({ type: 'notice', text: 'You’re up to date.' });
+        return;
+      }
+      const { step } = found.install;
+      if (step === 'ready') {
+        window.send({
+          type: 'notice',
+          text: `Cadence ${found.version} is ready to install.`,
+        });
+      } else if (step === 'downloading' || step === 'verifying') {
+        window.send({
+          type: 'notice',
+          text: `Downloading Cadence ${found.version}…`,
+        });
+      } else {
+        window.tell({ type: 'go', place: settingsPlace });
+      }
+    });
+  };
+
   setMenu({
     engine,
     openWindow: window.open,
     openProject,
+    checkUpdates,
     zoom: window.zoom,
     signIn,
     addAccount,
@@ -865,6 +880,24 @@ function run() {
   app.on('will-quit', () => {
     discord.close();
     rootStore.close();
+  });
+  // Swapped as the very last thing, so that the old app reads nothing from
+  // the new one. Runs on normal quit too, without relaunching.
+  app.on('quit', () => {
+    const staged = updater.staged();
+    if (!staged || swapped) return;
+    swapped = true;
+    try {
+      install.swap(bundle, staged);
+    } catch (error) {
+      console.error('Update failed:', (error as Error).message);
+      if (restarting) {
+        dialog.showErrorBox(
+          'Cadence couldn’t update itself',
+          'You still have the version you had. Try again, or download the new release from GitHub.',
+        );
+      }
+    }
   });
 
   // Covers that don't arrive leave no other trace. The server and the reason
