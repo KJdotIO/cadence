@@ -461,7 +461,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
               </h1>
               <Show
                 fallback={
-                  <p class="bar-error clip" role="alert">
+                  <p class="bar-error clip" role="alert" title={player().error}>
                     {player().error}
                   </p>
                 }

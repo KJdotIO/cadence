@@ -386,7 +386,7 @@ export type Downloads = {
   /** The one being fetched first, with its percentage. */
   pending: { id: string; title: string; progress: number | null }[];
   /** The ones that didn't arrive, until they are tried again or let go. */
-  failed: { id: string; title: string }[];
+  failed: { id: string; title: string; reason?: string }[];
 };
 
 /** A downloaded song, with the size of its file. */

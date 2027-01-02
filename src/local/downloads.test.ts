@@ -158,7 +158,7 @@ test('keeps what failed, and tries it again', async () => {
   const { downloads } = queue(broken);
   await downloads.add([song('aaaaaaaaaaa')], 'mine');
   expect(downloads.view().failed).toEqual([
-    { id: 'aaaaaaaaaaa', title: 'Slow Tide' },
+    { id: 'aaaaaaaaaaa', title: 'Slow Tide', reason: 'No.' },
   ]);
   broken.length = 0;
   await downloads.retry();

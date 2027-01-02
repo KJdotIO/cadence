@@ -470,12 +470,13 @@ function Data(): JSX.Element {
   const played = () => kept()?.played ?? 0;
   const searches = () => kept()?.searches ?? 0;
   const history = () => {
+    const place = onMac() ? 'this Mac' : 'this computer';
     if (heard()) {
-      return `${count(heard(), 'song', 'songs')}. Kept on this computer.`;
+      return `${count(heard(), 'song', 'songs')}. Kept on ${place}.`;
     }
     // Shuffle can be told not to keep any. Home remembers what you chose.
     if (played()) {
-      return 'Recently played only. Kept on this computer.';
+      return `Recently played only. Kept on ${place}.`;
     }
     return 'Empty';
   };
