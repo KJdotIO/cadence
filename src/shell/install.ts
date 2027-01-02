@@ -111,6 +111,7 @@ type Prepare = {
   publicKey: string;
   fetch: FetchFile;
   onProgress?: (percent: number) => void;
+  onVerify?: () => void;
   stalled?: number;
 };
 
@@ -126,10 +127,12 @@ export const prepare = async ({
   publicKey,
   fetch,
   onProgress,
+  onVerify,
   stalled = STALLED,
 }: Prepare): Promise<string> => {
   const signature = await download(sig, fetch, stalled);
   const image = await download(dmg, fetch, stalled, onProgress);
+  onVerify?.();
   if (!verify(null, image, createPublicKey(publicKey), signature)) {
     throw new Error('The download isn’t signed by Cadence.');
   }

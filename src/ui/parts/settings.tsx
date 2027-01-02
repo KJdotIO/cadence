@@ -597,6 +597,7 @@ function UpdateRow(props: { update: Update }): JSX.Element {
     ({
       available: 'Update',
       downloading: 'Downloading',
+      verifying: 'Verifying…',
       ready: 'Restart to update',
       failed: 'Try again',
       manual: 'View release',
@@ -604,6 +605,7 @@ function UpdateRow(props: { update: Update }): JSX.Element {
   const about = () => {
     const state = props.update.install;
     if (state.step === 'downloading') return `${state.percent}% downloaded`;
+    if (state.step === 'verifying') return 'Verifying…';
     if (state.step === 'ready') return 'Downloaded and checked.';
     if (state.step === 'failed') return state.problem;
     if (state.step === 'manual') {
@@ -611,17 +613,45 @@ function UpdateRow(props: { update: Update }): JSX.Element {
     }
     return `You have ${version()}.`;
   };
+  const busy = () => {
+    const { step } = props.update.install;
+    return step === 'downloading' || step === 'verifying';
+  };
+  const progress = () => {
+    const state = props.update.install;
+    if (state.step === 'downloading') return state.percent;
+    if (state.step === 'verifying') return 100;
+    return null;
+  };
   return (
     <div class="settings-row">
-      <Words
-        about={about()}
-        title={`Cadence ${props.update.version} is available`}
-      />
+      <div class="settings-words">
+        <span>Cadence {props.update.version} is available</span>
+        <small>{about()}</small>
+        <Show when={progress() !== null}>
+          <div
+            aria-label="Update progress"
+            aria-valuemax={100}
+            aria-valuemin={0}
+            aria-valuenow={progress() ?? 0}
+            class="update-progress"
+            data-verifying={
+              props.update.install.step === 'verifying' ? '' : undefined
+            }
+            role="progressbar"
+          >
+            <div
+              class="update-progress-fill"
+              style={{ width: `${progress() ?? 0}%` }}
+            />
+          </div>
+        </Show>
+      </div>
       <button
         class="button settings-button"
         data-main
         data-plain
-        disabled={props.update.install.step === 'downloading'}
+        disabled={busy()}
         onClick={() => void send(command())}
         type="button"
       >

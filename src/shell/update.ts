@@ -25,6 +25,7 @@ export type Installer = {
     version: string,
     files: { dmg: string; sig: string },
     onProgress: (percent: number) => void,
+    onVerify?: () => void,
   ) => Promise<string>;
 };
 
@@ -174,12 +175,22 @@ const highest = (body: unknown, current: string): Release | null => {
   return best;
 };
 
-/** Asks GitHub for the latest release. Every error is silent. */
-export const checkRelease = async (
+export type ReleaseCheck =
+  | { status: 'update'; release: Release }
+  | { status: 'current' }
+  | { status: 'error' };
+
+export type UpdateCheck =
+  | { status: 'update'; update: Update }
+  | { status: 'current' }
+  | { status: 'error' };
+
+/** Asks GitHub for the latest release, distinguishing up-to-date from errors. */
+export const checkReleaseStatus = async (
   current: string,
   fetch: FetchLike,
   signal?: AbortSignal,
-): Promise<Release | null> => {
+): Promise<ReleaseCheck> => {
   const timeout = AbortSignal.timeout(TIMEOUT);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const beta = isBeta(current);
@@ -192,12 +203,26 @@ export const checkRelease = async (
       },
       credentials: 'omit',
     });
-    if (!reply.ok) return null;
+    if (!reply.ok) return { status: 'error' };
     const body: unknown = await reply.json();
-    return beta ? highest(body, current) : parseRelease(body, current);
+    if (beta ? !Array.isArray(body) : !body || typeof body !== 'object') {
+      return { status: 'error' };
+    }
+    const release = beta ? highest(body, current) : parseRelease(body, current);
+    return release ? { status: 'update', release } : { status: 'current' };
   } catch {
-    return null;
+    return { status: 'error' };
   }
+};
+
+/** Asks GitHub for the latest release. Every error is silent. */
+export const checkRelease = async (
+  current: string,
+  fetch: FetchLike,
+  signal?: AbortSignal,
+): Promise<Release | null> => {
+  const result = await checkReleaseStatus(current, fetch, signal);
+  return result.status === 'update' ? result.release : null;
 };
 
 type Options = {
@@ -265,31 +290,64 @@ export const createUpdater = ({
     timer = setTimeout(() => void run(), delay);
   };
 
+  const install = async () => {
+    const step = found?.install.step;
+    if (!found || !installer || !files) return;
+    if (step !== 'available' && step !== 'failed') return;
+    const { version } = found;
+    move(version, { step: 'downloading', percent: 0 });
+    try {
+      const app = await installer.prepare(
+        version,
+        files,
+        (percent) => move(version, { step: 'downloading', percent }),
+        () => move(version, { step: 'verifying' }),
+      );
+      if (found?.version !== version) return;
+      staged = app;
+      move(version, { step: 'ready' });
+    } catch (error) {
+      console.error('Update failed:', (error as Error).message);
+      move(version, { step: 'failed', problem: (error as Error).message });
+    }
+  };
+
+  const apply = (release: Release, force: boolean) => {
+    const dismissed = force
+      ? false
+      : store.read<string>(DISMISSED_KEY)?.value === release.version;
+    // A later check leaves a download of the same release alone.
+    const kept = found?.version === release.version ? found : null;
+    if (!kept) {
+      staged = null;
+      files = release.files;
+    }
+    const next: Update = {
+      version: release.version,
+      url: release.url,
+      dismissed,
+      install: kept?.install ?? offer(release),
+    };
+    publish(next);
+    if (
+      !next.dismissed &&
+      (next.install.step === 'available' ||
+        (force && next.install.step === 'failed'))
+    ) {
+      void install();
+    }
+  };
+
   const run = async () => {
     if (!enabled || closed) return;
     active?.abort();
     const controller = new AbortController();
     active = controller;
-    const release = await checkRelease(current, fetch, controller.signal);
+    const result = await checkReleaseStatus(current, fetch, controller.signal);
     // A check that was stopped must not set the time of the next one.
     if (controller.signal.aborted) return;
     active = null;
-    if (release) {
-      const dismissed =
-        store.read<string>(DISMISSED_KEY)?.value === release.version;
-      // A later check leaves a download of the same release alone.
-      const kept = found?.version === release.version ? found : null;
-      if (!kept) {
-        staged = null;
-        files = release.files;
-      }
-      publish({
-        version: release.version,
-        url: release.url,
-        dismissed,
-        install: kept?.install ?? offer(release),
-      });
-    }
+    if (result.status === 'update') apply(result.release, false);
     schedule(interval);
   };
 
@@ -305,6 +363,38 @@ export const createUpdater = ({
       }
       schedule(firstDelay);
     },
+    /** Checks GitHub on demand, even if automatic checks are turned off. */
+    check: async (): Promise<UpdateCheck> => {
+      if (closed) return { status: 'error' };
+      const step = found?.install.step;
+      if (
+        found &&
+        (step === 'downloading' || step === 'verifying' || step === 'ready')
+      ) {
+        if (found.dismissed) publish({ ...found, dismissed: false });
+        return { status: 'update', update: found };
+      }
+      active?.abort();
+      const controller = new AbortController();
+      active = controller;
+      const result = await checkReleaseStatus(
+        current,
+        fetch,
+        controller.signal,
+      );
+      if (controller.signal.aborted) {
+        return found
+          ? { status: 'update', update: found }
+          : { status: 'error' };
+      }
+      active = null;
+      if (enabled) schedule(interval);
+      if (result.status === 'update') {
+        apply(result.release, true);
+        return { status: 'update', update: found! };
+      }
+      return result;
+    },
     dismiss: () => {
       if (!found || found.dismissed) return;
       store.write(DISMISSED_KEY, found.version);
@@ -313,24 +403,7 @@ export const createUpdater = ({
     open: () => {
       if (found && isReleaseUrl(found.url)) open(found.url);
     },
-    install: async () => {
-      const step = found?.install.step;
-      if (!found || !installer || !files) return;
-      if (step !== 'available' && step !== 'failed') return;
-      const { version } = found;
-      move(version, { step: 'downloading', percent: 0 });
-      try {
-        const app = await installer.prepare(version, files, (percent) =>
-          move(version, { step: 'downloading', percent }),
-        );
-        if (found?.version !== version) return;
-        staged = app;
-        move(version, { step: 'ready' });
-      } catch (error) {
-        console.error('Update failed:', (error as Error).message);
-        move(version, { step: 'failed', problem: (error as Error).message });
-      }
-    },
+    install,
     /** The app to put in place when Cadence quits to update. */
     staged: (): string | null =>
       found?.install.step === 'ready' ? staged : null,

@@ -1,4 +1,7 @@
-import trayImage from '@assets/tray.png?asset';
+import { readFileSync } from 'node:fs';
+
+import trayImage from '@assets/trayTemplate.png?asset';
+import trayImage2x from '@assets/trayTemplate@2x.png?asset';
 import { BrowserWindow, Menu, nativeImage, screen, Tray } from 'electron';
 
 import { loadView, preload } from './window';
@@ -82,9 +85,15 @@ export const createMenuBar = (engine: () => Engine, openWindow: () => void) => {
     } else show();
   };
 
-  const icon = nativeImage
-    .createFromPath(trayImage)
-    .resize({ width: 18, height: 18, quality: 'best' });
+  const icon = nativeImage.createFromPath(trayImage);
+  if (icon.getScaleFactors().length < 2) {
+    icon.addRepresentation({
+      scaleFactor: 2,
+      width: 18,
+      height: 18,
+      buffer: readFileSync(trayImage2x),
+    });
+  }
   icon.setTemplateImage(true);
   const showSong = ({ song }: PlayerState) => {
     tray?.setToolTip(

@@ -245,7 +245,9 @@ export function NowPlaying(props: RoomProps): JSX.Element {
   const videoFailed = () => {
     setFailedVideoId(player().song?.id ?? null);
     forgetVideo();
-    say('This video couldn’t be shown. The audio is still playing.');
+    say('This video couldn’t be shown. The audio is still playing.', {
+      tone: 'error',
+    });
   };
   const canIdle = () =>
     videoWanted() &&
@@ -358,7 +360,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
           title="Close"
           type="button"
         >
-          <Icon name="down" />
+          <Icon name="down" size={18} />
         </button>
         <Show when={player().hasVideo && player().status !== 'error'}>
           <div
@@ -499,7 +501,7 @@ export function NowPlaying(props: RoomProps): JSX.Element {
                   title="More"
                   type="button"
                 >
-                  <Icon name="moreTall" size={20} />
+                  <Icon name="more" size={20} />
                 </button>
               )}
             </Show>

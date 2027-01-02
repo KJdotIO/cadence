@@ -14,6 +14,7 @@ type Actions = {
   engine: Engine;
   openWindow: () => void;
   openProject: () => void;
+  checkUpdates: () => void;
   /** One step larger or smaller, or back to normal without a step. */
   zoom: (by?: number) => void;
   signIn: () => void;
@@ -32,6 +33,7 @@ export const setMenu = ({
   engine,
   openWindow,
   openProject,
+  checkUpdates,
   zoom,
   signIn,
   addAccount,
@@ -46,6 +48,10 @@ export const setMenu = ({
         label: 'Cadence',
         submenu: [
           { role: 'about' },
+          {
+            label: 'Check for Updates…',
+            click: checkUpdates,
+          },
           { type: 'separator' },
           {
             label: 'Settings…',

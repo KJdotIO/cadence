@@ -320,6 +320,7 @@ export type SidebarChoice = {
 export type Install =
   | { step: 'available' }
   | { step: 'downloading'; percent: number }
+  | { step: 'verifying' }
   | { step: 'ready' }
   | { step: 'failed'; problem: string }
   /** It has to be downloaded by hand, for the reason given, if there is one. */
@@ -331,7 +332,7 @@ export type Update = {
   version: string;
   /** Release page on GitHub. */
   url: string;
-  /** Whether the floating notice for this version has been dismissed. */
+  /** Whether the sidebar update pill for this version has been dismissed. */
   dismissed: boolean;
 };
 
@@ -443,7 +444,12 @@ export type EngineEvent =
   | { type: 'forgotten' }
   | { type: 'sleep'; sleep: Sleep }
   | { type: 'liked'; songId: string; liked: boolean }
-  | { type: 'notice'; text: string; undo?: boolean };
+  | {
+      type: 'notice';
+      text: string;
+      undo?: boolean;
+      tone?: 'default' | 'error';
+    };
 
 /** What the player can do. The YouTube adapter provides it. */
 export type Player = {

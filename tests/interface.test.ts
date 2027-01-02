@@ -748,7 +748,9 @@ test('first run focuses sign in on the first Tab and handles offline', async ({
   await page.keyboard.press('Tab');
   await expect(signIn).toBeFocused();
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await expect(page.getByRole('status')).toContainText('offline');
+  await expect(page.locator('.welcome').getByRole('status')).toContainText(
+    'offline',
+  );
 });
 
 test.describe('first run in the smallest window at 200%', () => {
@@ -823,24 +825,24 @@ test('search puts Artists and Albums side by side when wide and stacked when nar
     .toBe(true);
 });
 
-test('shows a dismissible update notice and lists the release in Settings', async ({
+test('shows a dismissible sidebar update pill and lists the release in Settings', async ({
   address,
   page,
 }) => {
   await page.goto(`${address}?state=update`);
-  const notice = page.locator('.update-notice');
-  await expect(notice).toBeVisible();
-  await expect(notice).toContainText('Cadence 1.3.0 is available.');
+  const pill = page.locator('.sidebar-update');
+  await expect(pill).toBeVisible();
+  await expect(pill).toContainText('Cadence 1.3.0 ready');
   await expect(
-    notice.getByRole('button', { name: 'Update', exact: true }),
+    pill.getByRole('button', { name: 'Restart', exact: true }),
   ).toBeVisible();
+  await expect(page.locator('.again.update-notice')).toHaveCount(0);
 
-  await notice.getByRole('button', { name: 'Dismiss update notice' }).click();
-  await expect(notice).toHaveCount(0);
+  await pill.getByRole('button', { name: 'Dismiss update notice' }).click();
+  await expect(pill).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByText('Cadence 1.3.0 is available')).toBeVisible();
-  await page.getByRole('button', { name: 'Update', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Restart to update' }),
   ).toBeVisible();
@@ -1286,7 +1288,7 @@ test('an episode has chapters and a transcript', async ({ page, address }) => {
   await search.press('Escape');
   await expect(transcript.locator('.transcript-time').first()).toBeVisible();
   await transcript.getByRole('button', { name: 'Copy all' }).click();
-  await expect(page.getByText('Transcript copied')).toBeVisible();
+  await expect(page.locator('.toast')).toContainText('Transcript copied');
 });
 
 test('moves the lyrics of one song without changing the setting', async ({
@@ -1299,4 +1301,27 @@ test('moves the lyrics of one song without changing the setting', async ({
   await expect(page.locator('.lyrics-nudge output')).toHaveText('0.5 s later');
   await page.keyboard.press('Meta+,');
   await expect(page.locator('.timing output')).toHaveText('Not moved');
+});
+
+test('toasts adapt to Now Playing dark mode and show an error dot', async ({
+  page,
+}) => {
+  await play(page);
+  await page.getByLabel('Open Now Playing').click();
+  await expect(page.locator('.toast')).toHaveAttribute('data-dark', '');
+  await page.locator('.room').getByLabel('Queue').click();
+  const second = page.locator('.queue-row').nth(1);
+  await second.hover();
+  await second.getByTitle('Remove', { exact: true }).click();
+  await expect(page.locator('.toast')).toHaveAttribute('data-shown', '');
+  await expect(page.locator('.toast')).toHaveAttribute('data-dark', '');
+  await expect(page.locator('.toast button')).toHaveText('Undo');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.toast')).not.toHaveAttribute('data-dark', '');
+
+  // Trigger an error toast by trying to play a song while offline.
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await page.locator('.rows .row').first().dblclick();
+  await expect(page.locator('.toast')).toHaveAttribute('data-tone', 'error');
+  await expect(page.locator('.toast .toast-dot')).toBeVisible();
 });

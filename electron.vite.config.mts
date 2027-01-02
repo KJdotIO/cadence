@@ -19,6 +19,16 @@ export default defineConfig({
       // What package.json calls a dependency is shipped beside the code instead:
       // the tag library, which is large, rarely needed and LGPL.
       lib: { entry: 'src/shell/main.ts', formats: ['es'] },
+      rolldownOptions: {
+        output: {
+          // Keep trayTemplate.png and trayTemplate@2x.png unhashed beside each
+          // other so Electron's nativeImage.createFromPath loads both 1x & 2x.
+          assetFileNames: (asset) =>
+            asset.names.some((name) => name.startsWith('trayTemplate'))
+              ? 'chunks/[name][extname]'
+              : 'chunks/[name]-[hash][extname]',
+        },
+      },
     },
   },
   preload: {

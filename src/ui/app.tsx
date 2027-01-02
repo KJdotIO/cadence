@@ -45,7 +45,6 @@ import {
   settings,
   show,
   step,
-  update,
 } from './client';
 import { RemoveAccount, setRemovingAccount } from './parts/accounts';
 import { AddSongs } from './parts/add-songs';
@@ -58,7 +57,6 @@ import { FolderDrop } from './parts/drop';
 import { ExplorePage, MoodPage } from './parts/explore';
 import { GridPage } from './parts/grid';
 import { HomePage, PodcastsPage } from './parts/home';
-import { Icon } from './parts/icons';
 import { LibraryPage } from './parts/library';
 import { LocalPage } from './parts/local';
 import { MacDialogs } from './parts/mac-dialogs';
@@ -312,12 +310,6 @@ export function App(): JSX.Element {
       playlists.length + albums.length + artists.length > 0
     );
   };
-  const pendingUpdate = () => {
-    const found = update();
-    return session() !== 'signed-out' && found && !found.dismissed
-      ? found
-      : null;
-  };
 
   return (
     <Show when={known()}>
@@ -371,41 +363,6 @@ export function App(): JSX.Element {
             </button>
           </div>
         </Show>
-        <Show when={pendingUpdate()}>
-          {(available) => (
-            <div class="again update-notice" role="status">
-              <span>Cadence {available().version} is available.</span>
-              <button
-                class="button"
-                data-main
-                data-plain
-                onClick={() => {
-                  // Progress and the restart are in Settings.
-                  if (available().install.step === 'manual') {
-                    void send('openUpdate');
-                    return;
-                  }
-                  void send('installUpdate');
-                  show(settingsPlace);
-                }}
-                type="button"
-              >
-                {available().install.step === 'manual'
-                  ? 'View release'
-                  : 'Update'}
-              </button>
-              <button
-                aria-label="Dismiss update notice"
-                class="icon-button"
-                onClick={() => void send('dismissUpdate')}
-                title="Dismiss"
-                type="button"
-              >
-                <Icon name="close" size={16} />
-              </button>
-            </div>
-          )}
-        </Show>
         <Menus />
         <AddSongs />
         <PlaylistForm />
@@ -414,7 +371,7 @@ export function App(): JSX.Element {
       </Show>
       <DetailsForm />
       <MacDialogs />
-      <Toast />
+      <Toast dark={room()} />
       <FolderDrop />
     </Show>
   );

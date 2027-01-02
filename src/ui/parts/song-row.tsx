@@ -61,7 +61,7 @@ export function SongRow(props: {
       draggable={true}
       id={`row-${props.index}`}
       onClick={() => {
-        if (away(song())) say('You’re offline.');
+        if (away(song())) say('You’re offline.', { tone: 'error' });
         else props.onPress();
       }}
       onContextMenu={(event) => {
@@ -239,7 +239,7 @@ export const songKeys = (
   }[event.key];
   if (to !== undefined) list.go(Math.min(last, Math.max(0, to)));
   else if (event.key === 'Enter' && list.songs[at]) {
-    if (away(list.songs[at])) say('You’re offline.');
+    if (away(list.songs[at])) say('You’re offline.', { tone: 'error' });
     else list.press(list.songs[at]);
   } else return;
   event.preventDefault();
