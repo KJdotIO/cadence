@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import {
   checkEvery,
   checkRelease,
+  checkReleaseStatus,
   createUpdater,
   isNewerVersion,
   isReleaseUrl,
@@ -335,12 +336,52 @@ test('does not auto-download a dismissed release and supports on-demand check', 
   expect(updater.current()?.install.step).toBe('available');
   expect(prepared).toBe(0);
 
-  // On-demand check returns null when up to date.
+  // On-demand check distinguishes current, error, and update found.
   currentBody = {
     tag_name: 'v1.0.0',
     html_url: 'https://github.com/KJdotIO/cadence/releases/tag/v1.0.0',
   };
-  const upToDate = await updater.check();
-  expect(upToDate).toBeNull();
+  expect(await updater.check()).toEqual({ status: 'current' });
+
+  // HTTP / network failure reports error instead of current.
+  expect(
+    await checkReleaseStatus('1.0.0', async () => ({
+      ok: false,
+      json: async () => ({ message: 'Server Error' }),
+    })),
+  ).toEqual({ status: 'error' });
+  expect(
+    await checkReleaseStatus('1.0.0', async () => {
+      throw new Error('ERR_INTERNET_DISCONNECTED');
+    }),
+  ).toEqual({ status: 'error' });
+
+  let failFetch = true;
+  const offlineUpdater = createUpdater({
+    current: '1.0.0',
+    fetch: async () => {
+      if (failFetch) throw new Error('ERR_INTERNET_DISCONNECTED');
+      return {
+        ok: true,
+        json: async () => ({
+          tag_name: 'v9.0.0',
+          html_url: 'https://github.com/KJdotIO/cadence/releases/tag/v9.0.0',
+        }),
+      };
+    },
+    store: memoryStore(),
+    open: () => undefined,
+    onUpdate: () => undefined,
+    firstDelay: 60_000,
+  });
+  expect(await offlineUpdater.check()).toEqual({ status: 'error' });
+  failFetch = false;
+  const found = await offlineUpdater.check();
+  expect(found).toMatchObject({
+    status: 'update',
+    update: { version: '9.0.0' },
+  });
+
+  offlineUpdater.close();
   updater.close();
 });

@@ -807,13 +807,43 @@ function run() {
   let restarting = false;
   let swapped = false;
   const checkUpdates = () => {
-    void updater.check().then((found) => {
+    void updater.check().then((result) => {
       if (quitting) return;
-      if (!found) {
-        window.send({ type: 'notice', text: 'You’re up to date.' });
+      const open = window.get() !== null;
+      if (result.status === 'error') {
+        if (open) {
+          window.send({
+            type: 'notice',
+            text: 'Couldn’t check for updates.',
+            tone: 'error',
+          });
+        } else {
+          void dialog.showMessageBox({
+            type: 'warning',
+            message: 'Couldn’t check for updates.',
+            detail: 'Check your internet connection and try again.',
+          });
+        }
         return;
       }
+      if (result.status === 'current') {
+        if (open) {
+          window.send({ type: 'notice', text: 'You’re up to date.' });
+        } else {
+          void dialog.showMessageBox({
+            type: 'info',
+            message: 'You’re up to date.',
+            detail: `Cadence ${version} is the newest version.`,
+          });
+        }
+        return;
+      }
+      const found = result.update;
       const { step } = found.install;
+      if (!open) {
+        window.tell({ type: 'go', place: settingsPlace });
+        return;
+      }
       if (step === 'ready') {
         window.send({
           type: 'notice',

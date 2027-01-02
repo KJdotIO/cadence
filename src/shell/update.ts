@@ -175,12 +175,22 @@ const highest = (body: unknown, current: string): Release | null => {
   return best;
 };
 
-/** Asks GitHub for the latest release. Every error is silent. */
-export const checkRelease = async (
+export type ReleaseCheck =
+  | { status: 'update'; release: Release }
+  | { status: 'current' }
+  | { status: 'error' };
+
+export type UpdateCheck =
+  | { status: 'update'; update: Update }
+  | { status: 'current' }
+  | { status: 'error' };
+
+/** Asks GitHub for the latest release, distinguishing up-to-date from errors. */
+export const checkReleaseStatus = async (
   current: string,
   fetch: FetchLike,
   signal?: AbortSignal,
-): Promise<Release | null> => {
+): Promise<ReleaseCheck> => {
   const timeout = AbortSignal.timeout(TIMEOUT);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const beta = isBeta(current);
@@ -193,12 +203,26 @@ export const checkRelease = async (
       },
       credentials: 'omit',
     });
-    if (!reply.ok) return null;
+    if (!reply.ok) return { status: 'error' };
     const body: unknown = await reply.json();
-    return beta ? highest(body, current) : parseRelease(body, current);
+    if (beta ? !Array.isArray(body) : !body || typeof body !== 'object') {
+      return { status: 'error' };
+    }
+    const release = beta ? highest(body, current) : parseRelease(body, current);
+    return release ? { status: 'update', release } : { status: 'current' };
   } catch {
-    return null;
+    return { status: 'error' };
   }
+};
+
+/** Asks GitHub for the latest release. Every error is silent. */
+export const checkRelease = async (
+  current: string,
+  fetch: FetchLike,
+  signal?: AbortSignal,
+): Promise<Release | null> => {
+  const result = await checkReleaseStatus(current, fetch, signal);
+  return result.status === 'update' ? result.release : null;
 };
 
 type Options = {
@@ -319,11 +343,11 @@ export const createUpdater = ({
     active?.abort();
     const controller = new AbortController();
     active = controller;
-    const release = await checkRelease(current, fetch, controller.signal);
+    const result = await checkReleaseStatus(current, fetch, controller.signal);
     // A check that was stopped must not set the time of the next one.
     if (controller.signal.aborted) return;
     active = null;
-    if (release) apply(release, false);
+    if (result.status === 'update') apply(result.release, false);
     schedule(interval);
   };
 
@@ -340,25 +364,36 @@ export const createUpdater = ({
       schedule(firstDelay);
     },
     /** Checks GitHub on demand, even if automatic checks are turned off. */
-    check: async (): Promise<Update | null> => {
-      if (closed) return null;
+    check: async (): Promise<UpdateCheck> => {
+      if (closed) return { status: 'error' };
       const step = found?.install.step;
       if (
         found &&
         (step === 'downloading' || step === 'verifying' || step === 'ready')
       ) {
         if (found.dismissed) publish({ ...found, dismissed: false });
-        return found;
+        return { status: 'update', update: found };
       }
       active?.abort();
       const controller = new AbortController();
       active = controller;
-      const release = await checkRelease(current, fetch, controller.signal);
-      if (controller.signal.aborted) return found;
+      const result = await checkReleaseStatus(
+        current,
+        fetch,
+        controller.signal,
+      );
+      if (controller.signal.aborted) {
+        return found
+          ? { status: 'update', update: found }
+          : { status: 'error' };
+      }
       active = null;
-      if (release) apply(release, true);
       if (enabled) schedule(interval);
-      return release ? found : null;
+      if (result.status === 'update') {
+        apply(result.release, true);
+        return { status: 'update', update: found! };
+      }
+      return result;
     },
     dismiss: () => {
       if (!found || found.dismissed) return;

@@ -700,7 +700,7 @@ export const connect = async (to: Bridge): Promise<void> => {
         setLikes(new Map(likes()).set(event.songId, event.liked));
         break;
       case 'notice':
-        say(event.text, { undo: event.undo === true });
+        say(event.text, { undo: event.undo === true, tone: event.tone });
         break;
       case 'update': {
         const previous = update()?.install.step;

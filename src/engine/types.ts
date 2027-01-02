@@ -444,7 +444,12 @@ export type EngineEvent =
   | { type: 'forgotten' }
   | { type: 'sleep'; sleep: Sleep }
   | { type: 'liked'; songId: string; liked: boolean }
-  | { type: 'notice'; text: string; undo?: boolean };
+  | {
+      type: 'notice';
+      text: string;
+      undo?: boolean;
+      tone?: 'default' | 'error';
+    };
 
 /** What the player can do. The YouTube adapter provides it. */
 export type Player = {

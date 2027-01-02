@@ -32,15 +32,17 @@ export function Toast(props: { dark?: boolean }): JSX.Element {
   });
   const [hovered, setHovered] = createSignal(false);
   const [focused, setFocused] = createSignal(false);
-  const [announced, setAnnounced] = createSignal<{
-    id: number;
-    text: string;
-    tone: 'default' | 'error';
-  }>({ id: 0, text: '', tone: 'default' });
+  const EMPTY_ANNOUNCED = {
+    id: 0,
+    text: '',
+    tone: 'default' as 'default' | 'error',
+  };
+  const [announced, setAnnounced] = createSignal(EMPTY_ANNOUNCED);
 
   let remaining = 0;
   let startedAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let announceFrame: number | undefined;
   let currentId = 0;
 
   const stopTimer = () => {
@@ -48,29 +50,53 @@ export function Toast(props: { dark?: boolean }): JSX.Element {
     timer = undefined;
   };
 
-  onCleanup(stopTimer);
+  const cancelAnnounce = () => {
+    if (announceFrame !== undefined) {
+      cancelAnimationFrame(announceFrame);
+      announceFrame = undefined;
+    }
+  };
+
+  onCleanup(() => {
+    stopTimer();
+    cancelAnnounce();
+  });
 
   createEffect(
     on(notice, (now, previous) => {
       stopTimer();
+      cancelAnnounce();
       if (!now) {
         currentId = 0;
         remaining = 0;
         startedAt = 0;
         setHovered(false);
         setFocused(false);
+        setAnnounced(EMPTY_ANNOUNCED);
         return;
       }
       const replacing = previous !== null && previous !== undefined;
+      const tone = now.tone === 'error' ? 'error' : 'default';
+      const prevAnnounced = announced();
       currentId = now.id;
       remaining = stayFor(now);
       startedAt = 0;
       setWords(now);
-      setAnnounced({
-        id: now.id,
-        text: now.text,
-        tone: now.tone === 'error' ? 'error' : 'default',
-      });
+      if (
+        replacing &&
+        prevAnnounced.text === now.text &&
+        prevAnnounced.tone === tone
+      ) {
+        setAnnounced(EMPTY_ANNOUNCED);
+        announceFrame = requestAnimationFrame(() => {
+          announceFrame = undefined;
+          if (currentId === now.id) {
+            setAnnounced({ id: now.id, text: now.text, tone });
+          }
+        });
+      } else {
+        setAnnounced({ id: now.id, text: now.text, tone });
+      }
       if (replacing && !calm() && box) {
         box.animate(
           [
