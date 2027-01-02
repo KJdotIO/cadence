@@ -41,6 +41,7 @@ A version change in `package.json` publishes a release when it reaches `main`. A
 ## How the code is arranged
 
 - `src/engine` holds the queue, playback, library, search, settings, activity and lyrics rules. It has no Electron or UI imports.
+- `src/local` owns local music folders, file tags, Mac playlists, downloads, and routing local copies in place of YouTube streams.
 - `src/youtube` is the only folder that knows how YouTube Music works.
 - `src/shell` owns Electron windows, menus, the menu bar player, SQLite storage, lyrics requests and Discord IPC.
 - `src/ui` draws every screen with SolidJS.

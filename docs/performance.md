@@ -6,7 +6,7 @@ You must never wait for something that Cadence could already have known. This pa
 
 **Open from saved data.** The window loads Cadence's own page, reads the last screen, queue and song from a local database, and shows them. YouTube is asked after that.
 
-**Show, then refresh.** A saved playlist appears with its scroll position. Cadence then asks YouTube for the current version. YouTube sends playlists in pages of about 100, so a 2,000-song playlist takes about 20 requests. We apply the new list once, when it is complete, and keep the song you were looking at in the same place. A failed refresh leaves the saved list alone and says so.
+**Show, then refresh.** A saved playlist appears with its scroll position. Cadence then asks YouTube for the current version. YouTube sends playlists in pages of about 100, so a 2,000-song playlist takes about 20 requests. Cadence applies the new list once, when it is complete, and keeps the song you were looking at in the same place. A failed refresh leaves the saved list alone and says so.
 
 **Prepare the next song.** Shortly after a song starts, Cadence asks where the next one is. Ten seconds in, a second audio element starts to load it, and the two swap when the song ends. Nothing else is asked for before you want it. YouTube slows down whoever asks too often.
 
@@ -18,11 +18,9 @@ You must never wait for something that Cadence could already have known. This pa
 
 ## Where the memory goes
 
-Measure memory the way Activity Monitor does, with `footprint`, added up over all of Cadence's processes. Most of it belongs to Chromium's drawing. These keep it down:
+Measure memory the way Activity Monitor does, with `footprint`, added up over all of Cadence's processes. Most of it belongs to Chromium's drawing. As a guide, on an M3 Pro while a song plays: about 540 MB with the window on screen, 420 MB with "Reduce effects", 310 MB hidden and 150 MB with the window closed. These keep it down:
 
-As a guide, on an M3 Pro while a song plays: about 540 MB with the window on screen, 420 MB with "Reduce effects", 310 MB hidden and 150 MB with the window closed.
-
-**No YouTube page.** Cadence asks YouTube for data and sound itself. One hidden page with an audio element makes all the sound, and it draws nothing.
+**No YouTube page.** Cadence asks YouTube for data and sound itself. One hidden page with two audio elements makes all the sound, and it draws nothing.
 
 **Close what stays hidden.** A window you hid is closed after two minutes. Music carries on.
 
@@ -53,7 +51,7 @@ As a guide, on an M3 Pro while a song plays: about 540 MB with the window on scr
 - Turning off Skia Graphite saves more, but Electron may then draw in software, and scrolling stutters. Check `app.getGPUFeatureStatus()` before you trust the memory figure.
 - Two window buffers instead of three saves little, and leaves less room for a late frame.
 - A smaller blur, `will-change`, `contain` or `isolation` on the player bar: the blur costs the same.
-- Handling video capture in the main process made Cadence quit.
+- Running Chromium's video-capture service in the main process made Cadence quit.
 
 ## Measure it
 
