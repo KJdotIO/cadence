@@ -28,10 +28,14 @@ export function Video(props: {
 
   const follow = () => {
     if (!alive || !loaded || screen.seeking) return;
+    if (document.hidden) {
+      if (!screen.paused) screen.pause();
+      return;
+    }
     const state = player();
     const want = exact();
     const speed = state.speed ?? 1;
-    if (state.status !== 'playing' || document.hidden) {
+    if (state.status !== 'playing') {
       if (!screen.paused) screen.pause();
       if (Math.abs(want - screen.currentTime) > NUDGE)
         screen.currentTime = want;
