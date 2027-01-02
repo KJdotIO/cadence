@@ -145,7 +145,9 @@ test('leaves alone a file that took the place of a download', async () => {
   m4a(file);
   let discarded = 0;
   expect(
-    await downloads.remove('aaaaaaaaaaa', async () => void discarded++),
+    await downloads.remove('aaaaaaaaaaa', async () => {
+      discarded++;
+    }),
   ).toBe('kept');
   expect(discarded).toBe(0);
   expect(fs.existsSync(file)).toBe(true);
